@@ -5276,7 +5276,7 @@ class App {
         container.innerHTML = '';
         this.auditionKeyboard = createKeyboard(
             this.midi,
-            () => this.activeTimbre,
+            (slot) => (slot === 1 ? this.timbreB : (slot === 0 ? this.timbreA : this.activeTimbre)),
             () => (this.synthTimbralMode === 'monotimbral' ? 12 : 6)
         );
         if (typeof this.auditionKeyboard.setActivePart === 'function') {

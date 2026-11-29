@@ -668,12 +668,14 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             vceApp.auditionKeyboard.noteOn(62);
             vceApp.auditionKeyboard.noteOff(62);
             assertEqual(vceApp.auditionKeyboard.getActiveNotes().join(','), '55,59,62', 'With global latch engaged, new note adds to existing latched set');
+            vceMidi.sentNotes = [];
             vceApp.auditionKeyboard.noteOn(55);
             vceApp.auditionKeyboard.noteOff(55);
             assertEqual(vceApp.auditionKeyboard.getActiveNotes().join(','), '59,62', 'With global latch engaged, re-pressing a note toggles only that note off');
+            assertEqual(vceMidi.sentNotes.map(n => `${n.note}:${n.on}`).join(','), '55:false,59:false,62:false,59:true,62:true', 'Turning off note 55 under arp latch releases all and resends remaining notes 59,62 as new arp selection');
             vceApp.auditionKeyboard.resetLatchAndNotes();
 
-            // Deselecting an already-active note while arp latch is active (global latch off) sends MIDI Note Off
+            // Deselecting an already-active note while arp latch is active (global latch off) releases all and resends remaining notes
             vceApp.auditionKeyboard.noteOn(60);
             vceApp.auditionKeyboard.noteOn(64);
             vceApp.auditionKeyboard.noteOff(64);
@@ -681,10 +683,19 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             vceApp.auditionKeyboard.noteOn(64);
             vceApp.auditionKeyboard.noteOff(64);
             assertEqual(vceApp.auditionKeyboard.getActiveNotes().join(','), '60', 'Deselecting arp-latched note 64 removes it while keeping held note 60');
-            assertEqual(vceMidi.sentNotes.length, 1, 'Deselecting arp-latched note emits 1 MIDI Note Off');
-            assertEqual(vceMidi.sentNotes[0].note, 64, 'MIDI Note Off targets deselected note 64');
-            assertEqual(vceMidi.sentNotes[0].on, false, 'MIDI Note Off has on=false');
+            assertEqual(vceMidi.sentNotes.map(n => `${n.note}:${n.on}`).join(','), '60:false,64:false,60:true', 'Deselecting arp-latched note 64 releases all and resends remaining note 60');
             vceApp.auditionKeyboard.noteOff(60);
+            vceApp.auditionKeyboard.resetLatchAndNotes();
+
+            // Turning off the last remaining arp-latched note sends Note Off without resending any Note On
+            vceApp.auditionKeyboard.querySelector('#kbd-latch').click();
+            vceApp.auditionKeyboard.noteOn(60);
+            vceApp.auditionKeyboard.noteOff(60);
+            vceMidi.sentNotes = [];
+            vceApp.auditionKeyboard.noteOn(60);
+            vceApp.auditionKeyboard.noteOff(60);
+            assertEqual(vceApp.auditionKeyboard.getActiveNotes().length, 0, 'Turning off last arp-latched note leaves no active notes');
+            assertEqual(vceMidi.sentNotes.map(n => `${n.note}:${n.on}`).join(','), '60:false', 'Turning off last arp-latched note emits only Note Off');
             vceApp.auditionKeyboard.resetLatchAndNotes();
 
             // Disabling ARP_LATCH resets piano/voices (even if global latch was engaged)
@@ -764,6 +775,34 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             vceApp.onParameterChanged('ARP_OFF_ON', 0);
             assertEqual(vceApp.auditionKeyboard.getActiveNotes(1).length, 0, 'Part B notes reset when Part B arp disabled');
             assertEqual(vceApp.auditionKeyboard.getActiveNotes(0).join(','), '48', 'Part A notes remain intact when Part B resets');
+            vceApp.auditionKeyboard.resetAllLatchAndNotes();
+
+            // Per-part arp-latched notes: deselecting a note in Part A resends Part A's remaining notes without affecting Part B
+            vceApp.selectPart(0);
+            vceApp.onParameterChanged('ARP_OFF_ON', 1);
+            vceApp.onParameterChanged('ARP_LATCH', 1);
+            vceApp.auditionKeyboard.querySelector('#kbd-latch').click();
+            vceApp.auditionKeyboard.noteOn(60);
+            vceApp.auditionKeyboard.noteOff(60);
+            vceApp.auditionKeyboard.noteOn(64);
+            vceApp.auditionKeyboard.noteOff(64);
+
+            vceApp.selectPart(1);
+            vceApp.onParameterChanged('ARP_OFF_ON', 1);
+            vceApp.onParameterChanged('ARP_LATCH', 1);
+            vceApp.auditionKeyboard.querySelector('#kbd-latch').click();
+            vceApp.auditionKeyboard.noteOn(48);
+            vceApp.auditionKeyboard.noteOff(48);
+            vceApp.auditionKeyboard.noteOn(52);
+            vceApp.auditionKeyboard.noteOff(52);
+
+            vceApp.selectPart(0);
+            vceMidi.sentNotes = [];
+            vceApp.auditionKeyboard.noteOn(64);
+            vceApp.auditionKeyboard.noteOff(64);
+            assertEqual(vceApp.auditionKeyboard.getActiveNotes(0).join(','), '60', 'Part A retains remaining arp-latched note 60');
+            assertEqual(vceApp.auditionKeyboard.getActiveNotes(1).join(','), '48,52', 'Part B arp-latched notes remain untouched');
+            assertEqual(vceMidi.sentNotes.map(n => `${n.note}:${n.on}`).join(','), '60:false,64:false,60:true', 'Part A deselect resends only Part A remaining note 60');
             vceApp.auditionKeyboard.resetAllLatchAndNotes();
 
             // Verify CSS defines part-matched pressed colors and darker chorder colors

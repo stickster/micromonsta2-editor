@@ -2391,6 +2391,7 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
     let activeSlot = 0;
     const createPartState = () => ({
         latchActive: false,
+        arpLatchActive: false,
         activePressedNotes: new Set(),
         physicallyHeldNotes: new Set(),
         activeSoundingChordNotes: new Map()
@@ -2398,10 +2399,18 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
     const partStates = [createPartState(), createPartState()];
     const getState = (slot = activeSlot) => partStates[slot === 1 ? 1 : 0];
 
-    const getVoiceSettings = () => {
+    const getProgramForSlot = (slot = activeSlot) => {
+        if (!getActiveProgram) return null;
+        if (getActiveProgram.length > 0) {
+            return resolveProgram(() => getActiveProgram(slot));
+        }
+        return slot === activeSlot ? resolveProgram(getActiveProgram) : null;
+    };
+
+    const getVoiceSettings = (slot = activeSlot) => {
         const rawLimit = typeof getVoiceLimit === 'function' ? getVoiceLimit() : 12;
         const voiceLimit = rawLimit === 6 ? 6 : 12;
-        const prog = getActiveProgram ? resolveProgram(getActiveProgram) : null;
+        const prog = getProgramForSlot(slot);
         if (!prog) {
             return { voiceLimit, modeIndex: 0, unisonVoices: 1, maxKeys: voiceLimit, isLegato: false };
         }
@@ -2432,19 +2441,65 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
         }
     };
 
-    const isArpLatchActive = () => {
-        const prog = getActiveProgram ? resolveProgram(getActiveProgram) : null;
-        return !!(prog && prog.getValue('ARP_OFF_ON') && prog.getValue('ARP_LATCH'));
+    const isArpLatchActive = (slot = activeSlot) => {
+        const state = getState(slot);
+        const prog = getProgramForSlot(slot);
+        if (prog) {
+            state.arpLatchActive = !!(prog.getValue('ARP_OFF_ON') && prog.getValue('ARP_LATCH'));
+        }
+        return state.arpLatchActive;
     };
 
     const isAnyLatchActive = (slot = activeSlot) => {
-        return getState(slot).latchActive || (slot === activeSlot && isArpLatchActive());
+        return getState(slot).latchActive || isArpLatchActive(slot);
+    };
+
+    const sendAllActiveNotesOff = (slot = activeSlot) => {
+        const state = getState(slot);
+        for (const note of Array.from(state.activePressedNotes)) {
+            sendNoteForSlot(slot, note, 0, false);
+        }
+        for (const cNotes of state.activeSoundingChordNotes.values()) {
+            for (const cNote of cNotes) {
+                sendNoteForSlot(slot, cNote, 0, false);
+            }
+        }
+        state.activePressedNotes.clear();
+        state.activeSoundingChordNotes.clear();
+    };
+
+    const resendArpSelection = (slot, remainingNotes) => {
+        const state = getState(slot);
+        const prog = getProgramForSlot(slot);
+        for (const remNote of remainingNotes) {
+            state.activePressedNotes.add(remNote);
+            sendNoteForSlot(slot, remNote, DEFAULT_AUDITION_VELOCITY, true);
+            if (prog) {
+                const { chordNotes } = computeChorderNotes(remNote, prog);
+                state.activeSoundingChordNotes.set(remNote, chordNotes);
+                for (const cNote of chordNotes) {
+                    sendNoteForSlot(slot, cNote, DEFAULT_AUDITION_VELOCITY, true);
+                }
+            } else {
+                state.activeSoundingChordNotes.set(remNote, []);
+            }
+        }
     };
 
     const releaseNote = (noteNumber, slot = activeSlot) => {
         const state = getState(slot);
         state.physicallyHeldNotes.delete(noteNumber);
         if (!state.activePressedNotes.has(noteNumber)) return;
+
+        if (isArpLatchActive(slot)) {
+            const remainingNotes = Array.from(state.activePressedNotes).filter(n => n !== noteNumber);
+            sendAllActiveNotesOff(slot);
+            resendArpSelection(slot, remainingNotes);
+            if (slot === activeSlot) {
+                updateKeyboardHighlights();
+            }
+            return;
+        }
 
         state.activePressedNotes.delete(noteNumber);
         sendNoteForSlot(slot, noteNumber, 0, false);
@@ -2462,17 +2517,8 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
 
     const releaseAllNotes = (slot = activeSlot) => {
         const state = getState(slot);
-        for (const note of Array.from(state.activePressedNotes)) {
-            sendNoteForSlot(slot, note, 0, false);
-        }
-        for (const cNotes of state.activeSoundingChordNotes.values()) {
-            for (const cNote of cNotes) {
-                sendNoteForSlot(slot, cNote, 0, false);
-            }
-        }
-        state.activePressedNotes.clear();
+        sendAllActiveNotesOff(slot);
         state.physicallyHeldNotes.clear();
-        state.activeSoundingChordNotes.clear();
         if (slot === activeSlot) {
             updateKeyboardHighlights();
         }
@@ -2513,7 +2559,7 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
         state.activePressedNotes.add(noteNumber);
         midiManager.sendNote(noteNumber, DEFAULT_AUDITION_VELOCITY, true);
 
-        const prog = getActiveProgram ? resolveProgram(getActiveProgram) : null;
+        const prog = getProgramForSlot(activeSlot);
         if (prog) {
             const { chordNotes } = computeChorderNotes(noteNumber, prog);
             state.activeSoundingChordNotes.set(noteNumber, chordNotes);
@@ -2544,8 +2590,10 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
         setActiveSlot: (slot) => {
             const nextSlot = slot === 1 ? 1 : 0;
             if (nextSlot !== activeSlot) {
+                isArpLatchActive(activeSlot);
                 getState().physicallyHeldNotes.clear();
                 activeSlot = nextSlot;
+                isArpLatchActive(activeSlot);
             }
             return activeSlot;
         },
