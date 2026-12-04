@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.7.1] - 2026-12-04
+
 ### Added
 - **SEO:** Add Open Graph, Twitter Card, canonical URL, JSON-LD structured data, `robots.txt`, and `sitemap.xml` to improve search discoverability.
 
