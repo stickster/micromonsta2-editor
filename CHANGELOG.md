@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **SEO:** Add Open Graph, Twitter Card, canonical URL, JSON-LD structured data, `robots.txt`, and `sitemap.xml` to improve search discoverability.
+
 ### Fixed
 - **UI:** Track latched arp notes per part and resend remaining notes as a new arp selection when turning off a note on the piano keyboard.
 - **UI:** Disable Chord 2-7 dropdowns when the Chord Expand toggle is off.

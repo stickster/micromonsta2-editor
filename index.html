@@ -4,9 +4,56 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MicroMonsta 2 Editor & Patch Librarian</title>
+    <title>MicroMonsta 2 Editor and Patch Librarian — Web MIDI SysEx Synth Tool</title>
     <meta name="description"
-        content="Hardware editor, patch librarian, and duplicate manager for Audiothingies MicroMonsta 2.">
+        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x). Edit patches over Web MIDI, SysEx, and NRPN with zero install.">
+    <meta name="keywords"
+        content="MicroMonsta 2, Audiothingies, MicroMonsta 2 editor, patch librarian, Web MIDI, SysEx, NRPN, synthesizer editor, synth librarian, firmware v3">
+    <link rel="canonical" href="https://stickster.github.io/micromonsta2-editor/">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://stickster.github.io/micromonsta2-editor/">
+    <meta property="og:title" content="MicroMonsta 2 Editor and Patch Librarian">
+    <meta property="og:description"
+        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x).">
+    <meta property="og:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
+    <meta property="og:image:alt" content="MicroMonsta 2 Editor and Patch Librarian single-screen synthesis rack">
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MicroMonsta 2 Editor and Patch Librarian">
+    <meta name="twitter:description"
+        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x).">
+    <meta name="twitter:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "MicroMonsta 2 Editor and Patch Librarian",
+        "url": "https://stickster.github.io/micromonsta2-editor/",
+        "description": "Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x) using Web MIDI, SysEx, and NRPN.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows, macOS, Linux, ChromeOS",
+        "browserRequirements": "Requires a Chromium-based browser with Web MIDI API support (Chrome, Edge, Opera)",
+        "softwareVersion": "0.7.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "image": "https://stickster.github.io/micromonsta2-editor/assets/screenshot.png",
+        "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+        },
+        "author": {
+            "@type": "Person",
+            "name": "Paul W. Frields"
+        },
+        "codeRepository": "https://github.com/stickster/micromonsta2-editor"
+    }
+    </script>
+
     <link rel="stylesheet" href="css/style.css?v=0.7.0">
 </head>
 
@@ -237,6 +284,18 @@
 
                     <div class="setting-item"
                         style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 12px;">
+                        <label class="setting-label">About MicroMonsta 2 Editor and Patch Librarian</label>
+                        <p class="setting-desc" style="margin: 0;">
+                            An unofficial, free, open-source Web MIDI hardware editor, SysEx patch librarian, and
+                            duplicate patch manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x).
+                            Runs 100% locally in Chromium-based browsers on macOS, Windows, Linux, and ChromeOS with
+                            Live Sync NRPN parameter streaming, bitimbral Part A and Part B editing, interactive
+                            filter/envelope/LFO visualizers, and local .syx bank management.
+                        </p>
+                    </div>
+
+                    <div class="setting-item"
+                        style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 12px;">
                         <label class="setting-label">Application Version</label>
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <a id="settings-app-version" class="brand-badge app-version-badge"
@@ -371,6 +430,21 @@
     <script src="js/midi-manager.js?v=0.7.0"></script>
     <script src="js/ui-controls.js?v=0.7.0"></script>
     <script src="js/app.js?v=0.7.0"></script>
+    <noscript>
+        <section style="padding: 24px; max-width: 720px; margin: 24px auto; font-family: sans-serif;">
+            <h1>MicroMonsta 2 Editor and Patch Librarian</h1>
+            <p>
+                A free, browser-based hardware editor, SysEx patch librarian, and duplicate manager for the
+                Audiothingies MicroMonsta 2 synthesizer (firmware v3.x). Uses Web MIDI, SysEx, and NRPN
+                with zero installation and 100% local execution.
+            </p>
+            <p>
+                Enable JavaScript in a Chromium-based browser (Chrome, Edge, or Opera) to use the editor, or visit
+                <a href="https://github.com/stickster/micromonsta2-editor">the GitHub repository</a> for documentation
+                and offline downloads.
+            </p>
+        </section>
+    </noscript>
 </body>
 
 </html>

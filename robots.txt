@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stickster.github.io/micromonsta2-editor/sitemap.xml
