@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **SEO:** Add Google Search Console site verification file (`googled76ea756bb53cd40.html`).
+
 ---
 
 ## [0.7.1] - 2026-12-04
