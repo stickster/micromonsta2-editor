@@ -1250,6 +1250,29 @@ class App {
         }
     }
 
+    clearMemory(memIdx) {
+        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
+        const name = this.memories[memIdx].name;
+        this.memories[memIdx] = null;
+        this.saveMemories();
+        this.updateMemoryUI();
+        this.showNotification(`Cleared Memory M${memIdx + 1} ("${name}")`, 'info');
+        return true;
+    }
+
+    async confirmClearMemory(memIdx) {
+        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
+        const mem = this.memories[memIdx];
+        const confirmed = await this._confirmDialog({
+            title: `Clear Memory M${memIdx + 1}?`,
+            description: `Erase Memory M${memIdx + 1} ("${mem.name}")? This cannot be undone.`,
+            confirmLabel: 'Clear',
+            confirmClass: 'btn-danger'
+        });
+        if (!confirmed) return false;
+        return this.clearMemory(memIdx);
+    }
+
     loadMemoryToActivePart(memIdx) {
         if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) {
             this.showNotification(`Memory M${memIdx + 1} is empty. Drag a Part or Memory onto M${memIdx + 1} to store.`, 'info');
@@ -1325,7 +1348,7 @@ class App {
 
     _clearMemoryDragHover() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
-        document.querySelectorAll('.memory-btn.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
+        document.querySelectorAll('.memory-btn.slot-drop-hover, #btn-mem-clear.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
             el.classList.remove('slot-drop-hover');
             this._clearDropTip(el);
         });
@@ -1377,20 +1400,43 @@ class App {
         const editorGrid = els.editorGrid !== undefined ? els.editorGrid : document.getElementById('editor-grid');
         const clearBtn = els.clearButton !== undefined ? els.clearButton : document.getElementById('btn-mem-clear');
 
+        const clearHover = () => {
+            this._clearMemoryDragHover();
+            [...memButtons, ...partButtons, clearBtn, appMain, editorGrid].filter(Boolean).forEach(el => {
+                el.classList.remove('slot-drop-hover');
+                this._clearDropTip(el);
+            });
+        };
+
         if (clearBtn) {
             clearBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 this.clearMemories();
             });
-        }
-
-        const clearHover = () => {
-            this._clearMemoryDragHover();
-            [...memButtons, ...partButtons, appMain, editorGrid].filter(Boolean).forEach(el => {
-                el.classList.remove('slot-drop-hover');
-                this._clearDropTip(el);
+            this._bindDragTarget(clearBtn, {
+                stopLeavePropagation: true,
+                onDragOver: (e) => {
+                    const active = this._activeMemoryDrag;
+                    if (!active || active.kind !== 'memory' || active.index < 0 || active.index >= 4 || !this.memories[active.index]) {
+                        return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                    clearBtn.classList.add('slot-drop-hover');
+                    this._setDropTip(clearBtn, `Drop to clear Memory M${active.index + 1}`);
+                },
+                onDrop: async (e) => {
+                    const data = this._parseDragPayload(e);
+                    if (!data || data.kind !== 'memory') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this._activeMemoryDrag = null;
+                    clearHover();
+                    await this.confirmClearMemory(data.index);
+                }
             });
-        };
+        }
 
         this._wireMemoryButtons(memButtons, clearHover);
         this._wirePartButtons(partButtons, clearHover);

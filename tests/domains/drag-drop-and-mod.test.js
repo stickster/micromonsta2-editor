@@ -544,6 +544,47 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         clearBtn.click();
         assert(memApp.memories.every(m => m === null), 'Clicking Clear resets all M1-M4 memories to null');
         assertEqual(clearBtn.disabled, true, 'Memory Clear button disables after clearing all memories');
+
+        // Dragging a single memory (M1-M4) onto Clear prompts confirmation and erases only that slot
+        memApp.memories[0] = new MM2Program();
+        memApp.memories[0].name = 'KEEP_M1';
+        memApp.memories[1] = new MM2Program();
+        memApp.memories[1].name = 'ERASE_M2';
+        memApp.updateMemoryUI();
+        let clearConfirmCount = 0;
+        let clearConfirmNext = false;
+        let lastConfirmOpts = null;
+        const origConfirm = memApp._confirmDialog;
+        memApp._confirmDialog = async (opts) => {
+            clearConfirmCount++;
+            lastConfirmOpts = opts;
+            return clearConfirmNext;
+        };
+
+        const m2DragStore = {};
+        memButtons[1].dispatchEvent(makeEvent('dragstart', { _store: m2DragStore }));
+        clearBtn.dispatchEvent(makeEvent('dragover', { _store: m2DragStore }));
+        assert(clearBtn.classList.contains('slot-drop-hover'), 'Memory dragover highlights Clear button');
+        assertEqual(clearBtn.getAttribute('data-drop-tip'), 'Drop to clear Memory M2', 'Clear button shows single-memory clear drop tip');
+
+        await clearBtn.dispatchEvent(makeEvent('drop', { _store: m2DragStore }));
+        assert(!clearBtn.classList.contains('slot-drop-hover'), 'Drop clears slot-drop-hover on Clear button');
+        assertEqual(clearConfirmCount, 1, 'Dropping M2 on Clear prompts confirmation dialog');
+        assert(lastConfirmOpts && lastConfirmOpts.title.includes('M2'), 'Confirmation dialog identifies M2');
+        assert(memApp.memories[1] !== null, 'Canceling confirmation preserves M2');
+        assert(memApp.memories[0] !== null, 'Canceling confirmation preserves M1');
+
+        clearConfirmNext = true;
+        const m2ConfirmStore = {};
+        memButtons[1].dispatchEvent(makeEvent('dragstart', { _store: m2ConfirmStore }));
+        await clearBtn.dispatchEvent(makeEvent('drop', { _store: m2ConfirmStore }));
+        assertEqual(clearConfirmCount, 2, 'Confirmed drop prompts confirmation dialog');
+        assertEqual(memApp.memories[1], null, 'Confirmed drop erases M2');
+        assert(memApp.memories[0] !== null && memApp.memories[0].name === 'KEEP_M1', 'Confirmed drop leaves M1 intact');
+        assertEqual(clearBtn.disabled, false, 'Clear button stays enabled while M1 remains populated');
+
+        memApp._confirmDialog = origConfirm;
+        memApp.clearMemories();
         document.registerMockElement('btn-mem-clear', null);
 
         // View-aware Memory drop behavior: Editor vs Librarian vs Settings

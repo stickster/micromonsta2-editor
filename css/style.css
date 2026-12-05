@@ -2654,6 +2654,7 @@ footer.audition-footer {
 }
 
 .memory-btn.slot-drop-hover,
+#btn-mem-clear.slot-drop-hover,
 .part-btn.slot-drop-hover,
 .app-main.slot-drop-hover,
 #editor-grid.slot-drop-hover,
