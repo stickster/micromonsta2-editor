@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.
+
 ---
 
 ## [0.7.2] - 2026-12-04
@@ -238,7 +241,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MIDI:** Gated Fetch/Push in `#sync-action-dialog` until hardware responds and retried reconnect probes so USB-powered MM2 units can finish booting.
 
 ### Documentation & Maintenance
-- Restored standard `## [Unreleased]` workflow in `CHANGELOG.md` and `.agents/rules/git-hygiene.md`.
+- Restored standard `## [Unreleased]
+
+### Fixed
+- **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.` workflow in `CHANGELOG.md` and `.agents/rules/git-hygiene.md`.
 - Required short, single-line `CHANGELOG.md` bullets in `.agents/rules/git-hygiene.md`.
 
 ---

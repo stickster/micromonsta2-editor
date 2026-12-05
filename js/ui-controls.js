@@ -551,7 +551,8 @@ function copySection(sourceType, sourceIndex, targetType, targetIndex, program, 
     const srcParams = def.getParams(sourceIndex);
     const dstParams = def.getParams(targetIndex);
 
-    withChangeGroup(onChangeCallback, `Copy ${sourceType.toUpperCase()} ${sourceIndex}->${targetIndex}`, () => {
+    const typeLabel = sourceType === 'arp_step' ? 'Step' : sourceType.toUpperCase();
+    withChangeGroup(onChangeCallback, `Copy ${typeLabel} ${sourceIndex}->${targetIndex}`, () => {
         for (const [role, srcKey] of Object.entries(srcParams)) {
             const dstKey = dstParams[role];
             if (dstKey && srcKey) {

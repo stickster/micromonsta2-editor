@@ -404,6 +404,15 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
         tipApp.undo();
         assertEqual(mockUndoBtn.disabled, true, 'Undo button disabled when stack is empty');
         assertEqual(mockUndoBtn.title, 'Undo change (Ctrl+Z)', 'Undo tooltip resets to default when stack is empty');
+
+        tipApp.onParameterChanged('ARP_PTN_STEP05', 4, { isFinal: true });
+        assertEqual(mockUndoBtn.title, 'Undo: Step 5 (Ctrl+Z)', 'Arp note step change labeled "Step 5" in Undo tooltip');
+        tipApp.onParameterChanged('ARP_PTN_STEP_MOD05', 2, { isFinal: true });
+        assertEqual(mockUndoBtn.title, 'Undo: Step 5 Mod (Ctrl+Z)', 'Arp mod step change labeled "Step 5 Mod" in Undo tooltip');
+        tipApp.undo();
+        assertEqual(mockRedoBtn.title, 'Redo: Step 5 Mod (Ctrl+Y)', 'Arp mod step labeled "Step 5 Mod" in Redo tooltip');
+        tipApp.undo();
+        assertEqual(mockRedoBtn.title, 'Redo: Step 5 (Ctrl+Y)', 'Arp note step labeled "Step 5" in Redo tooltip');
     });
 
     await runSection('\n--- [71] Undo/Redo Click-and-Hold History Popup Tests ---', async () => {
