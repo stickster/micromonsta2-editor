@@ -1119,4 +1119,146 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         }
     });
 
+    await runSection('\n--- [74] Arp/Seq 8-Memory Storage (S1-S8) Tests ---', async () => {
+        window.localStorage.removeItem('mm2_arp_memories');
+        const arpApp = new App();
+        arpApp.timbreA.setValue('OSC1_SHAPE', 42);
+        arpApp.timbreA.setValue('ARP_OFF_ON', 1);
+        arpApp.timbreA.setValue('ARP_TYPE', 3);
+        arpApp.timbreA.setValue('ARP_PTN_LENGTH', 7);
+        arpApp.timbreA.setValue('ARP_PTN_STEP01', 6);
+        arpApp.timbreA.setValue('ARP_PTN_STEP_MOD05', 2);
+
+        const makeSection = (title, className = '') => {
+            const card = document.createElement('div');
+            card.className = `synth-card ${className}`;
+            const head = document.createElement('div');
+            head.className = 'synth-card-header';
+            head.textContent = title;
+            card.appendChild(head);
+            const body = document.createElement('div');
+            body.className = 'synth-card-body';
+            card.appendChild(body);
+            return { card, body };
+        };
+
+        const card = arpApp._buildArpCard(() => arpApp.activeTimbre, arpApp.createOnChange(), makeSection);
+        const sBtns = Array.from({ length: 8 }, (_, i) => card.querySelector(`#btn-arp-mem-${i}`));
+        const sClear = card.querySelector('#btn-arp-mem-clear');
+        const titleGroup = card.querySelector('.card-title-group');
+        const cardBody = card.querySelector('#arp-seq-card-body');
+
+        sBtns.forEach((b, i) => document.registerMockElement(`btn-arp-mem-${i}`, b));
+        document.registerMockElement('btn-arp-mem-clear', sClear);
+
+        try {
+            assertEqual(sBtns.filter(Boolean).length, 8, 'Renders 8 arp memory buttons (S1-S8)');
+            assertEqual(sBtns[0].textContent, 'S1', 'First arp memory button labeled S1');
+            assertEqual(sBtns[7].textContent, 'S8', 'Eighth arp memory button labeled S8');
+            assertEqual(sClear.disabled, true, 'Arp Clear button is disabled when all S1-S8 are empty');
+
+            const makeEvt = (type, extras = {}) => {
+                const store = extras._store || {};
+                return {
+                    type,
+                    preventDefault: () => {},
+                    stopPropagation: () => {},
+                    dataTransfer: {
+                        effectAllowed: 'all',
+                        dropEffect: 'none',
+                        setData: (k, v) => { store[k] = v; },
+                        getData: (k) => store[k] || ''
+                    },
+                    ...extras
+                };
+            };
+
+            // Store via dragging title onto S1
+            const storeEvt = {};
+            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: storeEvt }));
+            sBtns[0].dispatchEvent(makeEvt('dragover', { _store: storeEvt }));
+            assert(sBtns[0].classList.contains('slot-drop-hover'), 'Arp title dragover highlights S1');
+            sBtns[0].dispatchEvent(makeEvt('drop', { _store: storeEvt }));
+            assert(!sBtns[0].classList.contains('slot-drop-hover'), 'Drop clears slot-drop-hover on S1');
+            assert(arpApp.arpMemories[0] !== null, 'S1 is populated after title drop');
+            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 6, 'S1 stores ARP_PTN_STEP01');
+            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP_MOD05, 2, 'S1 stores ARP_PTN_STEP_MOD05');
+            assertEqual(sBtns[0].classList.contains('populated'), true, 'S1 button gains populated class');
+            assertEqual(sClear.disabled, false, 'Arp Clear button enables when S1 is populated');
+
+            // Copy S1 -> S3 via drag-and-drop
+            const copyEvt = {};
+            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: copyEvt }));
+            sBtns[2].dispatchEvent(makeEvt('dragover', { _store: copyEvt }));
+            assert(sBtns[2].classList.contains('slot-drop-hover'), 'S1 dragover highlights S3');
+            sBtns[2].dispatchEvent(makeEvt('drop', { _store: copyEvt }));
+            assertEqual(arpApp.arpMemories[2].ARP_PTN_STEP01, 6, 'S1 -> S3 copy preserves ARP_PTN_STEP01');
+            assertEqual(arpApp.arpMemories[2].ARP_PTN_STEP_MOD05, 2, 'S1 -> S3 copy preserves ARP_PTN_STEP_MOD05');
+
+            // Modify arp and non-arp params, then click S1 to load as 1 atomic undo step
+            arpApp.timbreA.setValue('OSC1_SHAPE', 99);
+            arpApp.timbreA.setValue('ARP_OFF_ON', 0);
+            arpApp.timbreA.setValue('ARP_PTN_STEP01', 1);
+            arpApp.undoStack = [];
+            arpApp.redoStack = [];
+            sBtns[0].click();
+            assertEqual(arpApp.timbreA.getValue('ARP_OFF_ON'), 1, 'Clicking S1 restores ARP_OFF_ON');
+            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Clicking S1 restores ARP_PTN_STEP01');
+            assertEqual(arpApp.timbreA.getValue('OSC1_SHAPE'), 99, 'Clicking S1 preserves non-arp parameter OSC1_SHAPE');
+            assertEqual(arpApp.undoStack.length, 1, 'Clicking S1 creates 1 atomic undo step');
+            arpApp.undo();
+            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 1, 'Single undo reverts S1 load');
+            arpApp.redo();
+            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Single redo reapplies S1 load');
+
+            // Drag S1 onto cardBody loads S1
+            arpApp.timbreA.setValue('ARP_PTN_STEP01', 1);
+            const bodyDropEvt = {};
+            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: bodyDropEvt }));
+            cardBody.dispatchEvent(makeEvt('dragover', { _store: bodyDropEvt }));
+            assert(cardBody.classList.contains('slot-drop-hover'), 'S1 dragover highlights arp card body');
+            cardBody.dispatchEvent(makeEvt('drop', { _store: bodyDropEvt }));
+            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Dropping S1 on arp card body loads S1');
+
+            // Single-memory clear by dragging S3 onto Clear (cancel then confirm)
+            let confirmCalls = 0;
+            let nextConfirm = false;
+            const origConfirm = arpApp._confirmDialog;
+            arpApp._confirmDialog = async () => {
+                confirmCalls++;
+                return nextConfirm;
+            };
+            const clearOneCancel = {};
+            sBtns[2].dispatchEvent(makeEvt('dragstart', { _store: clearOneCancel }));
+            sClear.dispatchEvent(makeEvt('dragover', { _store: clearOneCancel }));
+            assert(sClear.classList.contains('slot-drop-hover'), 'S3 dragover highlights arp Clear button');
+            await sClear.dispatchEvent(makeEvt('drop', { _store: clearOneCancel }));
+            assertEqual(confirmCalls, 1, 'Dropping S3 on Clear prompts confirmation dialog');
+            assert(arpApp.arpMemories[2] !== null, 'Canceling confirmation keeps S3');
+
+            nextConfirm = true;
+            const clearOneOk = {};
+            sBtns[2].dispatchEvent(makeEvt('dragstart', { _store: clearOneOk }));
+            await sClear.dispatchEvent(makeEvt('drop', { _store: clearOneOk }));
+            assertEqual(arpApp.arpMemories[2], null, 'Confirmed drop erases S3');
+            assert(arpApp.arpMemories[0] !== null, 'Confirmed drop preserves S1');
+            arpApp._confirmDialog = origConfirm;
+
+            // Persistence across App instances
+            const reloadedApp = new App();
+            assert(reloadedApp.arpMemories[0] !== null, 'Saved arp memories persist across App instances');
+            assertEqual(reloadedApp.arpMemories[0].ARP_PTN_STEP01, 6, 'Persisted S1 retains ARP_PTN_STEP01');
+            assertEqual(reloadedApp.arpMemories[2], null, 'Cleared S3 remains null after reload');
+
+            // Clicking Clear erases all S1-S8
+            sClear.click();
+            assert(arpApp.arpMemories.every(m => m === null), 'Clicking Clear resets all S1-S8 arp memories to null');
+            assertEqual(sClear.disabled, true, 'Arp Clear button disables after clearing all');
+        } finally {
+            for (let i = 0; i < 8; i++) document.registerMockElement(`btn-arp-mem-${i}`, null);
+            document.registerMockElement('btn-arp-mem-clear', null);
+            window.localStorage.removeItem('mm2_arp_memories');
+        }
+    });
+
 });

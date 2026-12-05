@@ -2628,6 +2628,19 @@ footer.audition-footer {
     border-left: 1px solid var(--border-color);
 }
 
+.arp-memory-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.arp-memory-btn {
+    min-width: 28px;
+    padding: 2px 6px;
+}
+
 .memory-btn {
     min-width: 30px;
     font-weight: 700;
@@ -2655,6 +2668,9 @@ footer.audition-footer {
 
 .memory-btn.slot-drop-hover,
 #btn-mem-clear.slot-drop-hover,
+.arp-memory-btn.slot-drop-hover,
+#btn-arp-mem-clear.slot-drop-hover,
+#arp-seq-card-body.slot-drop-hover,
 .part-btn.slot-drop-hover,
 .app-main.slot-drop-hover,
 #editor-grid.slot-drop-hover,

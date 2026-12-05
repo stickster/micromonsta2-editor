@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Editor:** Add 8-slot Arpeggiator/Sequencer memory storage (`S1`–`S8`) with store, load, copy, and clear.
 - **Editor:** Clear an individual M1-M4 memory slot with confirmation by dragging it onto the Clear button.
 
 ### Fixed
@@ -247,6 +248,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restored standard `## [Unreleased]
 
 ### Added
+- **Editor:** Add 8-slot Arpeggiator/Sequencer memory storage (`S1`–`S8`) with store, load, copy, and clear.
 - **Editor:** Clear an individual M1-M4 memory slot with confirmation by dragging it onto the Clear button.
 
 ### Fixed

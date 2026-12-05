@@ -101,10 +101,13 @@ class App {
 
         this.memories = [null, null, null, null];
         this._activeMemoryDrag = null;
+        this.arpMemories = new Array(8).fill(null);
+        this._activeArpMemoryDrag = null;
         this._activeLibrarianDrag = null;
         this.selectedProgIndices = new Set();
         this._lastSelectedProgIndex = null;
         this.loadMemories();
+        this.loadArpMemories();
 
         // Sound Design Solo & Mute States & Active Tabs
         this.selectedOsc = 1; // Active oscillator tab (1, 2, or 3)
@@ -1273,6 +1276,292 @@ class App {
         return this.clearMemory(memIdx);
     }
 
+    static get ARP_MEMORY_KEYS() {
+        return [
+            'ARP_OFF_ON', 'ARP_LATCH', 'ARP_TYPE', 'ARP_SPEED',
+            'ARP_OCTAVE', 'ARP_GATE', 'ARP_PTN_LENGTH',
+            'ARP_STEPSEQ_DEST', 'ARP_STEPSEQ_POLARITY',
+            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP${String(i + 1).padStart(2, '0')}`),
+            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP_MOD${String(i + 1).padStart(2, '0')}`)
+        ];
+    }
+
+    loadArpMemories() {
+        const raw = this._readStorage('mm2_arp_memories');
+        if (!raw) return;
+        try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return;
+            for (let i = 0; i < 8; i++) {
+                const entry = parsed[i];
+                if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+                    const clean = {};
+                    let hasValid = false;
+                    for (const key of App.ARP_MEMORY_KEYS) {
+                        if (typeof entry[key] === 'number' && Number.isFinite(entry[key])) {
+                            clean[key] = entry[key];
+                            hasValid = true;
+                        }
+                    }
+                    if (hasValid) {
+                        this.arpMemories[i] = clean;
+                    }
+                }
+            }
+        } catch (e) { }
+    }
+
+    saveArpMemories() {
+        this._writeStorage('mm2_arp_memories', JSON.stringify(this.arpMemories));
+    }
+
+    updateArpMemoryUI() {
+        if (typeof document === 'undefined') return;
+        for (let i = 0; i < 8; i++) {
+            const btn = document.getElementById(`btn-arp-mem-${i}`);
+            if (!btn) continue;
+            const mem = this.arpMemories[i];
+            btn.classList.toggle('populated', !!mem);
+            btn.title = mem
+                ? `Arp Memory S${i + 1} (click to load, drag to copy or clear)`
+                : `Arp Memory S${i + 1} (Empty — drag Arpeggiator / Sequencer title or S1-S8 here)`;
+        }
+        const btnClear = document.getElementById('btn-arp-mem-clear');
+        if (btnClear) {
+            btnClear.disabled = !this.arpMemories.some(Boolean);
+        }
+    }
+
+    clearArpMemories() {
+        const hadMemories = this.arpMemories.some(Boolean);
+        this.arpMemories = new Array(8).fill(null);
+        this.saveArpMemories();
+        this.updateArpMemoryUI();
+        if (hadMemories) {
+            this.showNotification('Cleared all arp memories (S1-S8)', 'info');
+        }
+    }
+
+    clearArpMemory(memIdx) {
+        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
+        this.arpMemories[memIdx] = null;
+        this.saveArpMemories();
+        this.updateArpMemoryUI();
+        this.showNotification(`Cleared Arp Memory S${memIdx + 1}`, 'info');
+        return true;
+    }
+
+    async confirmClearArpMemory(memIdx) {
+        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
+        const confirmed = await this._confirmDialog({
+            title: `Clear Arp Memory S${memIdx + 1}?`,
+            description: `Erase Arp Memory S${memIdx + 1}? This cannot be undone.`,
+            confirmLabel: 'Clear',
+            confirmClass: 'btn-danger'
+        });
+        if (!confirmed) return false;
+        return this.clearArpMemory(memIdx);
+    }
+
+    storeArpInMemory(memIdx, sourceTimbre = this.activeTimbre) {
+        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
+        const snapshot = {};
+        for (const key of App.ARP_MEMORY_KEYS) {
+            snapshot[key] = sourceTimbre.getValue(key);
+        }
+        this.arpMemories[memIdx] = snapshot;
+        this.saveArpMemories();
+        this.updateArpMemoryUI();
+        this.showNotification(`Stored Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`, 'success');
+        return true;
+    }
+
+    copyArpMemory(srcIdx, dstIdx) {
+        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
+        const srcMem = this.arpMemories[srcIdx];
+        if (!srcMem) return false;
+        this.arpMemories[dstIdx] = { ...srcMem };
+        this.saveArpMemories();
+        this.updateArpMemoryUI();
+        this.showNotification(`Copied Arp Memory S${srcIdx + 1} to S${dstIdx + 1}`, 'success');
+        return true;
+    }
+
+    loadArpMemoryToActivePart(memIdx) {
+        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) {
+            this.showNotification(`Arp memory S${memIdx + 1} is empty. Drag the Arpeggiator / Sequencer title or S1-S8 onto S${memIdx + 1} to store.`, 'info');
+            return false;
+        }
+        const mem = this.arpMemories[memIdx];
+        const partLabel = this.activeSlot === 0 ? 'A' : 'B';
+        const onChange = this.createOnChange();
+        this.beginUndoGroup(`Load Arp S${memIdx + 1} into Part ${partLabel}`);
+        for (const key of App.ARP_MEMORY_KEYS) {
+            if (mem[key] === undefined) continue;
+            const prevVal = this.activeTimbre.getValue(key);
+            const nextVal = mem[key];
+            if (prevVal !== nextVal) {
+                onChange(key, nextVal, { isFinal: true, prevVal });
+            }
+        }
+        this.endUndoGroup();
+        this.refreshEditorControls();
+        this.showNotification(`Loaded Arp Memory S${memIdx + 1} into Part ${partLabel}`, 'success');
+        return true;
+    }
+
+    wireArpMemoryDragDrop(els = {}) {
+        const memButtons = els.memButtons || Array.from({ length: 8 }, (_, i) => document.getElementById(`btn-arp-mem-${i}`)).filter(Boolean);
+        const clearBtn = els.clearButton !== undefined ? els.clearButton : document.getElementById('btn-arp-mem-clear');
+        const titleGroup = els.titleGroup || null;
+        const cardBody = els.cardBody || null;
+
+        const clearHover = () => {
+            this._clearMemoryDragHover();
+            [...memButtons, clearBtn, cardBody].filter(Boolean).forEach(el => {
+                el.classList.remove('slot-drop-hover');
+                this._clearDropTip(el);
+            });
+        };
+
+        if (titleGroup) {
+            titleGroup.setAttribute('draggable', 'true');
+            titleGroup.addEventListener('dragstart', (e) => {
+                const payload = { kind: 'arp_source' };
+                this._activeArpMemoryDrag = payload;
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'copy';
+                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+                }
+                titleGroup.classList.add('is-dragging');
+            });
+            titleGroup.addEventListener('dragend', () => {
+                this._activeArpMemoryDrag = null;
+                titleGroup.classList.remove('is-dragging');
+                clearHover();
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.clearArpMemories();
+            });
+            this._bindDragTarget(clearBtn, {
+                stopLeavePropagation: true,
+                onDragOver: (e) => {
+                    const active = this._activeArpMemoryDrag;
+                    if (!active || active.kind !== 'arp_memory' || active.index < 0 || active.index >= 8 || !this.arpMemories[active.index]) {
+                        return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                    clearBtn.classList.add('slot-drop-hover');
+                    this._setDropTip(clearBtn, `Drop to clear Arp Memory S${active.index + 1}`);
+                },
+                onDrop: async (e) => {
+                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
+                    if (!data || data.kind !== 'arp_memory') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this._activeArpMemoryDrag = null;
+                    clearHover();
+                    await this.confirmClearArpMemory(data.index);
+                }
+            });
+        }
+
+        if (cardBody) {
+            this._bindDragTarget(cardBody, {
+                stopLeavePropagation: true,
+                onDragOver: (e) => {
+                    const active = this._activeArpMemoryDrag;
+                    if (!active || active.kind !== 'arp_memory' || !this.arpMemories[active.index]) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                    cardBody.classList.add('slot-drop-hover');
+                    const partLabel = this.activeSlot === 0 ? 'A' : 'B';
+                    this._setDropTip(cardBody, `Drop to load Arp Memory S${active.index + 1} into Part ${partLabel}`);
+                },
+                onDrop: (e) => {
+                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
+                    if (!data || data.kind !== 'arp_memory') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this._activeArpMemoryDrag = null;
+                    clearHover();
+                    this.loadArpMemoryToActivePart(data.index);
+                }
+            });
+        }
+
+        memButtons.forEach((btn, idx) => {
+            const attrVal = typeof btn.getAttribute === 'function' ? btn.getAttribute('data-arp-mem') : undefined;
+            const rawIdx = attrVal !== null && attrVal !== undefined ? attrVal : (btn.dataset && btn.dataset.arpMem);
+            const memIdx = rawIdx !== undefined && rawIdx !== null ? parseInt(rawIdx, 10) : idx;
+            btn.setAttribute('draggable', 'true');
+
+            btn.addEventListener('click', () => {
+                this.loadArpMemoryToActivePart(memIdx);
+            });
+
+            btn.addEventListener('dragstart', (e) => {
+                if (!this.arpMemories[memIdx]) {
+                    if (e.preventDefault) e.preventDefault();
+                    return;
+                }
+                const payload = { kind: 'arp_memory', index: memIdx };
+                this._activeArpMemoryDrag = payload;
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'copy';
+                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+                }
+                btn.classList.add('is-dragging');
+            });
+
+            btn.addEventListener('dragend', () => {
+                this._activeArpMemoryDrag = null;
+                btn.classList.remove('is-dragging');
+                clearHover();
+            });
+
+            this._bindDragTarget(btn, {
+                stopLeavePropagation: true,
+                onDragOver: (e) => {
+                    const active = this._activeArpMemoryDrag;
+                    if (!active) return;
+                    const validMem = active.kind === 'arp_memory' && active.index !== memIdx && !!this.arpMemories[active.index];
+                    const validSrc = active.kind === 'arp_source';
+                    if (!validMem && !validSrc) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                    btn.classList.add('slot-drop-hover');
+                    if (validMem) {
+                        this._setDropTip(btn, `Drop to copy Arp Memory S${active.index + 1} to S${memIdx + 1}`);
+                    } else {
+                        this._setDropTip(btn, `Drop to store Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`);
+                    }
+                },
+                onDrop: (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
+                    if (!data) return;
+                    if (data.kind === 'arp_memory' && data.index !== memIdx) {
+                        this.copyArpMemory(data.index, memIdx);
+                    } else if (data.kind === 'arp_source') {
+                        this.storeArpInMemory(memIdx);
+                    }
+                    this._activeArpMemoryDrag = null;
+                    clearHover();
+                }
+            });
+        });
+    }
+
     loadMemoryToActivePart(memIdx) {
         if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) {
             this.showNotification(`Memory M${memIdx + 1} is empty. Drag a Part or Memory onto M${memIdx + 1} to store.`, 'info');
@@ -1348,7 +1637,7 @@ class App {
 
     _clearMemoryDragHover() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
-        document.querySelectorAll('.memory-btn.slot-drop-hover, #btn-mem-clear.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
+        document.querySelectorAll('.memory-btn.slot-drop-hover, #btn-mem-clear.slot-drop-hover, .arp-memory-btn.slot-drop-hover, #btn-arp-mem-clear.slot-drop-hover, #arp-seq-card-body.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
             el.classList.remove('slot-drop-hover');
             this._clearDropTip(el);
         });
@@ -3303,6 +3592,48 @@ class App {
 
     _buildArpCard(timbre, onChange, makeSection) {
         const arpSec = makeSection('Arpeggiator / Sequencer');
+        const head = arpSec.card.querySelector('.synth-card-header');
+        const titleGroup = document.createElement('div');
+        titleGroup.className = 'card-title-group';
+        titleGroup.title = 'Arpeggiator / Sequencer • Drag to S1-S8 to store';
+        const titleText = document.createElement('span');
+        titleText.className = 'card-title-text';
+        titleText.textContent = 'Arpeggiator / Sequencer';
+        titleGroup.appendChild(titleText);
+
+        const memGroup = document.createElement('div');
+        memGroup.className = 'arp-memory-group';
+        memGroup.id = 'arp-memory-group';
+        memGroup.title = 'Arp/Seq Memories (S1-S8)';
+
+        const memButtons = [];
+        for (let i = 0; i < 8; i++) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-sm btn-subtle memory-btn arp-memory-btn';
+            btn.id = `btn-arp-mem-${i}`;
+            btn.setAttribute('data-arp-mem', String(i));
+            btn.draggable = true;
+            btn.textContent = `S${i + 1}`;
+            memButtons.push(btn);
+            memGroup.appendChild(btn);
+        }
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'btn btn-sm btn-subtle';
+        clearBtn.id = 'btn-arp-mem-clear';
+        clearBtn.title = 'Clear all arp memories (S1-S8) or drop S1-S8 here to clear one';
+        clearBtn.textContent = 'Clear';
+        clearBtn.disabled = !this.arpMemories.some(Boolean);
+        memGroup.appendChild(clearBtn);
+
+        head.textContent = '';
+        head.appendChild(titleGroup);
+        head.appendChild(memGroup);
+
+        arpSec.body.id = 'arp-seq-card-body';
+
         const arpLayout = document.createElement('div');
         arpLayout.className = 'arp-main-layout';
 
@@ -3330,6 +3661,15 @@ class App {
         arpSeq.id = 'arp-seq-wrapper';
         arpLayout.appendChild(arpSeq);
         arpSec.body.appendChild(arpLayout);
+
+        this.wireArpMemoryDragDrop({
+            titleGroup,
+            memButtons,
+            clearButton: clearBtn,
+            cardBody: arpSec.body
+        });
+        this.updateArpMemoryUI();
+
         return arpSec.card;
     }
 
