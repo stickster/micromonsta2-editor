@@ -2510,7 +2510,7 @@ class App {
         titleGroup.className = 'card-title-group static';
         const titleText = document.createElement('span');
         titleText.className = 'card-title-text';
-        titleText.textContent = 'Oscillator';
+        titleText.textContent = 'Oscillators';
         titleGroup.appendChild(titleText);
         head.appendChild(titleGroup);
 
@@ -3118,7 +3118,7 @@ class App {
     }
 
     _buildEffectsAndChordColumn(timbre, onChange, makeSection) {
-        const fxSec = createSectionCard('Effects & Space', 'fx', 1, timbre, onChange);
+        const fxSec = createSectionCard('FX', 'fx', 1, timbre, onChange);
         const fxLayout = document.createElement('div');
         fxLayout.className = 'fx-layout-grid';
 
@@ -3181,7 +3181,7 @@ class App {
         fxChordCol.className = 'fx-chord-column';
         fxChordCol.appendChild(fxSec.card);
 
-        const chordSec = makeSection('FW v3 Chorder & Scaler Engine');
+        const chordSec = makeSection('Chord / Scale Engine');
         chordSec.card.classList.add('chord-scaler-card');
         chordSec.card.setAttribute('data-fw-v3-only', 'true');
 
