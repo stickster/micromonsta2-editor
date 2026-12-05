@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add 8-slot Arpeggiator/Sequencer memory storage (`S1`–`S8`) with store, load, copy, and clear.
 - **Editor:** Clear an individual M1-M4 memory slot with confirmation by dragging it onto the Clear button.
 
+### Changed
+- **UI:** Left-justify Knobs section labels (`F`, `Q`, `M`, `E1`–`E4`) with muted grey styling.
+
 ### Fixed
 - **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.
 
@@ -250,6 +253,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Editor:** Add 8-slot Arpeggiator/Sequencer memory storage (`S1`–`S8`) with store, load, copy, and clear.
 - **Editor:** Clear an individual M1-M4 memory slot with confirmation by dragging it onto the Clear button.
+
+### Changed
+- **UI:** Left-justify Knobs section labels (`F`, `Q`, `M`, `E1`–`E4`) with muted grey styling.
 
 ### Fixed
 - **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.` workflow in `CHANGELOG.md` and `.agents/rules/git-hygiene.md`.
