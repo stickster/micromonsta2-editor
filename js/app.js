@@ -48,6 +48,43 @@ const PARAM_TO_MTX_DST = {
     ARP_GATE: 44
 };
 
+const _wrapSyncIcon = (paths) => `<svg class="icon-line" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const SYNC_STATUS_META = {
+    synced: {
+        icon: _wrapSyncIcon('<path d="M3 8.5 6.5 12 13 4.5"></path>'),
+        liveLabel: 'Live Synced',
+        liveTitle: 'Live Parameter Sync active (all tweaks stream immediately via NRPN)',
+        label: 'Synced with MM2',
+        title: 'Sound matches hardware state'
+    },
+    streaming: {
+        icon: _wrapSyncIcon('<path d="M9 1.5 3.5 9h4.5l-1 5.5L12.5 7H8l1-5.5Z"></path>'),
+        label: 'Streaming NRPN...',
+        title: 'Real-time parameter changes transmitting to MM2'
+    },
+    modified: {
+        icon: _wrapSyncIcon('<circle cx="8" cy="8" r="6"></circle><path d="M8 5v3.5"></path><path d="M8 11.2h.01"></path>'),
+        label: 'Modified (Push to sync)',
+        title: 'Edits pending. Push to MM2 or enable Live Sync.'
+    },
+    fetching: {
+        icon: _wrapSyncIcon('<path d="M8 2.5v10.5M4 9l4 4 4-4"></path>'),
+        label: 'Fetching from MM2...',
+        title: 'Requesting active edit buffer from synth hardware'
+    },
+    failed: {
+        icon: _wrapSyncIcon('<circle cx="8" cy="8" r="6"></circle><path d="M3.8 12.2 12.2 3.8"></path>'),
+        label: 'Sync Failed (Offline)',
+        title: 'Hardware did not respond to SysEx dump request. Check cables and channel settings.'
+    },
+    offline: {
+        icon: _wrapSyncIcon('<path d="M6.5 10.5 5 12a2.5 2.5 0 0 1-3.5-3.5l1.5-1.5a2.5 2.5 0 0 1 3.5 0"></path><path d="M9.5 5.5 11 4a2.5 2.5 0 0 1 3.5 3.5L13 9a2.5 2.5 0 0 1-3.5 0"></path><path d="M5.5 3v1.5M3 5.5h1.5M10.5 13v-1.5M13 10.5h-1.5"></path>'),
+        label: 'Not Synced (Offline)',
+        title: 'Not connected to MicroMonsta 2 hardware'
+    }
+};
+
 /**
  * Escapes HTML special characters for safe interpolation into markup or attributes.
  * @param {*} value
@@ -181,6 +218,45 @@ class App {
         );
     }
 
+    get firmwareVersion() {
+        return this.midi ? this.midi.effectiveFirmwareVersion : 3;
+    }
+
+    get isFirmwareV2() {
+        return this.firmwareVersion === 2;
+    }
+
+    _getExportFirmwareInfo() {
+        const fwVer = this.firmwareVersion;
+        const fwId = (this.midi && this.midi.detectedFwId !== null) ? this.midi.detectedFwId : SYSEX_V2_FW_ID;
+        return { fwVer, fwId };
+    }
+
+    get syncIdleStatus() {
+        return this.isConnectionGood ? 'synced' : 'offline';
+    }
+
+    _refreshMidiUI() {
+        this.updateConnectionStatus();
+        this.updateSettingsPortLists();
+        this.updateMidiPermissionUI();
+    }
+
+    _resetPendingTransfers() {
+        if (this._fetchTimeout) {
+            clearTimeout(this._fetchTimeout);
+            this._fetchTimeout = null;
+        }
+        if (this._modeProbeTimeout) {
+            clearTimeout(this._modeProbeTimeout);
+            this._modeProbeTimeout = null;
+        }
+        this._pendingProbe = null;
+        this._modeProbe = null;
+        this._enableLiveSyncOnFetch = false;
+        this._pendingPortTest = null;
+    }
+
     async init() {
         await this.librarian.init();
         await this.midi.init();
@@ -192,7 +268,7 @@ class App {
         this.updateConnectionStatus();
         this.updateMidiPermissionUI();
         this.updateTimbralModeUI();
-        this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+        this.updateSyncStatus(this.syncIdleStatus);
         this.updateUndoRedoUI();
         this.updateLiveSyncUI();
         this.updateFirmwareUI();
@@ -223,9 +299,7 @@ class App {
     async handleMidiStatusClick() {
         if (!this.midi.midiAccess) {
             await this.midi.reconnect();
-            this.updateConnectionStatus();
-            this.updateSettingsPortLists();
-            this.updateMidiPermissionUI();
+            this._refreshMidiUI();
             this._probeIfNeeded();
         }
         this.switchView('settings');
@@ -291,6 +365,60 @@ class App {
         });
     }
 
+    _handlePortChange() {
+        this._refreshMidiUI();
+
+        const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
+        if (hasBothPorts && !this._hadBothPortsConnected) {
+            this._hadBothPortsConnected = true;
+            this.resetAuditionLatch();
+            const isMM2Pair = this.midi.isMM2Port(this.midi.inPort) && this.midi.isMM2Port(this.midi.outPort);
+            if (!isMM2Pair && !this.isFollowerTab) {
+                const isReconnect = this._hasDetectedMM2Once;
+                this._hasDetectedMM2Once = true;
+                this.promptReconnectSync({
+                    isReconnect,
+                    portName: this.midi.outPort.name || this.midi.inPort.name
+                });
+            }
+        } else if (!hasBothPorts) {
+            if (this._hadBothPortsConnected) {
+                this.resetAuditionLatch();
+            }
+            this._hadBothPortsConnected = false;
+        }
+    }
+
+    _handleConnectionLost({ port, type }) {
+        this.resetAuditionLatch();
+        const name = (port && port.name) ? port.name : 'MicroMonsta 2';
+        // Cancel any pending fetch or timbral mode probe timeouts to prevent false fetch error warnings or crashes
+        this._resetPendingTransfers();
+        if (this.syncStatus === 'fetching') {
+            this.updateSyncStatus(this.midi.liveSync ? 'synced' : 'modified');
+        } else if (this.syncStatus === 'synced' || this.syncStatus === 'streaming') {
+            this.updateSyncStatus('failed');
+        }
+
+        this.showNotification(`⚠️ MIDI Connection Lost: ${name} (${type}) disconnected. Reconnecting automatically when plugged back in...`, 'warning');
+        this.updateConnectionStatus();
+        this.updateSettingsPortLists();
+        this._probeIfNeeded();
+    }
+
+    _handleConnectionRestored({ port, type }) {
+        this.resetAuditionLatch();
+        const name = (port && port.name) ? port.name : 'MicroMonsta 2';
+        this.showNotification(`✓ MIDI Connection Restored: ${name} (${type})`, 'success');
+        if (this.syncStatus === 'failed' && this.midi.inPort && this.midi.outPort) {
+            this.updateSyncStatus(this.midi.liveSync && this.isConnectionGood ? 'synced' : 'modified');
+        }
+        this.updateConnectionStatus();
+        this.updateSettingsPortLists();
+        // Retry probing across a few seconds so USB-powered MM2 hardware has time to boot
+        this._probeIfNeeded(1200, { retries: 4 });
+    }
+
     _bindMidiConnectionEvents() {
         // MM2 Detection Listener
         this.midi.on('mm2-detected', ({ inPort }) => {
@@ -316,31 +444,7 @@ class App {
             }
         });
 
-        this.midi.on('port-change', () => {
-            this.updateConnectionStatus();
-            this.updateSettingsPortLists();
-            this.updateMidiPermissionUI();
-
-            const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
-            if (hasBothPorts && !this._hadBothPortsConnected) {
-                this._hadBothPortsConnected = true;
-                this.resetAuditionLatch();
-                const isMM2Pair = this.midi.isMM2Port(this.midi.inPort) && this.midi.isMM2Port(this.midi.outPort);
-                if (!isMM2Pair && !this.isFollowerTab) {
-                    const isReconnect = this._hasDetectedMM2Once;
-                    this._hasDetectedMM2Once = true;
-                    this.promptReconnectSync({
-                        isReconnect,
-                        portName: this.midi.outPort.name || this.midi.inPort.name
-                    });
-                }
-            } else if (!hasBothPorts) {
-                if (this._hadBothPortsConnected) {
-                    this.resetAuditionLatch();
-                }
-                this._hadBothPortsConnected = false;
-            }
-        });
+        this.midi.on('port-change', () => this._handlePortChange());
 
         this.midi.on('hardware-responsiveness-changed', ({ responsive, previous, isRemote }) => {
             if (responsive !== previous) {
@@ -386,57 +490,15 @@ class App {
             if (selChan) selChan.value = ch;
         });
 
-        this.midi.on('state-change', () => {
-            this.updateConnectionStatus();
-            this.updateSettingsPortLists();
-            this.updateMidiPermissionUI();
-        });
+        this.midi.on('state-change', () => this._refreshMidiUI());
 
         this.midi.on('permission-error', () => {
             this.updateConnectionStatus();
             this.updateMidiPermissionUI();
         });
 
-        this.midi.on('connection-lost', ({ port, type }) => {
-            this.resetAuditionLatch();
-            const name = (port && port.name) ? port.name : 'MicroMonsta 2';
-            // Cancel any pending fetch or timbral mode probe timeouts to prevent false fetch error warnings or crashes
-            if (this._fetchTimeout) {
-                clearTimeout(this._fetchTimeout);
-                this._fetchTimeout = null;
-            }
-            if (this._modeProbeTimeout) {
-                clearTimeout(this._modeProbeTimeout);
-                this._modeProbeTimeout = null;
-            }
-            this._pendingProbe = null;
-            this._modeProbe = null;
-            this._enableLiveSyncOnFetch = false;
-            this._pendingPortTest = null;
-            if (this.syncStatus === 'fetching') {
-                this.updateSyncStatus(this.midi.liveSync ? 'synced' : 'modified');
-            } else if (this.syncStatus === 'synced' || this.syncStatus === 'streaming') {
-                this.updateSyncStatus('failed');
-            }
-
-            this.showNotification(`⚠️ MIDI Connection Lost: ${name} (${type}) disconnected. Reconnecting automatically when plugged back in...`, 'warning');
-            this.updateConnectionStatus();
-            this.updateSettingsPortLists();
-            this._probeIfNeeded();
-        });
-
-        this.midi.on('connection-restored', ({ port, type }) => {
-            this.resetAuditionLatch();
-            const name = (port && port.name) ? port.name : 'MicroMonsta 2';
-            this.showNotification(`✓ MIDI Connection Restored: ${name} (${type})`, 'success');
-            if (this.syncStatus === 'failed' && this.midi.inPort && this.midi.outPort) {
-                this.updateSyncStatus(this.midi.liveSync && this.isConnectionGood ? 'synced' : 'modified');
-            }
-            this.updateConnectionStatus();
-            this.updateSettingsPortLists();
-            // Retry probing across a few seconds so USB-powered MM2 hardware has time to boot
-            this._probeIfNeeded(1200, { retries: 4 });
-        });
+        this.midi.on('connection-lost', (payload) => this._handleConnectionLost(payload));
+        this.midi.on('connection-restored', (payload) => this._handleConnectionRestored(payload));
 
         this.midi.on('error', (err) => {
             this.showNotification(err, 'error');
@@ -444,69 +506,70 @@ class App {
         });
     }
 
-    _bindMidiDataEvents() {
-        // MIDI Event Listeners
-        this.midi.on('program-received', ({ program, slot, isProbe }) => {
-            clearTimeout(this._fetchTimeout);
-            console.log(`Captured program from MM2: "${program.name}" for slot ${slot}${isProbe ? ' (probe response)' : ''}`);
+    _handleProgramReceived({ program, slot, isProbe }) {
+        clearTimeout(this._fetchTimeout);
+        console.log(`Captured program from MM2: "${program.name}" for slot ${slot}${isProbe ? ' (probe response)' : ''}`);
 
-            // If this was a health check probe / periodic poll, do not overwrite editor or sync status
-            if (isProbe) {
-                return;
-            }
+        // If this was a health check probe / periodic poll, do not overwrite editor or sync status
+        if (isProbe) {
+            return;
+        }
 
-            // In follower windows, do not process unprompted hardware dumps (e.g. from leader polls or leader fetches).
-            // State is synchronized from the leader window via TabSync.
-            if (this.isFollowerTab && this.syncStatus !== 'fetching' && !this._modeProbe) {
-                return;
-            }
+        // In follower windows, do not process unprompted hardware dumps (e.g. from leader polls or leader fetches).
+        // State is synchronized from the leader window via TabSync.
+        if (this.isFollowerTab && this.syncStatus !== 'fetching' && !this._modeProbe) {
+            return;
+        }
 
-            let skipLoad = false;
-            if (slot === 1) {
-                // A Part B reply means the MM2 has two active layers (bitimbral); no reply means monotimbral
-                if (this.synthTimbralMode === 'monotimbral') {
-                    this.setTimbralMode('bitimbral');
-                }
-                if (this._modeProbe) {
-                    clearTimeout(this._modeProbeTimeout);
-                    skipLoad = !this._modeProbe.loadPartB;
-                    this._modeProbe = null;
-                }
-                if (this.midi) {
-                    this.midi.lastFetchedSlot = 0;
-                }
+        let skipLoad = false;
+        if (slot === 1) {
+            // A Part B reply means the MM2 has two active layers (bitimbral); no reply means monotimbral
+            if (this.synthTimbralMode === 'monotimbral') {
+                this.setTimbralMode('bitimbral');
             }
-            if (skipLoad) {
-                // Mode probe only: leave the editor's Part B untouched
-                return;
+            if (this._modeProbe) {
+                clearTimeout(this._modeProbeTimeout);
+                skipLoad = !this._modeProbe.loadPartB;
+                this._modeProbe = null;
             }
-            const partLabel = slot === 1 ? 'B' : 'A';
-            this.resetAuditionLatch();
-            this.replacePartWithRawData(slot, program.rawData, `Fetch Part ${partLabel} (${program.name})`, {
-                sendToHardware: false,
-                syncStatus: this.isConnectionGood ? 'synced' : 'offline',
-                source: 'hardware'
-            });
-            this._setOriginalSnapshot(slot);
-            // When loading Editor or working in Editor, do not add patch to Librarian!
-            // Only capture while the Librarian view is open; dumps go to the currently selected bank
-            if (this.currentView === 'librarian') {
-                this.librarian.handleIncomingProgram(program);
+            if (this.midi) {
+                this.midi.lastFetchedSlot = 0;
             }
-            this.showNotification('Loaded MM2 hardware patch', 'success');
-            if (this._enableLiveSyncOnFetch) {
-                this._enableLiveSyncOnFetch = false;
-                this._setLiveSyncState(true);
-                this.showNotification('Live Sync ENABLED (Fetched MM2 hardware settings)', 'success');
-            }
-
-            // Part A was just read: probe Part B to find out whether the MM2 has one or two active layers
-            if (slot === 0 && this._pendingProbe) {
-                const probe = this._pendingProbe;
-                this._pendingProbe = null;
-                setTimeout(() => this.probeTimbralMode({ loadPartB: probe === 'load' }), 150);
-            }
+        }
+        if (skipLoad) {
+            // Mode probe only: leave the editor's Part B untouched
+            return;
+        }
+        const partLabel = slot === 1 ? 'B' : 'A';
+        this.resetAuditionLatch();
+        this.replacePartWithRawData(slot, program.rawData, `Fetch Part ${partLabel} (${program.name})`, {
+            sendToHardware: false,
+            syncStatus: this.syncIdleStatus,
+            source: 'hardware'
         });
+        this._setOriginalSnapshot(slot);
+        // When loading Editor or working in Editor, do not add patch to Librarian!
+        // Only capture while the Librarian view is open; dumps go to the currently selected bank
+        if (this.currentView === 'librarian') {
+            this.librarian.handleIncomingProgram(program);
+        }
+        this.showNotification('Loaded MM2 hardware patch', 'success');
+        if (this._enableLiveSyncOnFetch) {
+            this._enableLiveSyncOnFetch = false;
+            this._setLiveSyncState(true);
+            this.showNotification('Live Sync ENABLED (Fetched MM2 hardware settings)', 'success');
+        }
+
+        // Part A was just read: probe Part B to find out whether the MM2 has one or two active layers
+        if (slot === 0 && this._pendingProbe) {
+            const probe = this._pendingProbe;
+            this._pendingProbe = null;
+            setTimeout(() => this.probeTimbralMode({ loadPartB: probe === 'load' }), 150);
+        }
+    }
+
+    _bindMidiDataEvents() {
+        this.midi.on('program-received', (payload) => this._handleProgramReceived(payload));
 
         // Real-Time Hardware Parameter Tweak Listener (from physical MM2 knobs via CC or NRPN)
         this.midi.on('parameter-received', ({ paramKey, value, slot }) => {
@@ -584,7 +647,7 @@ class App {
             if (banner) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner';
-                banner.innerHTML = `<strong>Web MIDI Access Blocked:</strong> ${this.midi.permissionError}.<br>` +
+                banner.innerHTML = `<strong>Web MIDI Access Blocked:</strong> ${escapeHtml(this.midi.permissionError)}.<br>` +
                     'Google Chrome requires explicit user permission for Web MIDI & SysEx. ' +
                     'Click <strong>Scan / Reconnect MIDI Devices</strong> below, or click the site settings icon (tune/lock) in Chrome\'s address bar and set <strong>MIDI devices</strong> to <strong>Allow</strong>.';
             }
@@ -769,7 +832,7 @@ class App {
             this.updateSyncStatus('streaming');
             clearTimeout(this._syncStreamTimeout);
             this._syncStreamTimeout = setTimeout(() => {
-                this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+                this.updateSyncStatus(this.syncIdleStatus);
             }, 500);
         } else {
             this.updateSyncStatus('modified');
@@ -1165,8 +1228,7 @@ class App {
 
     updateFirmwareUI() {
         if (typeof document === 'undefined') return;
-        const fwVer = this.midi ? this.midi.effectiveFirmwareVersion : 3;
-        const isV2 = fwVer === 2;
+        const isV2 = this.isFirmwareV2;
 
         const badge = document.getElementById('fw-version-badge');
         if (badge) {
@@ -1288,47 +1350,13 @@ class App {
         if (!badge) return;
 
         badge.className = `sync-badge ${status}`;
-        const wrapIcon = (paths) => `<svg class="icon-line" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-        const statusMeta = {
-            synced: {
-                icon: wrapIcon('<path d="M3 8.5 6.5 12 13 4.5"></path>'),
-                label: this.midi.liveSync ? 'Live Synced' : 'Synced with MM2',
-                title: this.midi.liveSync
-                    ? 'Live Parameter Sync active (all tweaks stream immediately via NRPN)'
-                    : 'Sound matches hardware state'
-            },
-            streaming: {
-                icon: wrapIcon('<path d="M9 1.5 3.5 9h4.5l-1 5.5L12.5 7H8l1-5.5Z"></path>'),
-                label: 'Streaming NRPN...',
-                title: 'Real-time parameter changes transmitting to MM2'
-            },
-            modified: {
-                icon: wrapIcon('<circle cx="8" cy="8" r="6"></circle><path d="M8 5v3.5"></path><path d="M8 11.2h.01"></path>'),
-                label: 'Modified (Push to sync)',
-                title: 'Edits pending. Push to MM2 or enable Live Sync.'
-            },
-            fetching: {
-                icon: wrapIcon('<path d="M8 2.5v10.5M4 9l4 4 4-4"></path>'),
-                label: 'Fetching from MM2...',
-                title: 'Requesting active edit buffer from synth hardware'
-            },
-            failed: {
-                icon: wrapIcon('<circle cx="8" cy="8" r="6"></circle><path d="M3.8 12.2 12.2 3.8"></path>'),
-                label: 'Sync Failed (Offline)',
-                title: 'Hardware did not respond to SysEx dump request. Check cables and channel settings.'
-            },
-            offline: {
-                icon: wrapIcon('<path d="M6.5 10.5 5 12a2.5 2.5 0 0 1-3.5-3.5l1.5-1.5a2.5 2.5 0 0 1 3.5 0"></path><path d="M9.5 5.5 11 4a2.5 2.5 0 0 1 3.5 3.5L13 9a2.5 2.5 0 0 1-3.5 0"></path><path d="M5.5 3v1.5M3 5.5h1.5M10.5 13v-1.5M13 10.5h-1.5"></path>'),
-                label: 'Not Synced (Offline)',
-                title: 'Not connected to MicroMonsta 2 hardware'
-            }
-        };
-        const meta = statusMeta[status];
+        const meta = SYNC_STATUS_META[status];
         if (meta) {
+            const isLive = status === 'synced' && this.midi && this.midi.liveSync;
             badge.innerHTML = meta.icon;
-            badge.title = meta.title;
+            badge.title = isLive ? meta.liveTitle : meta.title;
             if (typeof badge.setAttribute === 'function') {
-                badge.setAttribute('aria-label', meta.label);
+                badge.setAttribute('aria-label', isLive ? meta.liveLabel : meta.label);
             }
         }
     }
@@ -1637,13 +1665,17 @@ class App {
      */
     _findFirstEmptyMtxSlot(prog) {
         if (!prog) return null;
-        const maxSlots = (this.midi && this.midi.effectiveFirmwareVersion === 2) ? 10 : 12;
+        const maxSlots = this.isFirmwareV2 ? 10 : 12;
         for (let m = 1; m <= maxSlots; m++) {
             if (prog.getValue(`MTX${m}_SRC`) === 0 && prog.getValue(`MTX${m}_DST`) === 0) {
                 return m;
             }
         }
         return null;
+    }
+
+    _getMtxDestLabel(dstVal, fallback) {
+        return (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get('MTX1_DST')?.values?.[dstVal]) || fallback;
     }
 
     _resolveModSource(payload) {
@@ -1657,7 +1689,7 @@ class App {
 
     _mapModSourceToSlot(prog, modSrc, paramKey, dstVal, emptySlot, onChange, containerEl) {
         const { srcVal, srcLabel } = modSrc;
-        const dstLabel = (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get('MTX1_DST')?.values?.[dstVal]) || paramKey;
+        const dstLabel = this._getMtxDestLabel(dstVal, paramKey);
         if (onChange && onChange.beginGroup) {
             onChange.beginGroup(`Map ${srcLabel} → ${dstLabel} (Slot ${emptySlot})`);
         }
@@ -1726,7 +1758,7 @@ class App {
                         }
                     }
                     el.classList.add('lfo-dst-drop-hover');
-                    const dstLabel = (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get('MTX1_DST')?.values?.[dstVal]) || paramKey;
+                    const dstLabel = this._getMtxDestLabel(dstVal, paramKey);
                     this._setDropTip(el, `Add to mod matrix: ${modSrc.srcLabel} -> ${dstLabel}`);
                 },
                 onDrop: (e) => {
@@ -1746,83 +1778,17 @@ class App {
     }
 
     _createCardActionMenu(card, sectionType, { shortLabel, noun, buttonTitle }, timbre, onChange) {
-        const menuWrap = document.createElement('div');
-        menuWrap.className = 'card-menu-wrap';
-
-        const menuBtn = document.createElement('button');
-        menuBtn.type = 'button';
-        menuBtn.className = 'card-menu-btn';
-        menuBtn.textContent = '⋯';
-        menuBtn.title = buttonTitle;
-
-        const dropdown = document.createElement('div');
-        dropdown.className = 'card-dropdown-menu';
-
-        const closeMenu = () => {
-            dropdown.classList.remove('open');
-            window.removeEventListener('click', closeMenu);
-        };
-
-        const updateMenuState = () => {
-            const clip = getSectionClipboard();
-            const canPaste = clip && clip.sectionType === sectionType;
-            const curIdx = parseInt(card.getAttribute('data-section-index'), 10) || 1;
-            dropdown.innerHTML = `
-                <div class="menu-item" data-action="copy">${ICON_COPY_SVG} <span>Copy ${shortLabel} ${curIdx}</span></div>
-                <div class="menu-item ${canPaste ? '' : 'disabled'}" data-action="paste">${ICON_PASTE_SVG} <span>Paste Section</span></div>
-                <div class="menu-item" data-action="reset">${ICON_RESET_SVG} <span>Reset to Defaults</span></div>
-                <div class="menu-item" data-action="randomize">${ICON_RANDOM_SVG} <span>Smart Randomize</span></div>
-            `;
-
-            dropdown.querySelector('[data-action="copy"]').onclick = (e) => {
-                e.stopPropagation();
-                copySectionToClipboard(sectionType, curIdx, timbre());
-                closeMenu();
-                this.showNotification(`Copied ${noun} ${curIdx} to clipboard`, 'info');
-            };
-
-            const pasteEl = dropdown.querySelector('[data-action="paste"]');
-            if (canPaste) {
-                pasteEl.onclick = (e) => {
-                    e.stopPropagation();
-                    pasteSectionFromClipboard(sectionType, curIdx, timbre(), onChange);
-                    closeMenu();
-                    card.refresh();
-                    this.showNotification(`Pasted into ${noun} ${curIdx}`, 'success');
-                };
-            }
-
-            dropdown.querySelector('[data-action="reset"]').onclick = (e) => {
-                e.stopPropagation();
-                resetSectionToInit(sectionType, curIdx, timbre(), onChange);
-                closeMenu();
-                card.refresh();
-                this.showNotification(`Reset ${noun} ${curIdx} to defaults`, 'info');
-            };
-
-            dropdown.querySelector('[data-action="randomize"]').onclick = (e) => {
-                e.stopPropagation();
-                randomizeSection(sectionType, curIdx, timbre(), onChange);
-                closeMenu();
-                card.refresh();
-                this.showNotification(`Randomized ${noun} ${curIdx}`, 'success');
-            };
-        };
-
-        menuBtn.onclick = (e) => {
-            e.stopPropagation();
-            const isOpen = dropdown.classList.contains('open');
-            document.querySelectorAll('.card-dropdown-menu.open').forEach(m => m.classList.remove('open'));
-            if (!isOpen) {
-                updateMenuState();
-                dropdown.classList.add('open');
-                window.addEventListener('click', closeMenu);
-            }
-        };
-
-        menuWrap.appendChild(menuBtn);
-        menuWrap.appendChild(dropdown);
-        return menuWrap;
+        return createSectionActionMenu({
+            sectionType,
+            getIndex: () => parseInt(card.getAttribute('data-section-index'), 10) || 1,
+            getLabel: (idx) => `${noun} ${idx}`,
+            getCopyText: (idx) => `Copy ${shortLabel} ${idx}`,
+            buttonTitle,
+            program: timbre,
+            onChangeCallback: onChange,
+            onRefresh: () => card.refresh(),
+            notify: (msg, type) => this.showNotification(msg, type)
+        });
     }
 
     createOscillatorPanel(timbre, onChange) { return this.panelBuilder.createOscillatorPanel(timbre, onChange); }
@@ -1954,7 +1920,7 @@ class App {
                         if (!this.isConnectionGood) return;
                         if (hwDump && programsMatch(hwDump.program, this.activeTimbre)) {
                             this._setLiveSyncState(true);
-                            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+                            this.updateSyncStatus(this.syncIdleStatus);
                             this.showNotification('Live Sync ENABLED (Hardware and editor already match)', 'success');
                             return;
                         }
@@ -1980,7 +1946,7 @@ class App {
                     }
                 } else if (choice === null) {
                     this._setLiveSyncState(true);
-                    this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+                    this.updateSyncStatus(this.syncIdleStatus);
                 } else {
                     this._setLiveSyncState(false, { broadcast: false });
                 }
@@ -1996,8 +1962,7 @@ class App {
         const btnSave = document.getElementById('btn-prog-save');
         if (btnSave) {
             btnSave.onclick = () => {
-                const fwVer = this.midi ? this.midi.effectiveFirmwareVersion : 3;
-                const fwId = this.midi && this.midi.detectedFwId !== null ? this.midi.detectedFwId : SYSEX_V2_FW_ID;
+                const { fwVer, fwId } = this._getExportFirmwareInfo();
                 this.librarian.exportProgramFile(this.activeTimbre, null, fwVer, fwId);
             };
         }
@@ -2009,13 +1974,12 @@ class App {
             fileInput.onchange = () => this._readSysExFile(fileInput, (msgs, file) => {
                 this.replacePartWithRawData(this.activeSlot, msgs[0].bytes, `Load ${file.name}`, {
                     sendToHardware: false,
-                    syncStatus: this.isConnectionGood ? 'synced' : 'offline',
+                    syncStatus: this.syncIdleStatus,
                     source: 'file',
                     clearUndo: true,
                     setOriginalSnapshot: true
                 });
-                const fwVer = this.midi ? this.midi.effectiveFirmwareVersion : 3;
-                const incompat = fwVer === 2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
+                const incompat = this.isFirmwareV2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
                 if (incompat.hasIncompatibilities) {
                     this.showNotification(
                         `Loaded v3 patch "${this.activeTimbre.name}" in v2.x mode. Omitted on v2.x send/export: ${incompat.reasons.join(', ')}`,
@@ -2026,6 +1990,55 @@ class App {
                 }
             });
         }
+    }
+
+    async initActivePart() {
+        const partLabel = `Part ${this.activeSlot === 0 ? 'A' : 'B'}`;
+        const liveSyncNote = this.midi.liveSync ? ' and immediately synchronize with connected MicroMonsta 2 hardware' : '';
+        if (!(await this._promptInitPatch(partLabel, this.activeTimbre.name, liveSyncNote))) return;
+
+        const canSync = this.midi.liveSync && this.isConnectionGood;
+        this.replacePartWithRawData(this.activeSlot, new MM2Program().rawData, `Init ${partLabel}`, {
+            sendToHardware: false,
+            syncStatus: canSync ? 'synced' : 'modified',
+            source: 'init'
+        });
+
+        if (canSync) {
+            try {
+                this.midi.sendProgram(this.activeTimbre, this.activeSlot);
+                this.showNotification(`Initialized ${partLabel} and synced with hardware.`, 'success');
+            } catch (err) {
+                this.showNotification(`Initialized ${partLabel}, but hardware sync failed: ${err.message}`, 'warning');
+            }
+        } else {
+            this.showNotification(`Program initialized to defaults (${partLabel}).`, 'info');
+        }
+    }
+
+    addActivePartToBank() {
+        const prog = this.activeTimbre.clone();
+        const bank = this.librarian.activeBank;
+        if (!bank) {
+            this.showNotification('No active bank found in Librarian.', 'error');
+            return;
+        }
+        bank.addProgram(prog);
+        this.librarian.saveAllBanks();
+        this.showNotification(`Stored "${prog.name}" in bank "${bank.name}" (Slot ${bank.length})`, 'success');
+    }
+
+    copyActivePartToOther() {
+        const targetSlot = this.activeSlot === 0 ? 1 : 0;
+        const srcLabel = this.activeSlot === 0 ? 'A' : 'B';
+        const dstLabel = targetSlot === 1 ? 'B' : 'A';
+        this.replacePartWithRawData(targetSlot, this.activeTimbre.rawData, `Copy Part ${srcLabel} → Part ${dstLabel}`, {
+            sendToHardware: false,
+            syncStatus: null,
+            source: 'copy',
+            setOriginalSnapshot: true
+        });
+        this.showNotification(`Copied Part ${srcLabel} "${this.activeTimbre.name}" to Part ${dstLabel}`, 'success');
     }
 
     _setupProgramActionButtons() {
@@ -2060,31 +2073,7 @@ class App {
         if (btnCompare) btnCompare.onclick = () => this.toggleCompare();
 
         const btnInit = document.getElementById('btn-prog-init');
-        if (btnInit) {
-            btnInit.onclick = async () => {
-                const partLabel = `Part ${this.activeSlot === 0 ? 'A' : 'B'}`;
-                const liveSyncNote = this.midi.liveSync ? ' and immediately synchronize with connected MicroMonsta 2 hardware' : '';
-                if (await this._promptInitPatch(partLabel, this.activeTimbre.name, liveSyncNote)) {
-                    const canSync = this.midi.liveSync && this.isConnectionGood;
-                    this.replacePartWithRawData(this.activeSlot, new MM2Program().rawData, `Init ${partLabel}`, {
-                        sendToHardware: false,
-                        syncStatus: canSync ? 'synced' : 'modified',
-                        source: 'init'
-                    });
-
-                    if (canSync) {
-                        try {
-                            this.midi.sendProgram(this.activeTimbre, this.activeSlot);
-                            this.showNotification(`Initialized ${partLabel} and synced with hardware.`, 'success');
-                        } catch (err) {
-                            this.showNotification(`Initialized ${partLabel}, but hardware sync failed: ${err.message}`, 'warning');
-                        }
-                    } else {
-                        this.showNotification(`Program initialized to defaults (${partLabel}).`, 'info');
-                    }
-                }
-            };
-        }
+        if (btnInit) btnInit.onclick = () => this.initActivePart();
 
         const btnPush = document.getElementById('btn-prog-push');
         if (btnPush) {
@@ -2095,38 +2084,22 @@ class App {
         }
 
         const btnAddToLib = document.getElementById('btn-prog-add-to-lib');
-        if (btnAddToLib) {
-            btnAddToLib.onclick = () => {
-                const prog = this.activeTimbre.clone();
-                const bank = this.librarian.activeBank;
-                if (!bank) {
-                    this.showNotification('No active bank found in Librarian.', 'error');
-                    return;
-                }
-                bank.addProgram(prog);
-                this.librarian.saveAllBanks();
-                this.showNotification(`Stored "${prog.name}" in bank "${bank.name}" (Slot ${bank.length})`, 'success');
-            };
-        }
+        if (btnAddToLib) btnAddToLib.onclick = () => this.addActivePartToBank();
 
         const btnCopyOther = document.getElementById('btn-prog-copy-other');
-        if (btnCopyOther) {
-            btnCopyOther.onclick = () => {
-                const targetSlot = this.activeSlot === 0 ? 1 : 0;
-                const srcLabel = this.activeSlot === 0 ? 'A' : 'B';
-                const dstLabel = targetSlot === 1 ? 'B' : 'A';
-                this.replacePartWithRawData(targetSlot, this.activeTimbre.rawData, `Copy Part ${srcLabel} → Part ${dstLabel}`, {
-                    sendToHardware: false,
-                    syncStatus: null,
-                    source: 'copy',
-                    setOriginalSnapshot: true
-                });
-                this.showNotification(`Copied Part ${srcLabel} "${this.activeTimbre.name}" to Part ${dstLabel}`, 'success');
-            };
+        if (btnCopyOther) btnCopyOther.onclick = () => this.copyActivePartToOther();
+    }
+
+    _setDialogText(textMap) {
+        if (!textMap) return;
+        for (const [id, text] of Object.entries(textMap)) {
+            if (text === undefined) continue;
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
         }
     }
 
-    _openDialog(dialogId, setupFn = null, cleanupFn = null) {
+    _openDialog(dialogId, setupFn = null, cleanupFn = null, textMap = null) {
         if (typeof document === 'undefined') {
             if (cleanupFn) cleanupFn();
             return Promise.resolve(null);
@@ -2136,6 +2109,7 @@ class App {
             if (cleanupFn) cleanupFn();
             return Promise.resolve(null);
         }
+        this._setDialogText(textMap);
         if (setupFn) setupFn(dialog);
 
         return new Promise((resolve) => {
@@ -2159,7 +2133,7 @@ class App {
         try {
             this.midi.sendProgram(this.activeTimbre, this.activeSlot, true);
             this._setOriginalSnapshot(this.activeSlot, this.activeTimbre);
-            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+            this.updateSyncStatus(this.syncIdleStatus);
             return true;
         } catch (err) {
             this.updateSyncStatus('failed');
@@ -2179,8 +2153,7 @@ class App {
 
         const slotLabel = this.activeSlot === 0 ? 'Layer A' : 'Layer B';
         const progName = this.activeTimbre.name;
-        const fwVer = this.midi ? this.midi.effectiveFirmwareVersion : 3;
-        const incompat = fwVer === 2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
+        const incompat = this.isFirmwareV2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
 
         const confirmed = await this._promptPushConfirm(progName, slotLabel, this.midi.outPort.name, incompat);
         if (!confirmed) return false;
@@ -2194,11 +2167,6 @@ class App {
 
     async _promptPushConfirm(progName, slotLabel, portName, incompat) {
         const result = await this._openDialog('push-confirm-dialog', () => {
-            const desc = document.getElementById('push-confirm-desc');
-            if (desc) {
-                desc.textContent = `Send program "${progName}" to MicroMonsta 2 (${slotLabel}) via port "${portName}"? This will overwrite the active edit buffer on the synth.`;
-            }
-
             const incompatEl = document.getElementById('push-confirm-incompat');
             if (incompatEl) {
                 if (incompat && incompat.hasIncompatibilities) {
@@ -2209,6 +2177,8 @@ class App {
                     incompatEl.style.display = 'none';
                 }
             }
+        }, null, {
+            'push-confirm-desc': `Send program "${progName}" to MicroMonsta 2 (${slotLabel}) via port "${portName}"? This will overwrite the active edit buffer on the synth.`
         });
         return result === 'confirm';
     }
@@ -2252,21 +2222,47 @@ class App {
 
     promptSyncAction({ title, description, fetchDetail, pushDetail, ignoreLabel = 'Ignore', requireVerified = false } = {}) {
         this._syncActionRequireVerified = !!requireVerified;
-        return this._openDialog('sync-action-dialog', () => {
-            const titleEl = document.getElementById('sync-action-title');
-            if (titleEl && title !== undefined) titleEl.textContent = title;
-            const descEl = document.getElementById('sync-action-desc');
-            if (descEl && description !== undefined) descEl.textContent = description;
-            const fetchEl = document.getElementById('sync-action-fetch-detail');
-            if (fetchEl && fetchDetail !== undefined) fetchEl.textContent = fetchDetail;
-            const pushEl = document.getElementById('sync-action-push-detail');
-            if (pushEl && pushDetail !== undefined) pushEl.textContent = pushDetail;
-            const ignoreBtn = document.getElementById('sync-action-ignore-btn');
-            if (ignoreBtn) ignoreBtn.textContent = ignoreLabel;
-            this._updateSyncActionDialogState();
-        }, () => {
-            this._syncActionRequireVerified = false;
-        });
+        return this._openDialog(
+            'sync-action-dialog',
+            () => this._updateSyncActionDialogState(),
+            () => { this._syncActionRequireVerified = false; },
+            {
+                'sync-action-title': title,
+                'sync-action-desc': description,
+                'sync-action-fetch-detail': fetchDetail,
+                'sync-action-push-detail': pushDetail,
+                'sync-action-ignore-btn': ignoreLabel
+            }
+        );
+    }
+
+    async _checkHardwareAlreadyInSync() {
+        if (!this.midi || this.midi.hardwareResponsive !== true || typeof this.midi.requestProgramDump !== 'function' || !this.midi.inPort || !this.midi.outPort) {
+            return false;
+        }
+        const partA = await this.midi.requestProgramDump(0, { timeoutMs: 2000 });
+        if (!partA || !programsMatch(partA.program, this.timbreA)) return false;
+
+        const partB = await this.midi.requestProgramDump(1, { timeoutMs: this.modeProbeTimeoutMs });
+        let partBMatches = false;
+        if (partB) {
+            if (this.synthTimbralMode === 'monotimbral') {
+                this.setTimbralMode('bitimbral');
+            }
+            partBMatches = programsMatch(partB.program, this.timbreB);
+        } else {
+            partBMatches = this.synthTimbralMode === 'monotimbral';
+        }
+        if (!partBMatches) return false;
+
+        this.originalSnapshotA = this.timbreA.clone();
+        if (partB) {
+            this.originalSnapshotB = this.timbreB.clone();
+        }
+        this.updateSyncStatus(this.syncIdleStatus);
+        this.updateConnectionStatus();
+        this.showNotification('MicroMonsta 2 reconnected (already in sync)', 'success');
+        return true;
     }
 
     async promptReconnectSync({ isReconnect = true, portName = '' } = {}) {
@@ -2275,30 +2271,14 @@ class App {
         this._isPromptingSync = true;
 
         try {
-            if (isReconnect && this.midi && this.midi.hardwareResponsive === true && typeof this.midi.requestProgramDump === 'function' && this.midi.inPort && this.midi.outPort) {
-                const partA = await this.midi.requestProgramDump(0, { timeoutMs: 2000 });
-                if (partA && programsMatch(partA.program, this.timbreA)) {
-                    const partB = await this.midi.requestProgramDump(1, { timeoutMs: this.modeProbeTimeoutMs });
-                    let partBMatches = false;
-                    if (partB) {
-                        if (this.synthTimbralMode === 'monotimbral') {
-                            this.setTimbralMode('bitimbral');
-                        }
-                        partBMatches = programsMatch(partB.program, this.timbreB);
-                    } else {
-                        partBMatches = this.synthTimbralMode === 'monotimbral';
-                    }
-                    if (partBMatches) {
-                        this.originalSnapshotA = this.timbreA.clone();
-                        if (partB) {
-                            this.originalSnapshotB = this.timbreB.clone();
-                        }
-                        this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
-                        this.updateConnectionStatus();
-                        this.showNotification('MicroMonsta 2 reconnected (already in sync)', 'success');
-                        return;
-                    }
-                }
+            const canCheckSync = isReconnect &&
+                this.midi &&
+                this.midi.hardwareResponsive === true &&
+                typeof this.midi.requestProgramDump === 'function' &&
+                this.midi.inPort &&
+                this.midi.outPort;
+            if (canCheckSync && (await this._checkHardwareAlreadyInSync())) {
+                return;
             }
 
             const portSuffix = portName ? ` (${portName})` : '';
@@ -2353,7 +2333,7 @@ class App {
                     }
                 }, 100);
             }
-            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+            this.updateSyncStatus(this.syncIdleStatus);
             this.showNotification('Successfully pushed settings to MicroMonsta 2!', 'success');
         } catch (err) {
             this.showNotification('Failed to push settings: ' + err.message, 'error');
@@ -2371,44 +2351,35 @@ class App {
 
     async _confirmDialog({ title, description, confirmLabel = 'Confirm', confirmClass = 'btn-danger' }) {
         const result = await this._openDialog('app-confirm-dialog', () => {
-            const titleEl = document.getElementById('app-confirm-title');
-            if (titleEl) titleEl.textContent = title;
-            const descEl = document.getElementById('app-confirm-desc');
-            if (descEl) descEl.textContent = description;
             const okBtn = document.getElementById('app-confirm-ok-btn');
             if (okBtn) {
                 okBtn.textContent = confirmLabel;
                 okBtn.className = `btn ${confirmClass}`;
             }
+        }, null, {
+            'app-confirm-title': title,
+            'app-confirm-desc': description
         });
         return result === 'confirm';
     }
 
     async _alertDialog({ title, description }) {
-        await this._openDialog('app-alert-dialog', () => {
-            const titleEl = document.getElementById('app-alert-title');
-            if (titleEl) titleEl.textContent = title;
-            const descEl = document.getElementById('app-alert-desc');
-            if (descEl) descEl.textContent = description;
+        await this._openDialog('app-alert-dialog', null, null, {
+            'app-alert-title': title,
+            'app-alert-desc': description
         });
     }
 
     async _promptInitPatch(partLabel, patchName, liveSyncNote = '') {
-        const result = await this._openDialog('init-patch-dialog', () => {
-            const desc = document.getElementById('init-patch-desc');
-            if (desc) {
-                desc.textContent = `Reset ${partLabel} (${patchName}) to default INIT values${liveSyncNote}?`;
-            }
+        const result = await this._openDialog('init-patch-dialog', null, null, {
+            'init-patch-desc': `Reset ${partLabel} (${patchName}) to default INIT values${liveSyncNote}?`
         });
         return result === 'confirm';
     }
 
     async _promptDeleteBank(bankName, patchNote) {
-        const result = await this._openDialog('delete-bank-dialog', () => {
-            const desc = document.getElementById('delete-bank-desc');
-            if (desc) {
-                desc.textContent = `Delete bank "${bankName}"${patchNote}? This cannot be undone.`;
-            }
+        const result = await this._openDialog('delete-bank-dialog', null, null, {
+            'delete-bank-desc': `Delete bank "${bankName}"${patchNote}? This cannot be undone.`
         });
         return result === 'confirm';
     }
@@ -2476,9 +2447,7 @@ class App {
             btnReconnect.onclick = async () => {
                 this.showNotification('Scanning for Web MIDI devices...', 'info');
                 const ok = await this.midi.reconnect();
-                this.updateConnectionStatus();
-                this.updateSettingsPortLists();
-                this.updateMidiPermissionUI();
+                this._refreshMidiUI();
                 if (ok) {
                     this._probeIfNeeded();
                     this.showNotification('Web MIDI reconnected successfully!', 'success');
@@ -2584,7 +2553,7 @@ class App {
 
         this.refreshVisualizerFor(paramKey);
         if (updateSync && typeof document !== 'undefined') {
-            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+            this.updateSyncStatus(this.syncIdleStatus);
         }
     }
 
@@ -2618,7 +2587,7 @@ class App {
             this.undoStack = [];
             this.redoStack = [];
             this.updateUndoRedoUI();
-            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+            this.updateSyncStatus(this.syncIdleStatus);
             this.refreshEditorControls();
         }
     }
@@ -2669,7 +2638,7 @@ class App {
     applyRemoteLiveSync(enabled) {
         this._setLiveSyncState(enabled, { broadcast: false });
         if (enabled) {
-            this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+            this.updateSyncStatus(this.syncIdleStatus);
         } else {
             this._refreshSyncStatusAfterLiveSyncDisable();
         }
@@ -2702,7 +2671,7 @@ class App {
         this.undoStack = [];
         this.redoStack = [];
         this.updateUndoRedoUI();
-        this.updateSyncStatus(this.isConnectionGood ? 'synced' : 'offline');
+        this.updateSyncStatus(this.syncIdleStatus);
         this.refreshEditorControls();
         this.updateConnectionStatus();
         this.showNotification('Synchronized settings from leader window', 'info');
@@ -2714,24 +2683,19 @@ class App {
         const selOut = document.getElementById('settings-midi-out');
         if (!selIn || !selOut) return;
 
-        selIn.innerHTML = '<option value="">(None / Disconnected)</option>';
-        selOut.innerHTML = '<option value="">(None / Disconnected)</option>';
+        const populate = (selectEl, ports, activePort) => {
+            selectEl.innerHTML = '<option value="">(None / Disconnected)</option>';
+            ports.forEach(port => {
+                const opt = document.createElement('option');
+                opt.value = port.id;
+                opt.textContent = port.name;
+                if (activePort && activePort.id === port.id) opt.selected = true;
+                selectEl.appendChild(opt);
+            });
+        };
 
-        this.midi.getInputs().forEach(port => {
-            const opt = document.createElement('option');
-            opt.value = port.id;
-            opt.textContent = port.name;
-            if (this.midi.inPort && this.midi.inPort.id === port.id) opt.selected = true;
-            selIn.appendChild(opt);
-        });
-
-        this.midi.getOutputs().forEach(port => {
-            const opt = document.createElement('option');
-            opt.value = port.id;
-            opt.textContent = port.name;
-            if (this.midi.outPort && this.midi.outPort.id === port.id) opt.selected = true;
-            selOut.appendChild(opt);
-        });
+        populate(selIn, this.midi.getInputs(), this.midi.inPort);
+        populate(selOut, this.midi.getOutputs(), this.midi.outPort);
     }
 
     resetAuditionLatch(slot = null) {

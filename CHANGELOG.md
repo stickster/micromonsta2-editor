@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **App:** Hoist sync status metadata, escape MIDI error HTML, and deduplicate dialogs and MIDI handlers in `js/app.js`.
 - **UI:** Deduplicate batch edits, section action menus, arp drop targets, and visualizer helpers in `js/ui-controls.js`.
 - **Librarian:** Unify IndexedDB and localStorage bank serialization and clean up static helpers.
 - **MIDI:** Unify probe teardown, deduplicate port disconnect handling, and harden tab sync teardown.
