@@ -10,5 +10,6 @@
   5. `js/patch-librarian.js` — Patch storage, bank management, search, and duplicate detection.
   6. `js/midi-manager.js` — Web MIDI API abstraction layer and hardware I/O.
   7. `js/ui-controls.js` — Custom UI controls (rotary knobs, sliders, value displays).
-  8. `js/app.js` — Top-level application controller and state orchestrator.
+  8. `js/memory-manager.js` — Patch (M1–M4) and Arpeggiator/Sequencer (S1–S8) memory slots.
+  9. `js/app.js` — Top-level application controller and state orchestrator.
 - **Maintain Global Scope Integrity:** Attach all modules to existing top-level namespaces (e.g., `window.App`, `window.MM2Specs`, `window.SysExParser`, `window.MidiManager`).

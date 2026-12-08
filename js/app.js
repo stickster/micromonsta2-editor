@@ -99,10 +99,7 @@ class App {
         this.isComparing = false;
         this.compareSavedProgram = null;
 
-        this.memories = [null, null, null, null];
-        this._activeMemoryDrag = null;
-        this.arpMemories = new Array(8).fill(null);
-        this._activeArpMemoryDrag = null;
+        this.memoryManager = new MemoryManager(this);
         this._activeLibrarianDrag = null;
         this.selectedProgIndices = new Set();
         this._lastSelectedProgIndex = null;
@@ -1206,481 +1203,42 @@ class App {
         }
     }
 
-    loadMemories() {
-        const raw = this._readStorage('mm2_memories');
-        if (!raw) return;
-        try {
-            const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return;
-            for (let i = 0; i < 4; i++) {
-                const entry = parsed[i];
-                if (Array.isArray(entry) && entry.length === 216) {
-                    this.memories[i] = new MM2Program(new Uint8Array(entry));
-                }
-            }
-        } catch (e) { }
-    }
+    get memories() { return this.memoryManager.memories; }
+    set memories(val) { this.memoryManager.memories = val; }
+    get _activeMemoryDrag() { return this.memoryManager._activeMemoryDrag; }
+    set _activeMemoryDrag(val) { this.memoryManager._activeMemoryDrag = val; }
+    get arpMemories() { return this.memoryManager.arpMemories; }
+    set arpMemories(val) { this.memoryManager.arpMemories = val; }
+    get _activeArpMemoryDrag() { return this.memoryManager._activeArpMemoryDrag; }
+    set _activeArpMemoryDrag(val) { this.memoryManager._activeArpMemoryDrag = val; }
 
-    saveMemories() {
-        const payload = this.memories.map(m => (m ? Array.from(m.rawData) : null));
-        this._writeStorage('mm2_memories', JSON.stringify(payload));
-    }
+    static get ARP_MEMORY_KEYS() { return MemoryManager.ARP_MEMORY_KEYS; }
 
-    updateMemoryUI() {
-        if (typeof document === 'undefined') return;
-        for (let i = 0; i < 4; i++) {
-            const btn = document.getElementById(`btn-mem-${i}`);
-            if (!btn) continue;
-            const mem = this.memories[i];
-            btn.classList.toggle('populated', !!mem);
-            btn.title = mem
-                ? `Memory M${i + 1}: "${mem.name}" (click to load, drag to copy)`
-                : `Memory M${i + 1} (Empty — drag a Part or Memory here)`;
-        }
-        const btnClear = document.getElementById('btn-mem-clear');
-        if (btnClear) {
-            btnClear.disabled = !this.memories.some(Boolean);
-        }
-    }
+    loadMemories() { return this.memoryManager.loadMemories(); }
+    saveMemories() { return this.memoryManager.saveMemories(); }
+    updateMemoryUI() { return this.memoryManager.updateMemoryUI(); }
+    clearMemories() { return this.memoryManager.clearMemories(); }
+    clearMemory(memIdx) { return this.memoryManager.clearMemory(memIdx); }
+    confirmClearMemory(memIdx) { return this.memoryManager.confirmClearMemory(memIdx); }
+    loadMemoryToActivePart(memIdx) { return this.memoryManager.loadMemoryToActivePart(memIdx); }
+    confirmStorePartInMemory(srcSlot, memIdx) { return this.memoryManager.confirmStorePartInMemory(srcSlot, memIdx); }
+    storePartInMemory(srcSlot, memIdx) { return this.memoryManager.storePartInMemory(srcSlot, memIdx); }
+    confirmCopyMemory(srcIdx, dstIdx) { return this.memoryManager.confirmCopyMemory(srcIdx, dstIdx); }
+    copyMemory(srcIdx, dstIdx) { return this.memoryManager.copyMemory(srcIdx, dstIdx); }
+    addMemoryToCurrentBank(memIdx) { return this.memoryManager.addMemoryToCurrentBank(memIdx); }
 
-    clearMemories() {
-        const hadMemories = this.memories.some(Boolean);
-        this.memories = [null, null, null, null];
-        this.saveMemories();
-        this.updateMemoryUI();
-        if (hadMemories) {
-            this.showNotification('Cleared all patch memories (M1-M4)', 'info');
-        }
-    }
-
-    clearMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
-        const name = this.memories[memIdx].name;
-        this.memories[memIdx] = null;
-        this.saveMemories();
-        this.updateMemoryUI();
-        this.showNotification(`Cleared Memory M${memIdx + 1} ("${name}")`, 'info');
-        return true;
-    }
-
-    async confirmClearMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
-        const mem = this.memories[memIdx];
-        const confirmed = await this._confirmDialog({
-            title: `Clear Memory M${memIdx + 1}?`,
-            description: `Erase Memory M${memIdx + 1} ("${mem.name}")? This cannot be undone.`,
-            confirmLabel: 'Clear',
-            confirmClass: 'btn-danger'
-        });
-        if (!confirmed) return false;
-        return this.clearMemory(memIdx);
-    }
-
-    static get ARP_MEMORY_KEYS() {
-        return [
-            'ARP_OFF_ON', 'ARP_LATCH', 'ARP_TYPE', 'ARP_SPEED',
-            'ARP_OCTAVE', 'ARP_GATE', 'ARP_PTN_LENGTH',
-            'ARP_STEPSEQ_DEST', 'ARP_STEPSEQ_POLARITY',
-            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP${String(i + 1).padStart(2, '0')}`),
-            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP_MOD${String(i + 1).padStart(2, '0')}`)
-        ];
-    }
-
-    loadArpMemories() {
-        const raw = this._readStorage('mm2_arp_memories');
-        if (!raw) return;
-        try {
-            const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return;
-            for (let i = 0; i < 8; i++) {
-                const entry = parsed[i];
-                if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-                    const clean = {};
-                    let hasValid = false;
-                    for (const key of App.ARP_MEMORY_KEYS) {
-                        if (typeof entry[key] === 'number' && Number.isFinite(entry[key])) {
-                            clean[key] = entry[key];
-                            hasValid = true;
-                        }
-                    }
-                    if (hasValid) {
-                        this.arpMemories[i] = clean;
-                    }
-                }
-            }
-        } catch (e) { }
-    }
-
-    saveArpMemories() {
-        this._writeStorage('mm2_arp_memories', JSON.stringify(this.arpMemories));
-    }
-
-    updateArpMemoryUI(memButtons = null, clearBtn = null) {
-        if (typeof document === 'undefined' && !memButtons) return;
-        for (let i = 0; i < 8; i++) {
-            const btn = (memButtons && memButtons[i]) || (typeof document !== 'undefined' ? document.getElementById(`btn-arp-mem-${i}`) : null);
-            if (!btn) continue;
-            const mem = this.arpMemories[i];
-            btn.classList.toggle('populated', !!mem);
-            btn.title = mem
-                ? `Arp Memory S${i + 1} (click to load, drag to copy or clear)`
-                : `Arp Memory S${i + 1} (Empty — drag Arpeggiator / Sequencer title or S1-S8 here)`;
-        }
-        const btnClear = clearBtn || (typeof document !== 'undefined' ? document.getElementById('btn-arp-mem-clear') : null);
-        if (btnClear) {
-            btnClear.disabled = !this.arpMemories.some(Boolean);
-        }
-    }
-
-    clearArpMemories() {
-        const hadMemories = this.arpMemories.some(Boolean);
-        this.arpMemories = new Array(8).fill(null);
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        if (hadMemories) {
-            this.showNotification('Cleared all arp memories (S1-S8)', 'info');
-        }
-    }
-
-    clearArpMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
-        this.arpMemories[memIdx] = null;
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.showNotification(`Cleared Arp Memory S${memIdx + 1}`, 'info');
-        return true;
-    }
-
-    async confirmClearArpMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
-        const confirmed = await this._confirmDialog({
-            title: `Clear Arp Memory S${memIdx + 1}?`,
-            description: `Erase Arp Memory S${memIdx + 1}? This cannot be undone.`,
-            confirmLabel: 'Clear',
-            confirmClass: 'btn-danger'
-        });
-        if (!confirmed) return false;
-        return this.clearArpMemory(memIdx);
-    }
-
-    async confirmStoreArpInMemory(memIdx, sourceTimbre = this.activeTimbre) {
-        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
-        if (this.arpMemories[memIdx]) {
-            const confirmed = await this._confirmDialog({
-                title: `Overwrite Arp Memory S${memIdx + 1}?`,
-                description: `Overwrite Arp Memory S${memIdx + 1} with current Arpeggiator / Sequencer settings? This cannot be undone.`,
-                confirmLabel: 'Overwrite',
-                confirmClass: 'btn-warning'
-            });
-            if (!confirmed) return false;
-        }
-        return this.storeArpInMemory(memIdx, sourceTimbre);
-    }
-
-    storeArpInMemory(memIdx, sourceTimbre = this.activeTimbre) {
-        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
-        const snapshot = {};
-        for (const key of App.ARP_MEMORY_KEYS) {
-            snapshot[key] = sourceTimbre.getValue(key);
-        }
-        this.arpMemories[memIdx] = snapshot;
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.showNotification(`Stored Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`, 'success');
-        return true;
-    }
-
-    async confirmCopyArpMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
-        const srcMem = this.arpMemories[srcIdx];
-        if (!srcMem) return false;
-        if (this.arpMemories[dstIdx]) {
-            const confirmed = await this._confirmDialog({
-                title: `Overwrite Arp Memory S${dstIdx + 1}?`,
-                description: `Overwrite Arp Memory S${dstIdx + 1} with Arp Memory S${srcIdx + 1}? This cannot be undone.`,
-                confirmLabel: 'Overwrite',
-                confirmClass: 'btn-warning'
-            });
-            if (!confirmed) return false;
-        }
-        return this.copyArpMemory(srcIdx, dstIdx);
-    }
-
-    copyArpMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
-        const srcMem = this.arpMemories[srcIdx];
-        if (!srcMem) return false;
-        this.arpMemories[dstIdx] = { ...srcMem };
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.showNotification(`Copied Arp Memory S${srcIdx + 1} to S${dstIdx + 1}`, 'success');
-        return true;
-    }
-
-    loadArpMemoryToActivePart(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) {
-            this.showNotification(`Arp memory S${memIdx + 1} is empty. Drag the Arpeggiator / Sequencer title or S1-S8 onto S${memIdx + 1} to store.`, 'info');
-            return false;
-        }
-        const mem = this.arpMemories[memIdx];
-        const partLabel = this.activeSlot === 0 ? 'A' : 'B';
-        const onChange = this.createOnChange();
-        this.beginUndoGroup(`Load Arp S${memIdx + 1} into Part ${partLabel}`);
-        for (const key of App.ARP_MEMORY_KEYS) {
-            if (mem[key] === undefined) continue;
-            const prevVal = this.activeTimbre.getValue(key);
-            const nextVal = mem[key];
-            if (prevVal !== nextVal) {
-                onChange(key, nextVal, { isFinal: true, prevVal });
-            }
-        }
-        this.endUndoGroup();
-        this.refreshEditorControls();
-        this.showNotification(`Loaded Arp Memory S${memIdx + 1} into Part ${partLabel}`, 'success');
-        return true;
-    }
-
-    wireArpMemoryDragDrop(els = {}) {
-        const memButtons = els.memButtons || Array.from({ length: 8 }, (_, i) => document.getElementById(`btn-arp-mem-${i}`)).filter(Boolean);
-        const clearBtn = els.clearButton !== undefined ? els.clearButton : document.getElementById('btn-arp-mem-clear');
-        const titleGroup = els.titleGroup || null;
-        const cardBody = els.cardBody || null;
-
-        const clearHover = () => {
-            this._clearMemoryDragHover();
-            [...memButtons, clearBtn, cardBody].filter(Boolean).forEach(el => {
-                el.classList.remove('slot-drop-hover');
-                this._clearDropTip(el);
-            });
-        };
-
-        if (titleGroup) {
-            titleGroup.setAttribute('draggable', 'true');
-            titleGroup.addEventListener('dragstart', (e) => {
-                const payload = { kind: 'arp_source' };
-                this._activeArpMemoryDrag = payload;
-                if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'copy';
-                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
-                }
-                titleGroup.classList.add('is-dragging');
-            });
-            titleGroup.addEventListener('dragend', () => {
-                this._activeArpMemoryDrag = null;
-                titleGroup.classList.remove('is-dragging');
-                clearHover();
-            });
-        }
-
-        if (clearBtn) {
-            clearBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                this.clearArpMemories();
-            });
-            this._bindDragTarget(clearBtn, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeArpMemoryDrag;
-                    if (!active || active.kind !== 'arp_memory' || active.index < 0 || active.index >= 8 || !this.arpMemories[active.index]) {
-                        return;
-                    }
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    clearBtn.classList.add('slot-drop-hover');
-                    this._setDropTip(clearBtn, `Drop to clear Arp Memory S${active.index + 1}`);
-                },
-                onDrop: async (e) => {
-                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
-                    if (!data || data.kind !== 'arp_memory') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this._activeArpMemoryDrag = null;
-                    clearHover();
-                    await this.confirmClearArpMemory(data.index);
-                }
-            });
-        }
-
-        if (cardBody) {
-            this._bindDragTarget(cardBody, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeArpMemoryDrag;
-                    if (!active || active.kind !== 'arp_memory' || !this.arpMemories[active.index]) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    cardBody.classList.add('slot-drop-hover');
-                    const partLabel = this.activeSlot === 0 ? 'A' : 'B';
-                    this._setDropTip(cardBody, `Drop to load Arp Memory S${active.index + 1} into Part ${partLabel}`);
-                },
-                onDrop: (e) => {
-                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
-                    if (!data || data.kind !== 'arp_memory') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this._activeArpMemoryDrag = null;
-                    clearHover();
-                    this.loadArpMemoryToActivePart(data.index);
-                }
-            });
-        }
-
-        memButtons.forEach((btn, idx) => {
-            const attrVal = typeof btn.getAttribute === 'function' ? btn.getAttribute('data-arp-mem') : undefined;
-            const rawIdx = attrVal !== null && attrVal !== undefined ? attrVal : (btn.dataset && btn.dataset.arpMem);
-            const memIdx = rawIdx !== undefined && rawIdx !== null ? parseInt(rawIdx, 10) : idx;
-            btn.setAttribute('draggable', 'true');
-
-            btn.addEventListener('click', () => {
-                this.loadArpMemoryToActivePart(memIdx);
-            });
-
-            btn.addEventListener('dragstart', (e) => {
-                if (!this.arpMemories[memIdx]) {
-                    if (e.preventDefault) e.preventDefault();
-                    return;
-                }
-                const payload = { kind: 'arp_memory', index: memIdx };
-                this._activeArpMemoryDrag = payload;
-                if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'copy';
-                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
-                }
-                btn.classList.add('is-dragging');
-            });
-
-            btn.addEventListener('dragend', () => {
-                this._activeArpMemoryDrag = null;
-                btn.classList.remove('is-dragging');
-                clearHover();
-            });
-
-            this._bindDragTarget(btn, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeArpMemoryDrag;
-                    if (!active) return;
-                    const validMem = active.kind === 'arp_memory' && active.index !== memIdx && !!this.arpMemories[active.index];
-                    const validSrc = active.kind === 'arp_source';
-                    if (!validMem && !validSrc) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    btn.classList.add('slot-drop-hover');
-                    if (validMem) {
-                        this._setDropTip(btn, `Drop to copy Arp Memory S${active.index + 1} to S${memIdx + 1}`);
-                    } else {
-                        this._setDropTip(btn, `Drop to store Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`);
-                    }
-                },
-                onDrop: async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
-                    this._activeArpMemoryDrag = null;
-                    clearHover();
-                    if (!data) return;
-                    if (data.kind === 'arp_memory' && data.index !== memIdx) {
-                        await this.confirmCopyArpMemory(data.index, memIdx);
-                    } else if (data.kind === 'arp_source') {
-                        await this.confirmStoreArpInMemory(memIdx);
-                    }
-                }
-            });
-        });
-    }
-
-    loadMemoryToActivePart(memIdx) {
-        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) {
-            this.showNotification(`Memory M${memIdx + 1} is empty. Drag a Part or Memory onto M${memIdx + 1} to store.`, 'info');
-            return false;
-        }
-        const mem = this.memories[memIdx];
-        const partLabel = this.activeSlot === 0 ? 'A' : 'B';
-        this.replacePartWithRawData(this.activeSlot, mem.rawData, `Load M${memIdx + 1} into Part ${partLabel}`);
-        this.showNotification(`Loaded Memory M${memIdx + 1} ("${mem.name}") into Part ${partLabel}`, 'success');
-        return true;
-    }
-
-    async confirmStorePartInMemory(srcSlot, memIdx) {
-        if (memIdx < 0 || memIdx >= 4) return false;
-        const srcTimbre = srcSlot === 1 ? this.timbreB : this.timbreA;
-        if (this.memories[memIdx]) {
-            if (srcTimbre.isInit()) {
-                return this.confirmClearMemory(memIdx);
-            }
-            const existing = this.memories[memIdx];
-            const partLabel = srcSlot === 0 ? 'A' : 'B';
-            const confirmed = await this._confirmDialog({
-                title: `Overwrite Memory M${memIdx + 1}?`,
-                description: `Overwrite Memory M${memIdx + 1} ("${existing.name}") with Part ${partLabel} ("${srcTimbre.name}")? This cannot be undone.`,
-                confirmLabel: 'Overwrite',
-                confirmClass: 'btn-warning'
-            });
-            if (!confirmed) return false;
-        }
-        return this.storePartInMemory(srcSlot, memIdx);
-    }
-
-    storePartInMemory(srcSlot, memIdx) {
-        if (memIdx < 0 || memIdx >= 4) return false;
-        const srcTimbre = srcSlot === 1 ? this.timbreB : this.timbreA;
-        if (srcTimbre.isInit()) {
-            this.memories[memIdx] = null;
-            this.saveMemories();
-            this.updateMemoryUI();
-            this.showNotification(`Cleared Memory M${memIdx + 1}`, 'info');
-            return true;
-        }
-        this.memories[memIdx] = new MM2Program(new Uint8Array(srcTimbre.rawData));
-        this.saveMemories();
-        this.updateMemoryUI();
-        const partLabel = srcSlot === 0 ? 'A' : 'B';
-        this.showNotification(`Stored Part ${partLabel} ("${srcTimbre.name}") in Memory M${memIdx + 1}`, 'success');
-        return true;
-    }
-
-    async confirmCopyMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 4 || dstIdx < 0 || dstIdx >= 4) return false;
-        const srcMem = this.memories[srcIdx];
-        if (!srcMem) return false;
-        if (this.memories[dstIdx]) {
-            const existing = this.memories[dstIdx];
-            const confirmed = await this._confirmDialog({
-                title: `Overwrite Memory M${dstIdx + 1}?`,
-                description: `Overwrite Memory M${dstIdx + 1} ("${existing.name}") with Memory M${srcIdx + 1} ("${srcMem.name}")? This cannot be undone.`,
-                confirmLabel: 'Overwrite',
-                confirmClass: 'btn-warning'
-            });
-            if (!confirmed) return false;
-        }
-        return this.copyMemory(srcIdx, dstIdx);
-    }
-
-    copyMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 4 || dstIdx < 0 || dstIdx >= 4) return false;
-        const srcMem = this.memories[srcIdx];
-        if (!srcMem) return false;
-        this.memories[dstIdx] = new MM2Program(new Uint8Array(srcMem.rawData));
-        this.saveMemories();
-        this.updateMemoryUI();
-        this.showNotification(`Copied Memory M${srcIdx + 1} ("${srcMem.name}") to M${dstIdx + 1}`, 'success');
-        return true;
-    }
-
-    async addMemoryToCurrentBank(memIdx) {
-        if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
-        const bank = this.librarian && this.librarian.activeBank;
-        if (!bank) return false;
-        const mem = this.memories[memIdx];
-        bank.addProgram(new MM2Program(new Uint8Array(mem.rawData)));
-        await this.librarian.saveAllBanks();
-        this.renderLibrarianBank();
-        this.showNotification(`Added Memory M${memIdx + 1} ("${mem.name}") to "${bank.name}"`, 'success');
-        return true;
-    }
+    loadArpMemories() { return this.memoryManager.loadArpMemories(); }
+    saveArpMemories() { return this.memoryManager.saveArpMemories(); }
+    updateArpMemoryUI(memButtons = null, clearBtn = null) { return this.memoryManager.updateArpMemoryUI(memButtons, clearBtn); }
+    clearArpMemories() { return this.memoryManager.clearArpMemories(); }
+    clearArpMemory(memIdx) { return this.memoryManager.clearArpMemory(memIdx); }
+    confirmClearArpMemory(memIdx) { return this.memoryManager.confirmClearArpMemory(memIdx); }
+    confirmStoreArpInMemory(memIdx, sourceTimbre = this.activeTimbre) { return this.memoryManager.confirmStoreArpInMemory(memIdx, sourceTimbre); }
+    storeArpInMemory(memIdx, sourceTimbre = this.activeTimbre) { return this.memoryManager.storeArpInMemory(memIdx, sourceTimbre); }
+    confirmCopyArpMemory(srcIdx, dstIdx) { return this.memoryManager.confirmCopyArpMemory(srcIdx, dstIdx); }
+    copyArpMemory(srcIdx, dstIdx) { return this.memoryManager.copyArpMemory(srcIdx, dstIdx); }
+    loadArpMemoryToActivePart(memIdx) { return this.memoryManager.loadArpMemoryToActivePart(memIdx); }
+    wireArpMemoryDragDrop(els = {}) { return this.memoryManager.wireArpMemoryDragDrop(els); }
 
     _setDropTip(el, text) {
         if (typeof setAppDropTip === 'function') {
@@ -1765,33 +1323,7 @@ class App {
         };
 
         if (clearBtn) {
-            clearBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                this.clearMemories();
-            });
-            this._bindDragTarget(clearBtn, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeMemoryDrag;
-                    if (!active || active.kind !== 'memory' || active.index < 0 || active.index >= 4 || !this.memories[active.index]) {
-                        return;
-                    }
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    clearBtn.classList.add('slot-drop-hover');
-                    this._setDropTip(clearBtn, `Drop to clear Memory M${active.index + 1}`);
-                },
-                onDrop: async (e) => {
-                    const data = this._parseDragPayload(e);
-                    if (!data || data.kind !== 'memory') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this._activeMemoryDrag = null;
-                    clearHover();
-                    await this.confirmClearMemory(data.index);
-                }
-            });
+            this.memoryManager.wirePatchMemoryClearButton(clearBtn, clearHover);
         }
 
         this._wireMemoryButtons(memButtons, clearHover);
@@ -1801,73 +1333,7 @@ class App {
     }
 
     _wireMemoryButtons(memButtons, clearHover) {
-        memButtons.forEach((btn, idx) => {
-            const memIdx = btn.dataset && btn.dataset.mem !== undefined ? parseInt(btn.dataset.mem, 10) : idx;
-            btn.setAttribute('draggable', 'true');
-
-            btn.addEventListener('click', () => {
-                this.loadMemoryToActivePart(memIdx);
-            });
-
-            btn.addEventListener('dragstart', (e) => {
-                if (!this.memories[memIdx]) {
-                    if (e.preventDefault) e.preventDefault();
-                    return;
-                }
-                const payload = { kind: 'memory', index: memIdx };
-                this._activeMemoryDrag = payload;
-                if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'copy';
-                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
-                }
-                btn.classList.add('is-dragging');
-            });
-
-            btn.addEventListener('dragend', () => {
-                this._activeMemoryDrag = null;
-                btn.classList.remove('is-dragging');
-                clearHover();
-            });
-
-            this._bindDragTarget(btn, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeMemoryDrag;
-                    if (!active) return;
-                    const validMem = active.kind === 'memory' && active.index !== memIdx && !!this.memories[active.index];
-                    const validPart = active.kind === 'part';
-                    if (!validMem && !validPart) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    btn.classList.add('slot-drop-hover');
-                    if (validMem) {
-                        this._setDropTip(btn, `Drop to copy Memory M${active.index + 1} to M${memIdx + 1}`);
-                    } else if (validPart) {
-                        const srcTimbre = this.getTimbre(active.slot);
-                        const srcLabel = active.slot === 0 ? 'A' : 'B';
-                        if (srcTimbre && typeof srcTimbre.isInit === 'function' && srcTimbre.isInit()) {
-                            this._setDropTip(btn, `Drop to clear Memory M${memIdx + 1}`);
-                        } else {
-                            this._setDropTip(btn, `Drop to store Part ${srcLabel} in Memory M${memIdx + 1}`);
-                        }
-                    }
-                },
-                onDrop: async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const data = this._parseDragPayload(e);
-                    this._activeMemoryDrag = null;
-                    clearHover();
-                    if (!data) return;
-                    if (data.kind === 'memory' && data.index !== memIdx) {
-                        await this.confirmCopyMemory(data.index, memIdx);
-                    } else if (data.kind === 'part' && (data.slot === 0 || data.slot === 1)) {
-                        await this.confirmStorePartInMemory(data.slot, memIdx);
-                    }
-                }
-            });
-        });
+        this.memoryManager.wireMemoryButtons(memButtons, clearHover);
     }
 
     _wirePartButtons(partButtons, clearHover) {
