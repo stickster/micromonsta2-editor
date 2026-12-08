@@ -1360,6 +1360,42 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             sClear.click();
             assert(arpApp.arpMemories.every(m => m === null), 'Clicking Clear resets all S1-S8 arp memories to null');
             assertEqual(sClear.disabled, true, 'Arp Clear button disables after clearing all');
+
+            // _buildArpCard applies populated state and tooltips at load time before card is attached to DOM
+            for (let i = 0; i < 8; i++) document.registerMockElement(`btn-arp-mem-${i}`, null);
+            document.registerMockElement('btn-arp-mem-clear', null);
+            const builtArpCard = reloadedApp._buildArpCard(
+                () => reloadedApp.activeTimbre,
+                () => {},
+                (title, className = '') => {
+                    const card = document.createElement('div');
+                    card.className = `synth-card ${className}`;
+                    const head = document.createElement('div');
+                    head.className = 'synth-card-header';
+                    head.textContent = title;
+                    card.appendChild(head);
+                    const body = document.createElement('div');
+                    body.className = 'synth-card-body';
+                    card.appendChild(body);
+                    return { card, body };
+                }
+            );
+            const findById = (node, id) => {
+                if (!node) return null;
+                if (node.id === id) return node;
+                for (const child of (node.children || [])) {
+                    const found = findById(child, id);
+                    if (found) return found;
+                }
+                return null;
+            };
+            const builtS1 = findById(builtArpCard, 'btn-arp-mem-0');
+            const builtS3 = findById(builtArpCard, 'btn-arp-mem-2');
+            const builtClear = findById(builtArpCard, 'btn-arp-mem-clear');
+            assert(builtS1 && builtS1.classList.contains('populated'), 'S1 button has populated class at load time');
+            assert(builtS1 && builtS1.title.includes('click to load'), 'S1 button has populated tooltip at load time');
+            assert(builtS3 && !builtS3.classList.contains('populated'), 'Empty S3 button does not have populated class at load time');
+            assert(builtClear && builtClear.disabled === false, 'Arp Clear button is enabled at load time when memories exist');
         } finally {
             for (let i = 0; i < 8; i++) document.registerMockElement(`btn-arp-mem-${i}`, null);
             document.registerMockElement('btn-arp-mem-clear', null);

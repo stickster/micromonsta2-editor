@@ -1315,10 +1315,10 @@ class App {
         this._writeStorage('mm2_arp_memories', JSON.stringify(this.arpMemories));
     }
 
-    updateArpMemoryUI() {
-        if (typeof document === 'undefined') return;
+    updateArpMemoryUI(memButtons = null, clearBtn = null) {
+        if (typeof document === 'undefined' && !memButtons) return;
         for (let i = 0; i < 8; i++) {
-            const btn = document.getElementById(`btn-arp-mem-${i}`);
+            const btn = (memButtons && memButtons[i]) || (typeof document !== 'undefined' ? document.getElementById(`btn-arp-mem-${i}`) : null);
             if (!btn) continue;
             const mem = this.arpMemories[i];
             btn.classList.toggle('populated', !!mem);
@@ -1326,7 +1326,7 @@ class App {
                 ? `Arp Memory S${i + 1} (click to load, drag to copy or clear)`
                 : `Arp Memory S${i + 1} (Empty — drag Arpeggiator / Sequencer title or S1-S8 here)`;
         }
-        const btnClear = document.getElementById('btn-arp-mem-clear');
+        const btnClear = clearBtn || (typeof document !== 'undefined' ? document.getElementById('btn-arp-mem-clear') : null);
         if (btnClear) {
             btnClear.disabled = !this.arpMemories.some(Boolean);
         }
@@ -3735,7 +3735,7 @@ class App {
             clearButton: clearBtn,
             cardBody: arpSec.body
         });
-        this.updateArpMemoryUI();
+        this.updateArpMemoryUI(memButtons, clearBtn);
 
         return arpSec.card;
     }

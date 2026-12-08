@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Add clear GitHub reference to version badge in app header.
 
 ### Fixed
+- **Editor:** Ensure `S1`–`S8` arp/seq memory buttons reflect populated storage state at load time.
 - **Editor:** Prompt a confirmation dialog before overwriting a non-empty memory (`M1`–`M4`) or arp/seq (`S1`–`S8`) slot.
 - **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.
 
@@ -260,6 +261,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Left-justify Knobs section labels (`F`, `Q`, `M`, `E1`–`E4`) with muted grey styling.
 
 ### Fixed
+- **Editor:** Ensure `S1`–`S8` arp/seq memory buttons reflect populated storage state at load time.
 - **Editor:** Prompt a confirmation dialog before overwriting a non-empty memory (`M1`–`M4`) or arp/seq (`S1`–`S8`) slot.
 - **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.` workflow in `CHANGELOG.md` and `.agents/rules/git-hygiene.md`.
 - Required short, single-line `CHANGELOG.md` bullets in `.agents/rules/git-hygiene.md`.
