@@ -1,0 +1,642 @@
+/**
+ * Audition Keyboard, Voice Controller, QWERTY Playback, and Chorder Engine.
+ * Loaded immediately after js/ui-controls.js.
+ */
+
+const SCALE_INTERVALS = [
+    [0, 2, 4, 5, 7, 9, 11], // 0: Ionian (major)
+    [0, 2, 3, 5, 7, 9, 10], // 1: Dorian
+    [0, 1, 3, 5, 7, 8, 10], // 2: Phrygian
+    [0, 2, 4, 6, 7, 9, 11], // 3: Lydian
+    [0, 2, 4, 5, 7, 9, 10], // 4: Mixolydian
+    [0, 2, 3, 5, 7, 8, 10], // 5: Aeolian (minor)
+    [0, 1, 3, 5, 6, 8, 10], // 6: Locrian
+    [0, 2, 3, 5, 7, 9, 11], // 7: Melodic minor
+    [0, 1, 3, 5, 7, 9, 10], // 8: Dorian flat 2
+    [0, 2, 4, 6, 8, 9, 11], // 9: Lydian augmented
+    [0, 2, 4, 6, 7, 9, 10], // 10: Lydian dominant
+    [0, 2, 4, 5, 7, 8, 10], // 11: Mixolydian flat 6
+    [0, 2, 3, 5, 6, 8, 10], // 12: Locrian sharp 2
+    [0, 1, 3, 4, 6, 8, 10], // 13: Altered
+    [0, 2, 3, 5, 7, 8, 11], // 14: Harmonic minor
+    [0, 1, 3, 5, 6, 9, 10], // 15: Locrian natural 6
+    [0, 2, 4, 5, 8, 9, 11], // 16: Ionian sharp 5
+    [0, 2, 3, 6, 7, 9, 10], // 17: Dorian sharp 4
+    [0, 1, 4, 5, 7, 8, 10], // 18: Phrygian dominant
+    [0, 3, 4, 6, 7, 9, 11], // 19: Lydian sharp 2
+    [0, 1, 3, 4, 6, 8, 9]   // 20: Super Locrian
+];
+
+function computeChorderNotes(noteNumber, program) {
+    program = resolveProgram(program);
+    if (!program) return { pressed: noteNumber, chordNotes: [] };
+
+    const chordType1 = program.getValue('CHORD_TYPE1') || 0;
+    const isExpand = program.getValue('KBD_CHORD_EXPAND') === 1;
+
+    const root = program.getValue('KBD_KEY') || 0;
+    const scaleIdx = program.getValue('KBD_SCALE') || 0;
+    const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
+
+    const semi = ((noteNumber - root) % 12 + 12) % 12;
+    const oct = Math.floor((noteNumber - root) / 12);
+
+    let degree = 0;
+    let minDiff = 999;
+    for (let i = 0; i < intervals.length; i++) {
+        const diff = Math.abs(intervals[i] - semi);
+        if (diff < minDiff || (diff === minDiff && intervals[i] <= semi)) {
+            minDiff = diff;
+            degree = i;
+        }
+    }
+
+    const chordIdx = isExpand ? (program.getValue(`CHORD_TYPE${degree + 1}`) || chordType1) : chordType1;
+    if (!chordIdx || typeof LOOKUPS === 'undefined' || !LOOKUPS.chords || !LOOKUPS.chords[chordIdx]) {
+        return { pressed: noteNumber, chordNotes: [] };
+    }
+
+    const chordStr = LOOKUPS.chords[chordIdx];
+    if (!chordStr || chordStr === 'Off') {
+        return { pressed: noteNumber, chordNotes: [] };
+    }
+
+    const tokens = chordStr.trim().split(/\s+/).slice(1);
+    const chordNotes = [];
+
+    for (const tok of tokens) {
+        const m = tok.match(/^(\d+)(?:\(([+-]?\d+)\))?$/);
+        if (!m) continue;
+        const tone = parseInt(m[1], 10);
+        const octShift = m[2] ? parseInt(m[2], 10) : 0;
+        const toneOffset = tone - 1;
+        const targetDegreeIndex = degree + toneOffset;
+        const targetOct = oct + Math.floor(targetDegreeIndex / 7) + octShift;
+        const normalizedDegree = ((targetDegreeIndex % 7) + 7) % 7;
+        const generatedNote = targetOct * 12 + root + intervals[normalizedDegree];
+        if (generatedNote !== noteNumber && !chordNotes.includes(generatedNote)) {
+            chordNotes.push(generatedNote);
+        }
+    }
+
+    return { pressed: noteNumber, chordNotes };
+}
+
+const DEFAULT_AUDITION_VELOCITY = 100;
+const AUDITION_WHITE_KEYS = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26, 28, 29, 31, 33, 35, 36];
+const AUDITION_BLACK_KEYS = [
+    { note: 1, pos: 0 }, { note: 3, pos: 1 }, { note: 6, pos: 3 }, { note: 8, pos: 4 }, { note: 10, pos: 5 },
+    { note: 13, pos: 7 }, { note: 15, pos: 8 }, { note: 18, pos: 10 }, { note: 20, pos: 11 }, { note: 22, pos: 12 },
+    { note: 25, pos: 14 }, { note: 27, pos: 15 }, { note: 30, pos: 17 }, { note: 32, pos: 18 }, { note: 34, pos: 19 }
+];
+const AUDITION_MAX_OFFSET = 36;
+const QWERTY_NOTE_MAP = {
+    KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4,
+    KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9,
+    KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14
+};
+
+function sendChannelMsg(midiManager, statusBase, d1, d2) {
+    if (!midiManager || !midiManager.outPort) return;
+    const ch = midiManager.targetChannel;
+    midiManager.outPort.send(new Uint8Array([statusBase | ch, d1 & 127, d2 & 127]));
+}
+
+function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoiceLimit, updateKeyboardHighlights }) {
+    let activeSlot = 0;
+    const createPartState = () => ({
+        latchActive: false,
+        arpLatchActive: false,
+        activePressedNotes: new Set(),
+        physicallyHeldNotes: new Set(),
+        activeSoundingChordNotes: new Map()
+    });
+    const partStates = [createPartState(), createPartState()];
+    const getState = (slot = activeSlot) => partStates[slot === 1 ? 1 : 0];
+
+    const getProgramForSlot = (slot = activeSlot) => {
+        if (!getActiveProgram) return null;
+        if (getActiveProgram.length > 0) {
+            return resolveProgram(() => getActiveProgram(slot));
+        }
+        return slot === activeSlot ? resolveProgram(getActiveProgram) : null;
+    };
+
+    const getVoiceSettings = (slot = activeSlot) => {
+        const rawLimit = typeof getVoiceLimit === 'function' ? getVoiceLimit() : 12;
+        const voiceLimit = rawLimit === 6 ? 6 : 12;
+        const prog = getProgramForSlot(slot);
+        if (!prog) {
+            return { voiceLimit, modeIndex: 0, unisonVoices: 1, maxKeys: voiceLimit, isLegato: false };
+        }
+        if (prog.getValue('ARP_OFF_ON')) {
+            return { voiceLimit, modeIndex: 0, unisonVoices: 1, maxKeys: Infinity, isLegato: false };
+        }
+        const modeIndex = prog.getValue('VCE_MODE') || 0;
+        const unisonIndex = prog.getValue('VCE_UNISON') || 0;
+        const unisonVoices = Number(LOOKUPS.unisonVoices[unisonIndex]) || 1;
+        const isMonoMode = modeIndex === 2 || modeIndex === 3;
+        const maxKeys = isMonoMode ? 1 : Math.max(1, Math.floor(voiceLimit / unisonVoices));
+        return { voiceLimit, modeIndex, unisonVoices, maxKeys, isLegato: modeIndex === 3 };
+    };
+
+    const getMaxActiveKeys = () => getVoiceSettings().maxKeys;
+
+    const sendNoteForSlot = (slot, noteNumber, vel, on) => {
+        if (slot === activeSlot || typeof midiManager.activeSlot !== 'number') {
+            midiManager.sendNote(noteNumber, vel, on);
+            return;
+        }
+        const prevSlot = midiManager.activeSlot;
+        midiManager.activeSlot = slot;
+        try {
+            midiManager.sendNote(noteNumber, vel, on);
+        } finally {
+            midiManager.activeSlot = prevSlot;
+        }
+    };
+
+    const isArpLatchActive = (slot = activeSlot) => {
+        const state = getState(slot);
+        const prog = getProgramForSlot(slot);
+        if (prog) {
+            state.arpLatchActive = !!(prog.getValue('ARP_OFF_ON') && prog.getValue('ARP_LATCH'));
+        }
+        return state.arpLatchActive;
+    };
+
+    const isAnyLatchActive = (slot = activeSlot) => {
+        return getState(slot).latchActive || isArpLatchActive(slot);
+    };
+
+    const emitNoteOnWithChord = (slot, noteNumber) => {
+        const state = getState(slot);
+        const prog = getProgramForSlot(slot);
+        state.activePressedNotes.add(noteNumber);
+        sendNoteForSlot(slot, noteNumber, DEFAULT_AUDITION_VELOCITY, true);
+        if (prog) {
+            const { chordNotes } = computeChorderNotes(noteNumber, prog);
+            state.activeSoundingChordNotes.set(noteNumber, chordNotes);
+            for (const cNote of chordNotes) {
+                sendNoteForSlot(slot, cNote, DEFAULT_AUDITION_VELOCITY, true);
+            }
+        } else {
+            state.activeSoundingChordNotes.set(noteNumber, []);
+        }
+    };
+
+    const sendAllActiveNotesOff = (slot = activeSlot) => {
+        const state = getState(slot);
+        for (const note of Array.from(state.activePressedNotes)) {
+            sendNoteForSlot(slot, note, 0, false);
+        }
+        for (const cNotes of state.activeSoundingChordNotes.values()) {
+            for (const cNote of cNotes) {
+                sendNoteForSlot(slot, cNote, 0, false);
+            }
+        }
+        state.activePressedNotes.clear();
+        state.activeSoundingChordNotes.clear();
+    };
+
+    const resendArpSelection = (slot, remainingNotes) => {
+        for (const remNote of remainingNotes) {
+            emitNoteOnWithChord(slot, remNote);
+        }
+    };
+
+    const releaseNote = (noteNumber, slot = activeSlot) => {
+        const state = getState(slot);
+        state.physicallyHeldNotes.delete(noteNumber);
+        if (!state.activePressedNotes.has(noteNumber)) return;
+
+        if (isArpLatchActive(slot)) {
+            const remainingNotes = Array.from(state.activePressedNotes).filter(n => n !== noteNumber);
+            sendAllActiveNotesOff(slot);
+            resendArpSelection(slot, remainingNotes);
+            if (slot === activeSlot) {
+                updateKeyboardHighlights();
+            }
+            return;
+        }
+
+        state.activePressedNotes.delete(noteNumber);
+        sendNoteForSlot(slot, noteNumber, 0, false);
+
+        const chordNotes = state.activeSoundingChordNotes.get(noteNumber) || [];
+        for (const cNote of chordNotes) {
+            sendNoteForSlot(slot, cNote, 0, false);
+        }
+        state.activeSoundingChordNotes.delete(noteNumber);
+
+        if (slot === activeSlot) {
+            updateKeyboardHighlights();
+        }
+    };
+
+    const releaseAllNotes = (slot = activeSlot) => {
+        const state = getState(slot);
+        sendAllActiveNotesOff(slot);
+        state.physicallyHeldNotes.clear();
+        if (slot === activeSlot) {
+            updateKeyboardHighlights();
+        }
+    };
+
+    const enforceVoiceLimit = (targetMax = getMaxActiveKeys(), slot = activeSlot) => {
+        const state = getState(slot);
+        while (state.activePressedNotes.size > targetMax) {
+            const oldest = state.activePressedNotes.values().next().value;
+            releaseNote(oldest, slot);
+        }
+    };
+
+    const noteOn = (noteNumber) => {
+        const state = getState();
+        if (!state.latchActive && isArpLatchActive()) {
+            if (state.physicallyHeldNotes.size === 0 && state.activePressedNotes.size > 0) {
+                releaseAllNotes();
+            }
+            state.physicallyHeldNotes.add(noteNumber);
+            if (state.activePressedNotes.has(noteNumber)) {
+                releaseNote(noteNumber);
+                return;
+            }
+        } else {
+            state.physicallyHeldNotes.add(noteNumber);
+            if (state.activePressedNotes.has(noteNumber)) {
+                if (state.latchActive) releaseNote(noteNumber);
+                return;
+            }
+        }
+
+        const { maxKeys, isLegato } = getVoiceSettings();
+        if (!isLegato && state.activePressedNotes.size >= maxKeys) {
+            enforceVoiceLimit(maxKeys - 1);
+        }
+
+        emitNoteOnWithChord(activeSlot, noteNumber);
+
+        if (isLegato && state.activePressedNotes.size > maxKeys) {
+            enforceVoiceLimit(maxKeys);
+        }
+
+        updateKeyboardHighlights();
+    };
+
+    const noteOff = (noteNumber, slot = activeSlot) => {
+        const state = getState(slot);
+        state.physicallyHeldNotes.delete(noteNumber);
+        if (isAnyLatchActive(slot)) return;
+        releaseNote(noteNumber, slot);
+    };
+
+    return {
+        getState,
+        getActiveSlot: () => activeSlot,
+        setActiveSlot: (slot) => {
+            const nextSlot = slot === 1 ? 1 : 0;
+            if (nextSlot !== activeSlot) {
+                isArpLatchActive(activeSlot);
+                getState().physicallyHeldNotes.clear();
+                activeSlot = nextSlot;
+                isArpLatchActive(activeSlot);
+            }
+            return activeSlot;
+        },
+        getMaxActiveKeys,
+        enforceVoiceLimit,
+        isAnyLatchActive,
+        noteOn,
+        noteOff,
+        releaseAllNotes,
+        releaseNote
+    };
+}
+
+function createPianoKey({ offset, isBlack, leftPct, getDisplayedBaseNote, noteOn, noteOff }) {
+    const key = document.createElement('div');
+    key.className = isBlack ? 'key key-black' : 'key key-white';
+    if (isBlack) key.style.left = `${leftPct}%`;
+    key.setAttribute('data-offset', offset);
+
+    key.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (isBlack) e.stopPropagation();
+        const note = getDisplayedBaseNote() + offset;
+        key.setAttribute('data-active-note', String(note));
+        noteOn(note);
+    });
+    key.addEventListener('pointerup', () => {
+        const noteAttr = key.getAttribute('data-active-note');
+        const note = noteAttr !== null ? parseInt(noteAttr, 10) : (getDisplayedBaseNote() + offset);
+        key.removeAttribute('data-active-note');
+        noteOff(note);
+    });
+    key.addEventListener('pointerleave', () => {
+        const noteAttr = key.getAttribute('data-active-note');
+        if (noteAttr !== null) {
+            const note = parseInt(noteAttr, 10);
+            key.removeAttribute('data-active-note');
+            noteOff(note);
+        }
+    });
+
+    return key;
+}
+
+function wireKeyboardControls({ controls, container, voiceCtrl, midiManager, getCurrentOctave, resetAllLatchAndNotes }) {
+    const octDown = controls.querySelector('#oct-down');
+    if (octDown) octDown.addEventListener('click', () => container.setOctave(getCurrentOctave() - 1));
+
+    const octUp = controls.querySelector('#oct-up');
+    if (octUp) octUp.addEventListener('click', () => container.setOctave(getCurrentOctave() + 1));
+
+    const latchBtn = controls.querySelector('#kbd-latch');
+    if (latchBtn) {
+        latchBtn.addEventListener('click', () => {
+            const state = voiceCtrl.getState();
+            state.latchActive = !state.latchActive;
+            latchBtn.classList.toggle('active', state.latchActive);
+            if (!voiceCtrl.isAnyLatchActive()) {
+                voiceCtrl.releaseAllNotes();
+            }
+        });
+    }
+
+    const panicBtn = controls.querySelector('#kbd-panic');
+    if (panicBtn) {
+        panicBtn.addEventListener('click', () => {
+            resetAllLatchAndNotes();
+            if (typeof midiManager.sendAllNotesOff === 'function') {
+                midiManager.sendAllNotesOff();
+            } else {
+                sendChannelMsg(midiManager, 0xB0, 123, 0);
+            }
+        });
+    }
+
+    const pitchSlider = controls.querySelector('#pitch-wheel');
+    if (pitchSlider) {
+        pitchSlider.addEventListener('input', () => {
+            const val = parseInt(pitchSlider.value, 10);
+            sendChannelMsg(midiManager, 0xE0, val & 127, (val >> 7) & 127);
+        });
+        pitchSlider.addEventListener('pointerup', () => {
+            pitchSlider.value = 8192;
+            sendChannelMsg(midiManager, 0xE0, 0, 64);
+        });
+    }
+
+    const modSlider = controls.querySelector('#mod-wheel');
+    if (modSlider) {
+        modSlider.addEventListener('input', () => {
+            const val = parseInt(modSlider.value, 10);
+            sendChannelMsg(midiManager, 0xB0, 1, val & 127);
+        });
+    }
+
+    return { latchBtn, panicBtn };
+}
+
+function wireQwertyPlayback({ container, voiceCtrl, latchBtn, panicBtn, getCurrentOctave }) {
+    if (typeof window === 'undefined') return () => {};
+    const activeQwertyNotes = new Map();
+
+    const onKeyDown = (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+
+        if (e.code === 'KeyZ') {
+            if (e.preventDefault) e.preventDefault();
+            container.setOctave(getCurrentOctave() - 1);
+        } else if (e.code === 'KeyX') {
+            if (e.preventDefault) e.preventDefault();
+            container.setOctave(getCurrentOctave() + 1);
+        } else if (e.code === 'Space') {
+            if (e.preventDefault) e.preventDefault();
+            if (latchBtn) latchBtn.click();
+        } else if (e.key === '!') {
+            if (e.preventDefault) e.preventDefault();
+            if (panicBtn) panicBtn.click();
+        } else if (QWERTY_NOTE_MAP[e.code] !== undefined && !activeQwertyNotes.has(e.code)) {
+            if (e.preventDefault) e.preventDefault();
+            const note = (getCurrentOctave() + 1) * 12 + QWERTY_NOTE_MAP[e.code];
+            activeQwertyNotes.set(e.code, { note, slot: voiceCtrl.getActiveSlot() });
+            voiceCtrl.noteOn(note);
+        }
+    };
+
+    const onKeyUp = (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+
+        if (activeQwertyNotes.has(e.code)) {
+            if (e.preventDefault) e.preventDefault();
+            const entry = activeQwertyNotes.get(e.code);
+            activeQwertyNotes.delete(e.code);
+            voiceCtrl.noteOff(entry.note, entry.slot);
+        }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+        if (typeof window.removeEventListener === 'function') {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('keyup', onKeyUp);
+        }
+        activeQwertyNotes.clear();
+    };
+}
+
+/**
+ * Creates an interactive audition keyboard (Mouse, Touch, and Computer Keyboard QWERTY input)
+ */
+function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12) {
+    const container = document.createElement('div');
+    container.className = 'audition-bar';
+
+    let currentOctave = 3;
+    const controls = document.createElement('div');
+    controls.className = 'audition-controls';
+    controls.innerHTML = `
+        <div class="audition-octave">
+            <button class="btn btn-sm" id="oct-down" title="Octave Down (Z key)">Oct -</button>
+            <span class="octave-label" id="oct-display">Oct 3</span>
+            <button class="btn btn-sm" id="oct-up" title="Octave Up (X key)">Oct +</button>
+            <button class="btn btn-sm btn-subtle" id="kbd-latch" title="Hold / Latch Audition Notes (Spacebar)">Latch</button>
+        </div>
+        <div class="audition-wheels">
+            <div class="wheel-box" title="Pitch Bend Wheel">
+                <span class="wheel-label">Pitch</span>
+                <input type="range" class="wheel-slider" id="pitch-wheel" min="0" max="16383" value="8192">
+            </div>
+            <div class="wheel-box" title="Modulation Wheel (CC 1)">
+                <span class="wheel-label">Mod</span>
+                <input type="range" class="wheel-slider" id="mod-wheel" min="0" max="127" value="0">
+            </div>
+        </div>
+        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic — All Notes Off (CC 123, ! key)">Panic</button>
+    `;
+
+    const kbdWrapper = document.createElement('div');
+    kbdWrapper.className = 'keyboard-wrapper';
+    const keyElements = new Map();
+    const getDisplayedBaseNote = () => currentOctave * 12;
+
+    let voiceCtrl = null;
+
+    function updateKeyboardHighlights() {
+        keyElements.forEach(el => {
+            el.classList.remove('pressed');
+            el.classList.remove('chord-note');
+        });
+
+        const baseNote = getDisplayedBaseNote();
+        const state = voiceCtrl.getState();
+
+        for (const cNotes of state.activeSoundingChordNotes.values()) {
+            for (const cNote of cNotes) {
+                const offset = cNote - baseNote;
+                if (offset >= 0 && offset <= AUDITION_MAX_OFFSET) {
+                    const el = keyElements.get(offset);
+                    if (el) el.classList.add('chord-note');
+                }
+            }
+        }
+
+        for (const pNote of state.activePressedNotes) {
+            const offset = pNote - baseNote;
+            if (offset >= 0 && offset <= AUDITION_MAX_OFFSET) {
+                const el = keyElements.get(offset);
+                if (el) {
+                    el.classList.remove('chord-note');
+                    el.classList.add('pressed');
+                }
+            }
+        }
+    }
+
+    voiceCtrl = createKeyboardVoiceController({
+        midiManager,
+        getActiveProgram,
+        getVoiceLimit,
+        updateKeyboardHighlights
+    });
+
+    const whiteContainer = document.createElement('div');
+    whiteContainer.className = 'keys-white-row';
+    AUDITION_WHITE_KEYS.forEach((offset) => {
+        const key = createPianoKey({
+            offset,
+            isBlack: false,
+            getDisplayedBaseNote,
+            noteOn: voiceCtrl.noteOn,
+            noteOff: voiceCtrl.noteOff
+        });
+        whiteContainer.appendChild(key);
+        keyElements.set(offset, key);
+    });
+
+    const blackContainer = document.createElement('div');
+    blackContainer.className = 'keys-black-row';
+    AUDITION_BLACK_KEYS.forEach(({ note: offset, pos }) => {
+        const key = createPianoKey({
+            offset,
+            isBlack: true,
+            leftPct: (pos + 1) * (100 / AUDITION_WHITE_KEYS.length),
+            getDisplayedBaseNote,
+            noteOn: voiceCtrl.noteOn,
+            noteOff: voiceCtrl.noteOff
+        });
+        blackContainer.appendChild(key);
+        keyElements.set(offset, key);
+    });
+
+    kbdWrapper.appendChild(whiteContainer);
+    kbdWrapper.appendChild(blackContainer);
+
+    const kbdArea = document.createElement('div');
+    kbdArea.className = 'audition-keyboard-area';
+    const hint = document.createElement('div');
+    hint.className = 'audition-hint';
+    hint.title = 'Playable via computer keys A-K (middle octave), Z/X for octave';
+    hint.textContent = '⌨️ Keys: A-K';
+    kbdArea.appendChild(hint);
+    kbdArea.appendChild(kbdWrapper);
+
+    container.appendChild(controls);
+    container.appendChild(kbdArea);
+
+    const octDisplay = controls.querySelector('#oct-display');
+    let latchBtnRef = null;
+
+    function resetLatchAndNotes(slot = voiceCtrl.getActiveSlot()) {
+        const state = voiceCtrl.getState(slot);
+        state.latchActive = false;
+        if (slot === voiceCtrl.getActiveSlot() && latchBtnRef) {
+            latchBtnRef.classList.remove('active');
+        }
+        voiceCtrl.releaseAllNotes(slot);
+    }
+
+    function resetAllLatchAndNotes() {
+        resetLatchAndNotes(0);
+        resetLatchAndNotes(1);
+    }
+
+    const { latchBtn, panicBtn } = wireKeyboardControls({
+        controls,
+        container,
+        voiceCtrl,
+        midiManager,
+        getCurrentOctave: () => currentOctave,
+        resetAllLatchAndNotes
+    });
+    latchBtnRef = latchBtn;
+
+    const cleanupQwerty = wireQwertyPlayback({
+        container,
+        voiceCtrl,
+        latchBtn,
+        panicBtn,
+        getCurrentOctave: () => currentOctave
+    });
+
+    container.getCurrentOctave = () => currentOctave;
+    container.setOctave = (oct) => {
+        currentOctave = Math.max(0, Math.min(7, oct));
+        if (octDisplay) octDisplay.textContent = `Oct ${currentOctave}`;
+        updateKeyboardHighlights();
+    };
+    container.setActivePart = (slot) => {
+        const nextSlot = voiceCtrl.setActiveSlot(slot);
+        container.classList.toggle('part-b', nextSlot === 1);
+        if (latchBtn) {
+            latchBtn.classList.toggle('active', voiceCtrl.getState().latchActive);
+        }
+        updateKeyboardHighlights();
+    };
+    container.getActivePart = () => voiceCtrl.getActiveSlot();
+    container.noteOn = voiceCtrl.noteOn;
+    container.noteOff = voiceCtrl.noteOff;
+    container.getActiveNotes = (slot = voiceCtrl.getActiveSlot()) => Array.from(voiceCtrl.getState(slot).activePressedNotes);
+    container.getMaxActiveKeys = voiceCtrl.getMaxActiveKeys;
+    container.enforceVoiceLimit = () => voiceCtrl.enforceVoiceLimit();
+    container.releaseIfUnlatched = () => {
+        if (!voiceCtrl.isAnyLatchActive()) voiceCtrl.releaseAllNotes();
+    };
+    container.updateKeyboardHighlights = updateKeyboardHighlights;
+    container.resetLatchAndNotes = resetLatchAndNotes;
+    container.resetAllLatchAndNotes = resetAllLatchAndNotes;
+    container.destroy = cleanupQwerty;
+
+    return container;
+}
+
+if (typeof globalThis !== 'undefined') {
+    globalThis.computeChorderNotes = computeChorderNotes;
+    globalThis.createKeyboard = createKeyboard;
+}

@@ -18,6 +18,7 @@ const scriptFiles = [
     'js/tab-sync.js',
     'js/midi-manager.js',
     'js/ui-controls.js',
+    'js/ui-keyboard.js',
     'js/memory-manager.js',
     'js/history-manager.js',
     'js/librarian-ui.js',
