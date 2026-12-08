@@ -156,7 +156,7 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
             const expectedScripts = [
                 'js/version.js', 'js/mm2-specs.js', 'js/sysex-parser.js', 'js/patch-librarian.js',
                 'js/tab-sync.js', 'js/midi-manager.js', 'js/ui-controls.js', 'js/memory-manager.js',
-                'js/history-manager.js', 'js/app.js'
+                'js/history-manager.js', 'js/librarian-ui.js', 'js/app.js'
             ];
             for (const scriptPath of expectedScripts) {
                 assert(

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Librarian:** Extract librarian UI, bank tabs, and drag controller into `js/librarian-ui.js`.
 - **Editor:** Extract undo, redo, and compare management into `js/history-manager.js`.
 - **Editor:** Extract patch and arp memory management into `js/memory-manager.js`.
 - **Docs:** Update full-page application screenshot for `v0.8.0`.
