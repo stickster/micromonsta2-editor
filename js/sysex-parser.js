@@ -54,6 +54,47 @@ function clamp(v, min, max) {
     return Math.min(Math.max(v, min), max);
 }
 
+const SYSEX_OFFSET_DRIVE_VOICE = PARAM_MAP.get('DRIVE_VOICE').sysEx;
+const SYSEX_OFFSET_MTX1_SRC = PARAM_MAP.get('MTX1_SRC').sysEx;
+const SYSEX_OFFSET_MTX1_DST = PARAM_MAP.get('MTX1_DST').sysEx;
+const SYSEX_OFFSET_MTX1_AMT = PARAM_MAP.get('MTX1_AMT').sysEx;
+
+/**
+ * Remaps enum indices across firmware v2 <-> v3 for shifted mod sources, destinations, and assignments.
+ */
+function remapV2V3EnumValue(rule, val, toV3) {
+    if (rule === 'zero') return 0;
+    if (toV3) {
+        switch (rule) {
+            case 'source':
+                return val > 35 ? clamp(val + 5, 0, 44) : val;
+            case 'destination':
+                if (val > 7) val = clamp(val + 1, 0, 44);
+                if (val > 27) val = clamp(val + 4, 0, 44);
+                return val;
+            case 'assign':
+                return val > 45 ? clamp(val + 2, 0, 59) : val;
+            default:
+                return val;
+        }
+    }
+    switch (rule) {
+        case 'source':
+            if (V3_ONLY_SOURCE_INDICES.has(val)) return 0;
+            return val > 40 ? clamp(val - 5, 0, 39) : val;
+        case 'destination':
+            if (V3_ONLY_DEST_INDICES.has(val)) return 0;
+            if (val > 31) return clamp(val - 5, 0, 39);
+            if (val > 8) return clamp(val - 1, 0, 39);
+            return val;
+        case 'assign':
+            if (V3_ONLY_ASSIGN_INDICES.has(val)) return 0;
+            return val > 47 ? clamp(val - 2, 0, 57) : val;
+        default:
+            return val;
+    }
+}
+
 /**
  * Converts a v2 program dump (176 bytes) to a v3 program dump (216 bytes)
  */
@@ -67,37 +108,22 @@ function convertV2toV3(v2Bytes) {
     v3[SYSEX_V3_LEN - 1] = SYSEX_END;
 
     for (const [, v2Off, v3Off, size, rule] of V2_V3_MAP) {
-        let val = readBytes(v2Bytes, v2Off, size);
-        switch (rule) {
-            case 'zero':
-                val = 0;
-                break;
-            case 'source':
-                if (val > 35) val = clamp(val + 5, 0, 44);
-                break;
-            case 'destination':
-                if (val > 7) val = clamp(val + 1, 0, 44);
-                if (val > 27) val = clamp(val + 4, 0, 44);
-                break;
-            case 'assign':
-                if (val > 45) val = clamp(val + 2, 0, 59);
-                break;
-        }
-        writeBytes(v3, v3Off, size, val);
+        const rawVal = readBytes(v2Bytes, v2Off, size);
+        writeBytes(v3, v3Off, size, remapV2V3EnumValue(rule, rawVal, true));
     }
 
     for (const [, v3Off, size, defaultVal] of V3_NEW_PARAMS) {
         writeBytes(v3, v3Off, size, defaultVal);
     }
 
-    // Drive fixup if needed
-    if (v3[60] === 0) {
+    // Drive fixup if needed (v3 requires Drive >= 1 for mod matrix modulation of Drive)
+    if (v3[SYSEX_OFFSET_DRIVE_VOICE] === 0) {
         for (let s = 0; s < 10; s++) {
-            const src = v3[85 + 2 * s];
-            const dst = v3[86 + 2 * s];
-            const amt = readBytes(v3, 109 + 2 * s, 2);
+            const src = v3[SYSEX_OFFSET_MTX1_SRC + 2 * s];
+            const dst = v3[SYSEX_OFFSET_MTX1_DST + 2 * s];
+            const amt = readBytes(v3, SYSEX_OFFSET_MTX1_AMT + 2 * s, 2);
             if (dst === 16 && src !== 0 && amt !== 128) {
-                v3[60] = 1;
+                v3[SYSEX_OFFSET_DRIVE_VOICE] = 1;
                 break;
             }
         }
@@ -120,44 +146,52 @@ function convertV3toV2(v3Bytes, fwId = SYSEX_V2_FW_ID) {
     v2[SYSEX_V2_LEN - 1] = SYSEX_END;
 
     for (const [paramKey, v2Off, v3Off, size, rule] of V2_V3_MAP) {
-        let val = readBytes(v3Bytes, v3Off, size);
-        if (paramKey === 'FILTER_CHARACTER') {
-            val = 2; // v2.x Filter Character: 0=soft, 1=mild, 2=hard, 3=mean
-        } else {
-            switch (rule) {
-                case 'zero':
-                    val = 0;
-                    break;
-                case 'source':
-                    if (V3_ONLY_SOURCE_INDICES.has(val)) {
-                        val = 0;
-                    } else if (val > 40) {
-                        val = clamp(val - 5, 0, 39);
-                    }
-                    break;
-                case 'destination':
-                    if (V3_ONLY_DEST_INDICES.has(val)) {
-                        val = 0;
-                    } else if (val > 31) {
-                        val = clamp(val - 5, 0, 39);
-                    } else if (val > 8) {
-                        val = clamp(val - 1, 0, 39);
-                    }
-                    break;
-                case 'assign':
-                    if (V3_ONLY_ASSIGN_INDICES.has(val)) {
-                        val = 0;
-                    } else if (val > 47) {
-                        val = clamp(val - 2, 0, 57);
-                    }
-                    break;
-            }
-        }
+        const rawVal = readBytes(v3Bytes, v3Off, size);
+        const val = paramKey === 'FILTER_CHARACTER'
+            ? 2 // v2.x Filter Character: 0=soft, 1=mild, 2=hard, 3=mean
+            : remapV2V3EnumValue(rule, rawVal, false);
         writeBytes(v2, v2Off, size, val);
     }
 
     return v2;
 }
+
+const V3_INCOMPAT_CHECKS = [
+    {
+        reason: 'Chorder & Scaler Engine',
+        keys: ['KBD_MIDI_INPUT', 'KBD_KEY', 'KBD_CHORD_EXPAND', 'KBD_OCTAVE', 'KBD_SCALE', ...Array.from({ length: 7 }, (_, i) => `CHORD_TYPE${i + 1}`)]
+    },
+    {
+        reason: 'Mod Matrix Slots 11–12',
+        keys: ['MTX11_SRC', 'MTX11_DST', 'MTX11_AMT', 'MTX12_SRC', 'MTX12_DST', 'MTX12_AMT']
+    },
+    {
+        reason: 'Arp Modulation Sequencer',
+        keys: ['ARP_STEPSEQ_DEST', 'ARP_STEPSEQ_POLARITY', ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP_MOD${String(i + 1).padStart(2, '0')}`)]
+    },
+    {
+        reason: 'Filter Character',
+        keys: ['FILTER_CHARACTER']
+    }
+];
+
+const V3_INCOMPAT_ENUM_CHECKS = [
+    {
+        reason: 'Arp* Mod Sources',
+        keys: ['LAG_SRC1', 'MULT_A1', 'MULT_B1', 'MULT_A2', 'MULT_B2', ...Array.from({ length: 10 }, (_, i) => `MTX${i + 1}_SRC`)],
+        indices: V3_ONLY_SOURCE_INDICES
+    },
+    {
+        reason: 'Shapes / Sustain Mod Destinations',
+        keys: Array.from({ length: 10 }, (_, i) => `MTX${i + 1}_DST`),
+        indices: V3_ONLY_DEST_INDICES
+    },
+    {
+        reason: 'Matrix 11–12 Knob/Encoder Assignments',
+        keys: ['LAY_POT1_ASSIGN', 'LAY_POT2_ASSIGN', 'LAY_POT3_ASSIGN', 'LAY_ENC1_ASSIGN', 'LAY_ENC2_ASSIGN', 'LAY_ENC3_ASSIGN', 'LAY_ENC4_ASSIGN'],
+        indices: V3_ONLY_ASSIGN_INDICES
+    }
+];
 
 /**
  * Detects non-default v3-only features in a program that cannot be represented in firmware v2.x.
@@ -170,73 +204,35 @@ function detectV3Incompatibilities(programOrBytes) {
         : new MM2Program(programOrBytes);
     const reasons = [];
 
-    const hasChorder =
-        prog.getValue('KBD_MIDI_INPUT') !== 0 ||
-        prog.getValue('KBD_KEY') !== 0 ||
-        prog.getValue('KBD_CHORD_EXPAND') !== 0 ||
-        prog.getValue('KBD_OCTAVE') !== 64 ||
-        prog.getValue('KBD_SCALE') !== 0 ||
-        [1, 2, 3, 4, 5, 6, 7].some(d => prog.getValue(`CHORD_TYPE${d}`) !== 0);
-    if (hasChorder) reasons.push('Chorder & Scaler Engine');
+    for (const check of V3_INCOMPAT_CHECKS) {
+        const hasNonDefault = check.keys.some(k => {
+            const def = PARAM_MAP.get(k);
+            const defaultVal = def && def.default !== undefined ? def.default : 0;
+            return prog.getValue(k) !== defaultVal;
+        });
+        if (hasNonDefault) reasons.push(check.reason);
+    }
 
-    const hasMtx1112 = [11, 12].some(m =>
-        prog.getValue(`MTX${m}_SRC`) !== 0 ||
-        prog.getValue(`MTX${m}_DST`) !== 0 ||
-        prog.getValue(`MTX${m}_AMT`) !== 128
-    );
-    if (hasMtx1112) reasons.push('Mod Matrix Slots 11–12');
-
-    let hasArpMod = prog.getValue('ARP_STEPSEQ_DEST') !== 0 || prog.getValue('ARP_STEPSEQ_POLARITY') !== 1;
-    if (!hasArpMod) {
-        for (let s = 1; s <= 16; s++) {
-            const key = `ARP_PTN_STEP_MOD${String(s).padStart(2, '0')}`;
-            if (prog.getValue(key) !== 1) {
-                hasArpMod = true;
-                break;
-            }
+    for (const check of V3_INCOMPAT_ENUM_CHECKS) {
+        if (check.keys.some(k => check.indices.has(prog.getValue(k)))) {
+            reasons.push(check.reason);
         }
-    }
-    if (hasArpMod) reasons.push('Arp Modulation Sequencer');
-
-    if (prog.getValue('FILTER_CHARACTER') !== 0) {
-        reasons.push('Filter Character');
-    }
-
-    const srcKeys = [
-        'LAG_SRC1', 'MULT_A1', 'MULT_B1', 'MULT_A2', 'MULT_B2',
-        ...Array.from({ length: 10 }, (_, i) => `MTX${i + 1}_SRC`)
-    ];
-    if (srcKeys.some(k => V3_ONLY_SOURCE_INDICES.has(prog.getValue(k)))) {
-        reasons.push('Arp* Mod Sources');
-    }
-
-    const dstKeys = Array.from({ length: 10 }, (_, i) => `MTX${i + 1}_DST`);
-    if (dstKeys.some(k => V3_ONLY_DEST_INDICES.has(prog.getValue(k)))) {
-        reasons.push('Shapes / Sustain Mod Destinations');
-    }
-
-    const assignKeys = [
-        'LAY_POT1_ASSIGN', 'LAY_POT2_ASSIGN', 'LAY_POT3_ASSIGN',
-        'LAY_ENC1_ASSIGN', 'LAY_ENC2_ASSIGN', 'LAY_ENC3_ASSIGN', 'LAY_ENC4_ASSIGN'
-    ];
-    if (assignKeys.some(k => V3_ONLY_ASSIGN_INDICES.has(prog.getValue(k)))) {
-        reasons.push('Matrix 11–12 Knob/Encoder Assignments');
     }
 
     return { hasIncompatibilities: reasons.length > 0, reasons };
+}
+
+function _normalizeValidatedProgram(bytes, version) {
+    if (version === 3) return new Uint8Array(bytes);
+    if (version === 2) return convertV2toV3(bytes);
+    return null;
 }
 
 /**
  * Normalizes any program buffer (v2 or v3) to v3 Uint8Array
  */
 function normalizeProgram(bytes) {
-    const version = validateSysEx(bytes);
-    if (version === 3) {
-        return new Uint8Array(bytes);
-    } else if (version === 2) {
-        return convertV2toV3(bytes);
-    }
-    return null;
+    return _normalizeValidatedProgram(bytes, validateSysEx(bytes));
 }
 
 /**
@@ -270,7 +266,7 @@ function extractSysExMessagesWithMeta(rawBytes) {
             const version = validateSysEx(msg);
             if (version > 0) {
                 messages.push({
-                    bytes: normalizeProgram(msg),
+                    bytes: _normalizeValidatedProgram(msg, version),
                     version,
                     fwId: msg[OFFSET_FW]
                 });
@@ -419,7 +415,7 @@ class MM2Program {
         if (this._soundFingerprint !== null) {
             return this._soundFingerprint;
         }
-        const soundBytes = this._data.subarray(16, SYSEX_V3_LEN - 1);
+        const soundBytes = this._data.subarray(OFFSET_CAT, SYSEX_V3_LEN - 1);
         let hex = '';
         for (let i = 0; i < soundBytes.length; i++) {
             hex += soundBytes[i].toString(16).padStart(2, '0');
@@ -673,22 +669,10 @@ class MM2Bank {
      * @returns {number} count of removed duplicates
      */
     removeDuplicates(soundOnly = true) {
-        const seen = new Set();
-        const kept = [];
-        let removed = 0;
-
-        for (let i = 0; i < this.programs.length; i++) {
-            const p = this.programs[i];
-            const key = MM2Bank._getFingerprintKey(p, soundOnly);
-            if (seen.has(key)) {
-                removed++;
-            } else {
-                seen.add(key);
-                kept.push(p);
-            }
-        }
-        this.programs = kept;
-        return removed;
+        const { duplicateIndices } = this.detectDuplicates(soundOnly);
+        if (duplicateIndices.size === 0) return 0;
+        this.programs = this.programs.filter((_, i) => !duplicateIndices.has(i));
+        return duplicateIndices.size;
     }
 
     /**
