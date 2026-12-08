@@ -7,6 +7,7 @@
 const DB_NAME = 'MM2_Editor_Librarian_DB';
 const DB_VERSION = 1;
 const STORE_BANKS = 'banks';
+const LOCAL_STORAGE_KEY = 'mm2_librarian_banks';
 
 class PatchLibrarian {
     constructor() {
@@ -112,15 +113,14 @@ class PatchLibrarian {
     }
 
     /**
-     * Reconstructs MM2Bank instances from serialized storage records.
+     * Reconstructs MM2Bank instances from serialized storage records sorted by index.
      * @param {Array<{ name: string, index?: number, programs?: Array }>} records
-     * @param {boolean} useRecordIndex Whether to prefer `rec.index` over array position
      * @returns {MM2Bank[]}
      */
-    _hydrateBanks(records, useRecordIndex = false) {
-        return records.map((rec, idx) => {
-            const bankIndex = (useRecordIndex && rec.index !== undefined) ? rec.index : idx;
-            const bank = new MM2Bank(rec.name, bankIndex);
+    static _hydrateBanks(records) {
+        const sorted = [...records].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        return sorted.map((rec, idx) => {
+            const bank = new MM2Bank(rec.name, rec.index ?? idx);
             if (rec.programs) {
                 for (const pBytes of rec.programs) {
                     bank.addProgram(new MM2Program(new Uint8Array(pBytes)));
@@ -128,6 +128,22 @@ class PatchLibrarian {
             }
             return bank;
         });
+    }
+
+    /**
+     * Serializes a bank into a consistent storage record format.
+     * @param {MM2Bank} bank
+     * @param {number} index
+     * @param {boolean} asJsonArrays Convert Uint8Arrays to plain Arrays for JSON serialization
+     * @returns {Object}
+     */
+    static _serializeBankRecord(bank, index, asJsonArrays = false) {
+        return {
+            id: `bank_${index}`,
+            index,
+            name: bank.name,
+            programs: bank.programs.map(p => (asJsonArrays ? Array.from(p.rawData) : p.rawData))
+        };
     }
 
     /**
@@ -140,18 +156,13 @@ class PatchLibrarian {
         }
     }
 
-    /** Re-numbers this librarian's banks sequentially. */
-    _reindexBanks() {
-        PatchLibrarian._reindexBanks(this.banks);
-    }
-
     /**
      * Sanitizes a bank or program name for safe use in a download filename.
      * @param {string} name
      * @param {string} fallback
      * @returns {string}
      */
-    _sanitizeFilename(name, fallback) {
+    static _sanitizeFilename(name, fallback) {
         return (name || fallback).replace(/[^a-zA-Z0-9_-]/g, '_');
     }
 
@@ -164,10 +175,10 @@ class PatchLibrarian {
             // LocalStorage fallback
             if (typeof window !== 'undefined') {
                 try {
-                    const raw = window.localStorage.getItem('mm2_librarian_banks');
+                    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
                     if (raw) {
                         const parsed = JSON.parse(raw);
-                        this.banks = this._hydrateBanks(parsed, false);
+                        this.banks = PatchLibrarian._hydrateBanks(parsed);
                     }
                 } catch (e) {
                     console.warn('Failed to load banks from localStorage:', e);
@@ -184,8 +195,7 @@ class PatchLibrarian {
                 req.onsuccess = () => {
                     const records = req.result || [];
                     if (records.length > 0) {
-                        records.sort((a, b) => a.index - b.index);
-                        this.banks = this._hydrateBanks(records, true);
+                        this.banks = PatchLibrarian._hydrateBanks(records);
                     }
                     resolve();
                 };
@@ -211,12 +221,8 @@ class PatchLibrarian {
             // LocalStorage fallback
             if (typeof window !== 'undefined') {
                 try {
-                    const serializable = this.banks.map(b => ({
-                        name: b.name,
-                        index: b.index,
-                        programs: b.programs.map(p => Array.from(p.rawData))
-                    }));
-                    window.localStorage.setItem('mm2_librarian_banks', JSON.stringify(serializable));
+                    const serializable = this.banks.map((b, i) => PatchLibrarian._serializeBankRecord(b, i, true));
+                    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serializable));
                 } catch (e) {
                     console.warn('Failed to save to localStorage:', e);
                 }
@@ -230,13 +236,7 @@ class PatchLibrarian {
                 const store = tx.objectStore(STORE_BANKS);
                 store.clear().onsuccess = () => {
                     for (let i = 0; i < this.banks.length; i++) {
-                        const b = this.banks[i];
-                        store.put({
-                            id: `bank_${i}`,
-                            index: i,
-                            name: b.name,
-                            programs: b.programs.map(p => p.rawData)
-                        });
+                        store.put(PatchLibrarian._serializeBankRecord(this.banks[i], i, false));
                     }
                 };
                 tx.oncomplete = () => resolve();
@@ -367,9 +367,7 @@ class PatchLibrarian {
         const dstBank = this.banks[targetBankIdx];
         if (!srcBank || !dstBank || !Array.isArray(progIndices)) return 0;
 
-        const sorted = typeof MM2Bank._normalizeIndexList === 'function'
-            ? MM2Bank._normalizeIndexList(progIndices, srcBank.length)
-            : [...new Set(progIndices)].filter(i => Number.isInteger(i) && i >= 0 && i < srcBank.length).sort((a, b) => a - b);
+        const sorted = MM2Bank._normalizeIndexList(progIndices, srcBank.length);
         if (sorted.length === 0) return 0;
 
         const indexSet = new Set(sorted);
@@ -494,7 +492,7 @@ class PatchLibrarian {
      */
     exportProgramFile(program, fileName = null, targetVersion = 3, fwId = SYSEX_V2_FW_ID) {
         const sysex = program.toSysEx(-1, targetVersion, fwId);
-        const cleanName = this._sanitizeFilename(program.name, 'patch');
+        const cleanName = PatchLibrarian._sanitizeFilename(program.name, 'patch');
         const finalName = fileName || `${cleanName}.MM2-PGM.syx`;
         PatchLibrarian.downloadBlob(sysex, finalName);
     }
@@ -506,7 +504,7 @@ class PatchLibrarian {
         const bank = this.banks[bankIndex];
         if (!bank || bank.length === 0) return false;
         const sysex = bank.toBankSysEx(targetVersion, fwId);
-        const cleanName = this._sanitizeFilename(bank.name, `bank_${bankIndex + 1}`);
+        const cleanName = PatchLibrarian._sanitizeFilename(bank.name, `bank_${bankIndex + 1}`);
         const finalName = fileName || `${cleanName}.MM2-BANK.syx`;
         PatchLibrarian.downloadBlob(sysex, finalName);
         return true;
