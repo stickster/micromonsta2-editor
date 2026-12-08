@@ -13,5 +13,6 @@
   8. `js/memory-manager.js` — Patch (M1–M4) and Arpeggiator/Sequencer (S1–S8) memory slots.
   9. `js/history-manager.js` — Undo/redo stacks, batch grouping, snapshot restoration, and A/B compare.
   10. `js/librarian-ui.js` — Patch librarian view, bank tabs, drag-and-drop controller, and duplicate modal.
-  11. `js/app.js` — Top-level application controller and state orchestrator.
+  11. `js/editor-panels.js` — Declarative synth rack panel builders (Osc, Filter, Env, LFO, Math, Matrix, FX, Chord, Arp).
+  12. `js/app.js` — Top-level application controller and state orchestrator.
 - **Maintain Global Scope Integrity:** Attach all modules to existing top-level namespaces (e.g., `window.App`, `window.MM2Specs`, `window.SysExParser`, `window.MidiManager`).

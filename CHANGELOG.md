@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Editor:** Extract synth rack panel builders into `js/editor-panels.js`.
 - **Librarian:** Extract librarian UI, bank tabs, and drag controller into `js/librarian-ui.js`.
 - **Editor:** Extract undo, redo, and compare management into `js/history-manager.js`.
 - **Editor:** Extract patch and arp memory management into `js/memory-manager.js`.
