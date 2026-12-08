@@ -135,7 +135,7 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         const appInstance = new App();
         appInstance.buildSettingsUI();
         assertEqual(mockSettingsVer.textContent, `v${App.VERSION}`, 'Settings panel displays current version');
-        assertEqual(mockHeaderVer.textContent, `v${App.VERSION}`, 'Header badge displays current version');
+        assertEqual(mockHeaderVer.textContent, `v${App.VERSION} - View on GitHub`, 'Header badge displays current version');
 
         if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
             const repoUrl = 'https://github.com/stickster/micromonsta2-editor';

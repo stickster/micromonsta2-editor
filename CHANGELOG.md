@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **UI:** Left-justify Knobs section labels (`F`, `Q`, `M`, `E1`–`E4`) with muted grey styling.
+- **UI:** Add clear GitHub reference to version badge in app header.
 
 ### Fixed
 - **Editor:** Label arp/seq step changes as `Step N` and `Step N Mod` in Undo/Redo history.

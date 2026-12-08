@@ -5449,7 +5449,7 @@ class App {
 
         const headerVer = document.getElementById('app-version-badge');
         if (headerVer) {
-            headerVer.textContent = `v${App.VERSION}`;
+            headerVer.textContent = `v${App.VERSION} - View on GitHub`;
         }
     }
 
