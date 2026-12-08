@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **UI:** Deduplicate batch edits, section action menus, arp drop targets, and visualizer helpers in `js/ui-controls.js`.
 - **Librarian:** Unify IndexedDB and localStorage bank serialization and clean up static helpers.
 - **MIDI:** Unify probe teardown, deduplicate port disconnect handling, and harden tab sync teardown.
 - **Specs:** Rename minified spec tables, generate numbered parameter series, and centralize v2/v3 SysEx remapping.

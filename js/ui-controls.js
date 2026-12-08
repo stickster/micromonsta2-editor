@@ -74,6 +74,30 @@ function withChangeGroup(onChangeCallback, label, fn) {
     }
 }
 
+/**
+ * Runs a grouped batch of parameter writes against `program` with undo/change notifications.
+ */
+function commitBatch(program, label, writeFn, onChangeCallback) {
+    const prog = resolveProgram(program);
+    if (!prog) return false;
+    withChangeGroup(onChangeCallback, label, () => {
+        const setParam = (key, val) => {
+            const prevVal = prog.getValue(key);
+            prog.setValue(key, val);
+            if (onChangeCallback) onChangeCallback(key, val, { isFinal: true, prevVal });
+        };
+        writeFn(setParam, prog);
+    });
+    return true;
+}
+
+function clampTargetSectionValue(sectionType, role, targetIndex, val) {
+    if (sectionType === 'osc' && role === 'algo' && targetIndex === 1 && val > 15) {
+        return 15;
+    }
+    return val;
+}
+
 function getParamBounds(def) {
     const min = def.min ?? 0;
     const max = def.max ?? (def.values ? def.values.length - 1 : 127);
@@ -202,9 +226,28 @@ function attachInlineValueEditor({
         if (input.focus) input.focus();
         if (input.select) input.select();
 
-        let committed = false;
-        const closeInput = () => {
+        let closed = false;
+        const closeEditor = ({ shouldCommit = false, restoreInitial = false } = {}) => {
+            if (closed) return;
+            closed = true;
             activeCancel = null;
+            if (shouldCommit) {
+                const parsedNum = parseInt(input.value.trim(), 10);
+                if (!isNaN(parsedNum)) {
+                    const targetVal = Math.min(max, Math.max(min, fromDisplayNumber(def, parsedNum)));
+                    const currentProg = getProg();
+                    if (currentProg && targetVal !== initialVal) {
+                        currentProg.setValue(paramKey, targetVal);
+                        if (onChangeCallback) onChangeCallback(paramKey, targetVal, { isFinal: true, prevVal: initialVal });
+                    }
+                }
+            } else if (restoreInitial) {
+                const currentProg = getProg();
+                if (currentProg && currentProg.getValue(paramKey) !== initialVal) {
+                    currentProg.setValue(paramKey, initialVal);
+                    if (onChangeCallback) onChangeCallback(paramKey, initialVal, { isInterim: true, prevVal: initialVal });
+                }
+            }
             if (input.parentNode === triggerEl && triggerEl.removeChild) {
                 triggerEl.removeChild(input);
             } else {
@@ -213,25 +256,8 @@ function attachInlineValueEditor({
             refresh();
         };
 
-        activeCancel = () => {
-            committed = true;
-            closeInput();
-        };
-
-        const commit = () => {
-            if (committed) return;
-            committed = true;
-            const parsedNum = parseInt(input.value.trim(), 10);
-            if (!isNaN(parsedNum)) {
-                const targetVal = Math.min(max, Math.max(min, fromDisplayNumber(def, parsedNum)));
-                const currentProg = getProg();
-                if (currentProg && targetVal !== initialVal) {
-                    currentProg.setValue(paramKey, targetVal);
-                    if (onChangeCallback) onChangeCallback(paramKey, targetVal, { isFinal: true, prevVal: initialVal });
-                }
-            }
-            closeInput();
-        };
+        activeCancel = () => closeEditor();
+        const commit = () => closeEditor({ shouldCommit: true });
 
         input.addEventListener('keydown', (ev) => {
             if (ev.key === 'Enter') {
@@ -239,13 +265,7 @@ function attachInlineValueEditor({
                 commit();
             } else if (ev.key === 'Escape') {
                 ev.preventDefault();
-                committed = true;
-                const currentProg = getProg();
-                if (currentProg && currentProg.getValue(paramKey) !== initialVal) {
-                    currentProg.setValue(paramKey, initialVal);
-                    if (onChangeCallback) onChangeCallback(paramKey, initialVal, { isInterim: true, prevVal: initialVal });
-                }
-                closeInput();
+                closeEditor({ restoreInitial: true });
             } else if (inputType === 'text' && ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'Home', 'End'].includes(ev.key)) {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -310,6 +330,28 @@ function createToggleButtonElement({ label, title, className = 'btn-param-toggle
     setOn(initialOn);
 
     return { button, stateSpan, setOn };
+}
+
+function makeIndexedGroupSection(baseDef) {
+    return {
+        count: 1,
+        getParams: () => {
+            const params = {};
+            for (let i = 1; i <= baseDef.count; i++) {
+                for (const [role, paramKey] of Object.entries(baseDef.getParams(i))) {
+                    params[`${role}${i}`] = paramKey;
+                }
+            }
+            return params;
+        },
+        randomize: (program) => {
+            const res = {};
+            for (let i = 1; i <= baseDef.count; i++) {
+                Object.assign(res, baseDef.randomize(program, i));
+            }
+            return res;
+        }
+    };
 }
 
 // Section definitions for modular copying, clipboard, and smart randomization
@@ -453,46 +495,10 @@ const SECTION_DEFINITIONS = {
             IFX_CHORUS: Math.floor(Math.random() * 4),
             IFX_EQ: 128 + Math.floor(Math.random() * 40) - 20
         })
-    },
-    lfo_group: {
-        count: 1,
-        getParams: () => ({
-            wave1: 'LFO1_WAVE', speed1: 'LFO1_SPEED', mode1: 'LFO1_MODE',
-            wave2: 'LFO2_WAVE', speed2: 'LFO2_SPEED', mode2: 'LFO2_MODE',
-            wave3: 'LFO3_WAVE', speed3: 'LFO3_SPEED', mode3: 'LFO3_MODE'
-        }),
-        randomize: () => {
-            const res = {};
-            for (let l = 1; l <= 3; l++) {
-                res[`LFO${l}_WAVE`] = Math.floor(Math.random() * 19);
-                res[`LFO${l}_SPEED`] = Math.floor(Math.random() * 80) + 20;
-                res[`LFO${l}_MODE`] = Math.floor(Math.random() * 4);
-            }
-            return res;
-        }
-    },
-    mtx_group: {
-        count: 1,
-        getParams: () => {
-            const p = {};
-            for (let m = 1; m <= 12; m++) {
-                p[`src${m}`] = `MTX${m}_SRC`;
-                p[`dst${m}`] = `MTX${m}_DST`;
-                p[`amt${m}`] = `MTX${m}_AMT`;
-            }
-            return p;
-        },
-        randomize: () => {
-            const res = {};
-            for (let m = 1; m <= 12; m++) {
-                res[`MTX${m}_SRC`] = Math.floor(Math.random() * 44) + 1;
-                res[`MTX${m}_DST`] = Math.floor(Math.random() * 44) + 1;
-                res[`MTX${m}_AMT`] = 128 + (Math.floor(Math.random() * 140) - 70);
-            }
-            return res;
-        }
     }
 };
+SECTION_DEFINITIONS.lfo_group = makeIndexedGroupSection(SECTION_DEFINITIONS.lfo);
+SECTION_DEFINITIONS.mtx_group = makeIndexedGroupSection(SECTION_DEFINITIONS.mtx);
 
 let currentSectionClipboard = null;
 
@@ -519,89 +525,69 @@ function copySectionToClipboard(sectionType, sectionIndex, program) {
 }
 
 function pasteSectionFromClipboard(targetType, targetIndex, program, onChangeCallback) {
-    program = resolveProgram(program);
-    if (!program || !currentSectionClipboard || currentSectionClipboard.sectionType !== targetType) return false;
+    if (!currentSectionClipboard || currentSectionClipboard.sectionType !== targetType) return false;
     const def = SECTION_DEFINITIONS[targetType];
     if (!def) return false;
     const dstParams = def.getParams(targetIndex);
 
-    withChangeGroup(onChangeCallback, `Paste ${targetType.toUpperCase()} ${targetIndex}`, () => {
+    return commitBatch(program, `Paste ${targetType.toUpperCase()} ${targetIndex}`, (setParam) => {
         for (const [role, val] of Object.entries(currentSectionClipboard.data)) {
             const dstKey = dstParams[role];
             if (dstKey) {
-                let clampedVal = val;
-                if (targetType === 'osc' && role === 'algo' && targetIndex === 1 && clampedVal > 15) {
-                    clampedVal = 15;
-                }
-                const prevVal = program.getValue(dstKey);
-                program.setValue(dstKey, clampedVal);
-                if (onChangeCallback) onChangeCallback(dstKey, clampedVal, { isFinal: true, prevVal });
+                setParam(dstKey, clampTargetSectionValue(targetType, role, targetIndex, val));
             }
         }
-    });
-    return true;
+    }, onChangeCallback);
 }
 
 function copySection(sourceType, sourceIndex, targetType, targetIndex, program, onChangeCallback) {
-    program = resolveProgram(program);
-    if (!program || sourceType !== targetType) return false;
+    if (sourceType !== targetType) return false;
     const def = SECTION_DEFINITIONS[sourceType];
     if (!def) return false;
 
     const srcParams = def.getParams(sourceIndex);
     const dstParams = def.getParams(targetIndex);
-
     const typeLabel = sourceType === 'arp_step' ? 'Step' : sourceType.toUpperCase();
-    withChangeGroup(onChangeCallback, `Copy ${typeLabel} ${sourceIndex}->${targetIndex}`, () => {
+
+    return commitBatch(program, `Copy ${typeLabel} ${sourceIndex}->${targetIndex}`, (setParam, prog) => {
         for (const [role, srcKey] of Object.entries(srcParams)) {
             const dstKey = dstParams[role];
             if (dstKey && srcKey) {
-                let val = program.getValue(srcKey);
-                if (sourceType === 'osc' && role === 'algo' && targetIndex === 1 && val > 15) {
-                    val = 15;
-                }
-                const prevVal = program.getValue(dstKey);
-                program.setValue(dstKey, val);
-                if (onChangeCallback) onChangeCallback(dstKey, val, { isFinal: true, prevVal });
+                const val = clampTargetSectionValue(sourceType, role, targetIndex, prog.getValue(srcKey));
+                setParam(dstKey, val);
             }
         }
-    });
-    return true;
+    }, onChangeCallback);
 }
 
 function resetSectionToInit(sectionType, sectionIndex, program, onChangeCallback) {
-    program = resolveProgram(program);
     const def = SECTION_DEFINITIONS[sectionType];
-    if (!def || !program) return;
+    if (!def) return;
     const params = def.getParams(sectionIndex);
     const initProgram = (sectionType === 'mtx_group' && typeof MM2Program !== 'undefined') ? new MM2Program() : null;
 
-    withChangeGroup(onChangeCallback, `Reset ${sectionType.toUpperCase()} ${sectionIndex}`, () => {
+    commitBatch(program, `Reset ${sectionType.toUpperCase()} ${sectionIndex}`, (setParam) => {
         for (const paramKey of Object.values(params)) {
             const pDef = PARAM_MAP.get(paramKey);
             if (pDef) {
                 const defVal = initProgram ? initProgram.getValue(paramKey) : (pDef.default ?? 0);
-                const prevVal = program.getValue(paramKey);
-                program.setValue(paramKey, defVal);
-                if (onChangeCallback) onChangeCallback(paramKey, defVal, { isFinal: true, prevVal });
+                setParam(paramKey, defVal);
             }
         }
-    });
+    }, onChangeCallback);
 }
 
 function randomizeSection(sectionType, sectionIndex, program, onChangeCallback) {
-    program = resolveProgram(program);
+    const prog = resolveProgram(program);
     const def = SECTION_DEFINITIONS[sectionType];
-    if (!def || !def.randomize || !program) return;
-    const randomized = def.randomize(program, sectionIndex);
+    if (!def || !def.randomize || !prog) return;
+    const randomized = def.randomize(prog, sectionIndex);
 
-    withChangeGroup(onChangeCallback, `Randomize ${sectionType.toUpperCase()} ${sectionIndex}`, () => {
+    commitBatch(prog, `Randomize ${sectionType.toUpperCase()} ${sectionIndex}`, (setParam) => {
         for (const [paramKey, val] of Object.entries(randomized)) {
-            const prevVal = program.getValue(paramKey);
-            program.setValue(paramKey, val);
-            if (onChangeCallback) onChangeCallback(paramKey, val, { isFinal: true, prevVal });
+            setParam(paramKey, val);
         }
-    });
+    }, onChangeCallback);
 }
 
 const KNOB_START_RAD = (135 * Math.PI) / 180;
@@ -772,6 +758,20 @@ function attachDebouncedStepping({ container, valueEl, paramKey, bounds, getProg
     const wheelCommitter = createDebouncedCommitter(getProg, paramKey, onChangeCallback);
     const keyCommitter = createDebouncedCommitter(getProg, paramKey, onChangeCallback);
 
+    const stepValue = (prog, delta, committer, scheduleIfUnchanged) => {
+        const cur = prog.getValue(paramKey);
+        const startVal = committer.begin(cur);
+        const newVal = Math.min(max, Math.max(min, cur + delta));
+        if (newVal !== cur) {
+            prog.setValue(paramKey, newVal);
+            drawKnob();
+            if (onChangeCallback) onChangeCallback(paramKey, newVal, { isInterim: true, prevVal: startVal });
+            committer.schedule();
+        } else if (scheduleIfUnchanged) {
+            committer.schedule();
+        }
+    };
+
     container.addEventListener('wheel', (e) => {
         if (isDisabled()) return;
         e.preventDefault();
@@ -779,15 +779,7 @@ function attachDebouncedStepping({ container, valueEl, paramKey, bounds, getProg
         const dir = e.deltaY < 0 ? 1 : -1;
         const prog = getProg();
         if (prog) {
-            const cur = prog.getValue(paramKey);
-            const startVal = wheelCommitter.begin(cur);
-            const newVal = Math.min(Math.max(cur + dir * step, min), max);
-            if (newVal !== cur) {
-                prog.setValue(paramKey, newVal);
-                drawKnob();
-                if (onChangeCallback) onChangeCallback(paramKey, newVal, { isInterim: true, prevVal: startVal });
-            }
-            wheelCommitter.schedule();
+            stepValue(prog, dir * step, wheelCommitter, true);
         }
         if (typeof container.blur === 'function') container.blur();
     }, { passive: false });
@@ -805,15 +797,7 @@ function attachDebouncedStepping({ container, valueEl, paramKey, bounds, getProg
 
         if (delta !== 0) {
             e.preventDefault();
-            const cur = prog.getValue(paramKey);
-            const startVal = keyCommitter.begin(cur);
-            const newVal = Math.min(max, Math.max(min, cur + delta));
-            if (newVal !== cur) {
-                prog.setValue(paramKey, newVal);
-                drawKnob();
-                if (onChangeCallback) onChangeCallback(paramKey, newVal, { isInterim: true, prevVal: startVal });
-                keyCommitter.schedule();
-            }
+            stepValue(prog, delta, keyCommitter, false);
         } else if (e.key === 'Home' || e.key === 'End') {
             e.preventDefault();
             const target = e.key === 'Home' ? min : max;
@@ -1352,33 +1336,37 @@ const FILTER_Y_BOT = 78;
 const FILTER_FLOOR_EPSILON = 0.5;
 const FILTER_RESO_DRAG_SPAN = 42;
 
-function computeFilterMagnitude(omega, algo, Q, normReso) {
-    const cmul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
-    const cadd = (p, q) => [p[0] + q[0], p[1] + q[1]];
-    const cdiv = (p, q) => {
-        const d = q[0] * q[0] + q[1] * q[1];
-        if (d < 1e-12) return [1e6, 0];
-        return [(p[0] * q[0] + p[1] * q[1]) / d, (p[1] * q[0] - p[0] * q[1]) / d];
-    };
-    const cabs = (p) => Math.hypot(p[0], p[1]);
-    const cpow = (p, n) => { let r = [1, 0]; for (let i = 0; i < n; i++) r = cmul(r, p); return r; };
+const COMPLEX_ONE = [1, 0];
+const cmul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
+const cadd = (p, q) => [p[0] + q[0], p[1] + q[1]];
+const cdiv = (p, q) => {
+    const d = q[0] * q[0] + q[1] * q[1];
+    if (d < 1e-12) return [1e6, 0];
+    return [(p[0] * q[0] + p[1] * q[1]) / d, (p[1] * q[0] - p[0] * q[1]) / d];
+};
+const cabs = (p) => Math.hypot(p[0], p[1]);
+const cpow = (p, n) => {
+    let r = COMPLEX_ONE;
+    for (let i = 0; i < n; i++) r = cmul(r, p);
+    return r;
+};
 
+function computeFilterMagnitude(omega, algo, Q, normReso) {
     const s_ = [0, omega];
-    const one = [1, 0];
-    const onePlusS = cadd(one, s_);
-    const biquad = cadd(cadd(cmul(s_, s_), [0, omega / Q]), one);
+    const onePlusS = cadd(COMPLEX_ONE, s_);
+    const biquad = cadd(cadd(cmul(s_, s_), [0, omega / Q]), COMPLEX_ONE);
 
     switch (algo) {
-        case 0: return cabs(cdiv(one, onePlusS));
-        case 1: return cabs(cdiv(one, biquad));
-        case 2: return cabs(cdiv(one, cadd(cpow(onePlusS, 3), [normReso * 8, 0])));
-        case 3: return cabs(cdiv(one, cadd(cpow(onePlusS, 4), [normReso * 4, 0])));
+        case 0: return cabs(cdiv(COMPLEX_ONE, onePlusS));
+        case 1: return cabs(cdiv(COMPLEX_ONE, biquad));
+        case 2: return cabs(cdiv(COMPLEX_ONE, cadd(cpow(onePlusS, 3), [normReso * 8, 0])));
+        case 3: return cabs(cdiv(COMPLEX_ONE, cadd(cpow(onePlusS, 4), [normReso * 4, 0])));
         case 4: return cabs(cdiv(cmul(s_, s_), biquad));
         case 5: return cabs(cdiv([0, omega / Q], biquad));
-        case 6: return cabs(cdiv(cadd(cmul(s_, s_), one), biquad));
+        case 6: return cabs(cdiv(cadd(cmul(s_, s_), COMPLEX_ONE), biquad));
         default: {
             const ap = cdiv([1, -omega], onePlusS);
-            return cabs(cadd(one, cmul(ap, ap))) / 2;
+            return cabs(cadd(COMPLEX_ONE, cmul(ap, ap))) / 2;
         }
     }
 }
@@ -1540,15 +1528,12 @@ function createFilterCurveVisualizer(program, onChange) {
         const hzToX = (hz) => FILTER_X0 + (Math.log(hz / FILTER_FREQ_MIN) / Math.log(FILTER_FREQ_MAX / FILTER_FREQ_MIN)) * (FILTER_X1 - FILTER_X0);
 
         const N = 120;
-        let strokePath = '';
         const pts = [];
         for (let i = 0; i <= N; i++) {
             const x = FILTER_X0 + (i / N) * (FILTER_X1 - FILTER_X0);
             const hz = FILTER_FREQ_MIN * Math.pow(FILTER_FREQ_MAX / FILTER_FREQ_MIN, i / N);
             const db = 20 * Math.log10(Math.max(1e-6, computeFilterMagnitude(hz / cutoffHz, algo, Q, normReso)));
-            const y = dbToY(db);
-            pts.push({ x, y, hz, db });
-            strokePath += `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)} `;
+            pts.push({ x, y: dbToY(db), db });
         }
 
         const { curvePath, floorPath } = splitPassStopPaths(pts);
@@ -1556,7 +1541,8 @@ function createFilterCurveVisualizer(program, onChange) {
         cutoffPoint.setAttribute('cx', hzToX(cutoffHz).toFixed(2));
         cutoffPoint.setAttribute('cy', dbToY(cutDb).toFixed(2));
 
-        const fillPath = `${strokePath.trim()} L ${FILTER_X1} ${FILTER_Y_BOT} L ${FILTER_X0} ${FILTER_Y_BOT} Z`;
+        const strokePath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(' ');
+        const fillPath = `${strokePath} L ${FILTER_X1} ${FILTER_Y_BOT} L ${FILTER_X0} ${FILTER_Y_BOT} Z`;
         pathPassband.setAttribute('d', curvePath);
         pathStopband.setAttribute('d', floorPath);
         pathBg.setAttribute('d', fillPath);
@@ -1572,6 +1558,21 @@ function createFilterCurveVisualizer(program, onChange) {
 }
 
 const LFO_MAX_CYCLES = 12;
+const LFO_MID = 15;
+const LFO_AMP = 10;
+const LFO_STATIC_WAVE_PATHS = {
+    6: `M 6 ${LFO_MID + LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID - LFO_AMP}`,
+    7: `M 6 ${LFO_MID + LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID - LFO_AMP}`,
+    8: `M 6 ${LFO_MID + LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID - LFO_AMP}`,
+    9: `M 6 ${LFO_MID - LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    10: `M 6 ${LFO_MID - LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    11: `M 6 ${LFO_MID - LFO_AMP} Q 50 ${LFO_MID + LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    12: `M 6 ${LFO_MID + LFO_AMP} Q 30 ${LFO_MID - LFO_AMP} 50 ${LFO_MID - LFO_AMP} Q 70 ${LFO_MID - LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    13: `M 6 ${LFO_MID + LFO_AMP} Q 30 ${LFO_MID - LFO_AMP} 50 ${LFO_MID - LFO_AMP} Q 70 ${LFO_MID - LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    14: `M 6 ${LFO_MID + LFO_AMP} Q 30 ${LFO_MID - LFO_AMP} 50 ${LFO_MID - LFO_AMP} Q 70 ${LFO_MID - LFO_AMP} 94 ${LFO_MID + LFO_AMP}`,
+    15: `M 6 ${LFO_MID - LFO_AMP} L 65 ${LFO_MID - LFO_AMP} L 65 ${LFO_MID + LFO_AMP} L 94 ${LFO_MID + LFO_AMP}`,
+    16: `M 6 ${LFO_MID + LFO_AMP} L 65 ${LFO_MID + LFO_AMP} L 65 ${LFO_MID - LFO_AMP} L 94 ${LFO_MID - LFO_AMP}`
+};
 
 function computeLfoCycles(speed, speedDef) {
     let pos;
@@ -1594,25 +1595,26 @@ function computeLfoCycles(speed, speedDef) {
 }
 
 function buildLfoWavePath(wave, cycles, pos, lfoNumber) {
-    const mid = 15;
-    const amp = 10;
+    if (LFO_STATIC_WAVE_PATHS[wave]) return LFO_STATIC_WAVE_PATHS[wave];
+
     const x0 = 6, x1 = 94;
-    const yOf = (v) => mid - v * amp;
-    const yUni = (v) => mid + amp - v * 2 * amp;
+    const yOf = (v) => LFO_MID - v * LFO_AMP;
+    const yUni = (v) => LFO_MID + LFO_AMP - v * 2 * LFO_AMP;
     const frac = (v) => v - Math.floor(v);
     const rnd = (n) => {
         const r = Math.sin(n * 127.1 + lfoNumber * 311.7) * 43758.5453;
         return (r - Math.floor(r)) * 2 - 1;
     };
-    const periodic = (fn) => {
+    const samplePath = (fn) => {
         const N = 360;
         let out = '';
         for (let i = 0; i <= N; i++) {
             const f = i / N;
-            out += `${i === 0 ? 'M' : 'L'} ${(x0 + f * (x1 - x0)).toFixed(2)} ${fn(f * cycles).toFixed(2)} `;
+            out += `${i === 0 ? 'M' : 'L'} ${(x0 + f * (x1 - x0)).toFixed(2)} ${fn(f).toFixed(2)} `;
         }
         return out.trim();
     };
+    const periodic = (fn) => samplePath((f) => fn(f * cycles));
 
     switch (wave) {
         case 0: return periodic((ph) => yOf(Math.sin(2 * Math.PI * ph)));
@@ -1640,28 +1642,13 @@ function buildLfoWavePath(wave, cycles, pos, lfoNumber) {
                 const sm = f * f * (3 - 2 * f);
                 return rnd(n + seed) + (rnd(n + 1 + seed) - rnd(n + seed)) * sm;
             };
-            const N = 360;
-            let d = '';
-            for (let i = 0; i <= N; i++) {
-                const f = i / N;
+            return samplePath((f) => {
                 const v = 0.65 * valueNoise(f * nodes, 0) + 0.35 * valueNoise(f * nodes * 2.3, 1000);
-                const y = uni ? yUni((v + 1) / 2) : yOf(v);
-                d += `${i === 0 ? 'M' : 'L'} ${(x0 + f * (x1 - x0)).toFixed(2)} ${y.toFixed(2)} `;
-            }
-            return d.trim();
+                return uni ? yUni((v + 1) / 2) : yOf(v);
+            });
         }
-        case 6: case 7: case 8:
-            return `M 6 ${mid + amp} Q 50 ${mid + amp} 94 ${mid - amp}`;
-        case 9: case 10: case 11:
-            return `M 6 ${mid - amp} Q 50 ${mid + amp} 94 ${mid + amp}`;
-        case 12: case 13: case 14:
-            return `M 6 ${mid + amp} Q 30 ${mid - amp} 50 ${mid - amp} Q 70 ${mid - amp} 94 ${mid + amp}`;
-        case 15:
-            return `M 6 ${mid - amp} L 65 ${mid - amp} L 65 ${mid + amp} L 94 ${mid + amp}`;
-        case 16:
-            return `M 6 ${mid + amp} L 65 ${mid + amp} L 65 ${mid - amp} L 94 ${mid - amp}`;
         default:
-            return periodic(() => mid);
+            return periodic(() => LFO_MID);
     }
 }
 
@@ -1726,6 +1713,128 @@ function clearAppDropTip(el) {
     }
 }
 
+let activeSectionMenuClose = null;
+
+/**
+ * Creates a reusable Copy / Paste / Reset / Smart Randomize action menu for a synth card.
+ */
+function createSectionActionMenu({
+    sectionType,
+    getIndex,
+    getLabel,
+    getCopyText = () => 'Copy Section',
+    buttonTitle = 'Section Actions (Copy, Paste, Reset, Randomize)',
+    program,
+    onChangeCallback,
+    onRefresh,
+    notify
+}) {
+    const menuWrap = document.createElement('div');
+    menuWrap.className = 'card-menu-wrap';
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'card-menu-btn';
+    menuBtn.textContent = '⋯';
+    menuBtn.title = buttonTitle;
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'card-dropdown-menu';
+
+    const sendNotice = (msg, type) => {
+        if (notify) notify(msg, type);
+        else if (typeof window !== 'undefined' && window.app && window.app.showNotification) {
+            window.app.showNotification(msg, type);
+        }
+    };
+
+    const closeMenu = () => {
+        dropdown.classList.remove('open');
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('click', closeMenu);
+        }
+        if (activeSectionMenuClose === closeMenu) {
+            activeSectionMenuClose = null;
+        }
+    };
+
+    const makeItem = (action, iconHtml, initialText, handler) => {
+        const item = document.createElement('div');
+        item.className = 'menu-item';
+        item.setAttribute('role', 'menuitem');
+        item.setAttribute('tabindex', '0');
+        item.setAttribute('data-action', action);
+        item.innerHTML = `${iconHtml} <span></span>`;
+        const span = item.querySelector('span');
+        if (span) span.textContent = initialText;
+        item.onclick = (e) => {
+            e.stopPropagation();
+            if (item.classList.contains('disabled')) return;
+            handler(getIndex());
+            closeMenu();
+        };
+        item.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                item.onclick(e);
+            }
+        });
+        dropdown.appendChild(item);
+        return { item, span };
+    };
+
+    const copyEntry = makeItem('copy', ICON_COPY_SVG, 'Copy Section', (idx) => {
+        copySectionToClipboard(sectionType, idx, program);
+        sendNotice(`Copied ${getLabel(idx)} to clipboard`, 'info');
+    });
+    const pasteEntry = makeItem('paste', ICON_PASTE_SVG, 'Paste Section', (idx) => {
+        pasteSectionFromClipboard(sectionType, idx, program, onChangeCallback);
+        if (onRefresh) onRefresh();
+        sendNotice(`Pasted into ${getLabel(idx)}`, 'success');
+    });
+    makeItem('reset', ICON_RESET_SVG, 'Reset to Defaults', (idx) => {
+        resetSectionToInit(sectionType, idx, program, onChangeCallback);
+        if (onRefresh) onRefresh();
+        sendNotice(`Reset ${getLabel(idx)} to defaults`, 'info');
+    });
+    makeItem('randomize', ICON_RANDOM_SVG, 'Smart Randomize', (idx) => {
+        randomizeSection(sectionType, idx, program, onChangeCallback);
+        if (onRefresh) onRefresh();
+        sendNotice(`Randomized ${getLabel(idx)}`, 'success');
+    });
+
+    const updateMenuState = () => {
+        const idx = getIndex();
+        const clip = getSectionClipboard();
+        const canPaste = !!(clip && clip.sectionType === sectionType);
+        if (copyEntry.span) copyEntry.span.textContent = getCopyText(idx);
+        pasteEntry.item.classList.toggle('disabled', !canPaste);
+        pasteEntry.item.setAttribute('aria-disabled', canPaste ? 'false' : 'true');
+        pasteEntry.item.setAttribute('tabindex', canPaste ? '0' : '-1');
+    };
+
+    menuBtn.onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = dropdown.classList.contains('open');
+        if (activeSectionMenuClose && activeSectionMenuClose !== closeMenu) {
+            activeSectionMenuClose();
+        }
+        document.querySelectorAll('.card-dropdown-menu.open').forEach(m => m.classList.remove('open'));
+        if (!isOpen) {
+            updateMenuState();
+            dropdown.classList.add('open');
+            activeSectionMenuClose = closeMenu;
+            if (typeof window !== 'undefined') {
+                window.addEventListener('click', closeMenu);
+            }
+        }
+    };
+
+    menuWrap.appendChild(menuBtn);
+    menuWrap.appendChild(dropdown);
+    return menuWrap;
+}
+
 /**
  * Creates a synthesizer card with Action Menu (Copy, Paste, Reset, Randomize)
  */
@@ -1747,89 +1856,14 @@ function createSectionCard(title, sectionType, sectionIndex, program, onChangeCa
     titleGroup.appendChild(titleText);
     head.appendChild(titleGroup);
 
-    // Section Menu Button (Copy, Paste, Reset, Randomize)
-    const menuWrap = document.createElement('div');
-    menuWrap.className = 'card-menu-wrap';
-
-    const menuBtn = document.createElement('button');
-    menuBtn.className = 'card-menu-btn';
-    menuBtn.textContent = '⋯';
-    menuBtn.title = 'Section Actions (Copy, Paste, Reset, Randomize)';
-
-    const dropdown = document.createElement('div');
-    dropdown.className = 'card-dropdown-menu';
-
-    function closeMenu() {
-        dropdown.classList.remove('open');
-        window.removeEventListener('click', closeMenu);
-    }
-
-    function updateMenuState() {
-        const clip = getSectionClipboard();
-        const canPaste = clip && clip.sectionType === sectionType;
-        dropdown.innerHTML = `
-            <div class="menu-item" data-action="copy">${ICON_COPY_SVG} <span>Copy Section</span></div>
-            <div class="menu-item ${canPaste ? '' : 'disabled'}" data-action="paste">${ICON_PASTE_SVG} <span>Paste Section</span></div>
-            <div class="menu-item" data-action="reset">${ICON_RESET_SVG} <span>Reset to Defaults</span></div>
-            <div class="menu-item" data-action="randomize">${ICON_RANDOM_SVG} <span>Smart Randomize</span></div>
-        `;
-
-        dropdown.querySelector('[data-action="copy"]').onclick = (e) => {
-            e.stopPropagation();
-            copySectionToClipboard(sectionType, sectionIndex, program);
-            closeMenu();
-            if (window.app && window.app.showNotification) {
-                window.app.showNotification(`Copied ${title} to clipboard`, 'info');
-            }
-        };
-
-        const pasteEl = dropdown.querySelector('[data-action="paste"]');
-        if (canPaste) {
-            pasteEl.onclick = (e) => {
-                e.stopPropagation();
-                pasteSectionFromClipboard(sectionType, sectionIndex, program, onChangeCallback);
-                closeMenu();
-                card.refresh();
-                if (window.app && window.app.showNotification) {
-                    window.app.showNotification(`Pasted into ${title}`, 'success');
-                }
-            };
-        }
-
-        dropdown.querySelector('[data-action="reset"]').onclick = (e) => {
-            e.stopPropagation();
-            resetSectionToInit(sectionType, sectionIndex, program, onChangeCallback);
-            closeMenu();
-            card.refresh();
-            if (window.app && window.app.showNotification) {
-                window.app.showNotification(`Reset ${title} to defaults`, 'info');
-            }
-        };
-
-        dropdown.querySelector('[data-action="randomize"]').onclick = (e) => {
-            e.stopPropagation();
-            randomizeSection(sectionType, sectionIndex, program, onChangeCallback);
-            closeMenu();
-            card.refresh();
-            if (window.app && window.app.showNotification) {
-                window.app.showNotification(`Randomized ${title}`, 'success');
-            }
-        };
-    }
-
-    menuBtn.onclick = (e) => {
-        e.stopPropagation();
-        const isOpen = dropdown.classList.contains('open');
-        document.querySelectorAll('.card-dropdown-menu.open').forEach(m => m.classList.remove('open'));
-        if (!isOpen) {
-            updateMenuState();
-            dropdown.classList.add('open');
-            window.addEventListener('click', closeMenu);
-        }
-    };
-
-    menuWrap.appendChild(menuBtn);
-    menuWrap.appendChild(dropdown);
+    const menuWrap = createSectionActionMenu({
+        sectionType,
+        getIndex: () => sectionIndex,
+        getLabel: () => title,
+        program,
+        onChangeCallback,
+        onRefresh: () => card.refresh()
+    });
     head.appendChild(menuWrap);
     card.appendChild(head);
 
@@ -1872,6 +1906,34 @@ function createSeqToolButton({ id, className, title, text, html, onClick }) {
     return btn;
 }
 
+function bindStepDropTarget({ el, getActiveStepDrag, isAllowed, getTip, checkChildLeave = false, onDrop }) {
+    el.addEventListener('dragover', (e) => {
+        const dragIdx = getActiveStepDrag();
+        if (dragIdx === null || (isAllowed && !isAllowed(dragIdx))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        el.classList.add('slot-drop-hover');
+        setAppDropTip(el, getTip(dragIdx));
+    });
+    el.addEventListener('dragleave', (e) => {
+        e.stopPropagation();
+        if (checkChildLeave && e.relatedTarget && typeof el.contains === 'function' && el.contains(e.relatedTarget)) {
+            return;
+        }
+        el.classList.remove('slot-drop-hover');
+        clearAppDropTip(el);
+    });
+    el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.classList.remove('slot-drop-hover');
+        clearAppDropTip(el);
+        const srcIdx = parseArpStepDrop(e, getActiveStepDrag());
+        onDrop(srcIdx);
+    });
+}
+
 function createArpToolbar({ container, getProg, onChangeCallback, getActiveStepDrag, clearActiveStepDrag, applyStepBatch }) {
     const header = document.createElement('div');
     header.className = 'sequencer-header';
@@ -1901,72 +1963,61 @@ function createArpToolbar({ container, getProg, onChangeCallback, getActiveStepD
 
     const createCopyDropTarget = ({ id, label, title, mode }) => {
         const btn = createSeqToolButton({ id, className: 'btn btn-sm seq-copy-all-btn', title, text: label });
-
-        btn.addEventListener('dragover', (e) => {
-            const dragIdx = getActiveStepDrag();
-            if (dragIdx === null) return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-            btn.classList.add('slot-drop-hover');
-            setAppDropTip(btn, `Drop to copy ${label.toLowerCase()} from Step ${dragIdx} to all steps`);
-        });
-        btn.addEventListener('dragleave', (e) => {
-            e.stopPropagation();
-            btn.classList.remove('slot-drop-hover');
-            clearAppDropTip(btn);
-        });
-        btn.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            clearAppDropTip(btn);
-            setDropTargetsVisible(false);
-            const srcIdx = parseArpStepDrop(e, getActiveStepDrag());
-            const prog = getProg();
-            if (prog && srcIdx !== null) {
-                const srcPad = srcIdx.toString().padStart(2, '0');
-                const srcNote = prog.getValue(`ARP_PTN_STEP${srcPad}`);
-                const srcMod = prog.getValue(`ARP_PTN_STEP_MOD${srcPad}`);
-                withChangeGroup(onChangeCallback, `${label} from Step ${srcIdx}`, () => {
-                    for (let dst = 1; dst <= 16; dst++) {
-                        if (dst === srcIdx) continue;
-                        if (mode === 'both') {
-                            copySection('arp_step', srcIdx, 'arp_step', dst, prog, onChangeCallback);
-                        } else {
-                            const dstPad = dst.toString().padStart(2, '0');
-                            const key = mode === 'note' ? `ARP_PTN_STEP${dstPad}` : `ARP_PTN_STEP_MOD${dstPad}`;
-                            const val = mode === 'note' ? srcNote : srcMod;
-                            const prevVal = prog.getValue(key);
-                            prog.setValue(key, val);
-                            if (onChangeCallback) onChangeCallback(key, val, { isFinal: true, prevVal });
+        bindStepDropTarget({
+            el: btn,
+            getActiveStepDrag,
+            getTip: (dragIdx) => `Drop to copy ${label.toLowerCase()} from Step ${dragIdx} to all steps`,
+            onDrop: (srcIdx) => {
+                setDropTargetsVisible(false);
+                const prog = getProg();
+                if (prog && srcIdx !== null) {
+                    const srcPad = srcIdx.toString().padStart(2, '0');
+                    const srcNote = prog.getValue(`ARP_PTN_STEP${srcPad}`);
+                    const srcMod = prog.getValue(`ARP_PTN_STEP_MOD${srcPad}`);
+                    commitBatch(prog, `${label} from Step ${srcIdx}`, (setParam) => {
+                        for (let dst = 1; dst <= 16; dst++) {
+                            if (dst === srcIdx) continue;
+                            if (mode === 'both') {
+                                copySection('arp_step', srcIdx, 'arp_step', dst, prog, onChangeCallback);
+                            } else {
+                                const dstPad = dst.toString().padStart(2, '0');
+                                const key = mode === 'note' ? `ARP_PTN_STEP${dstPad}` : `ARP_PTN_STEP_MOD${dstPad}`;
+                                setParam(key, mode === 'note' ? srcNote : srcMod);
+                            }
                         }
+                    }, onChangeCallback);
+                    container.refresh();
+                    if (window.app && window.app.showNotification) {
+                        window.app.showNotification(`${label}: Step ${srcIdx} applied to all steps`, 'success');
                     }
-                });
-                container.refresh();
-                if (window.app && window.app.showNotification) {
-                    window.app.showNotification(`${label}: Step ${srcIdx} applied to all steps`, 'success');
                 }
+                clearActiveStepDrag();
             }
-            clearActiveStepDrag();
         });
 
         dropTargetBtns.push(btn);
         toolsDiv.appendChild(btn);
     };
 
-    createCopyDropTarget({ id: 'seq-copy-all-btn', label: 'All', title: 'Drop a step here to copy Note and Mod to all 16 steps', mode: 'both' });
-    createCopyDropTarget({ id: 'seq-copy-note-btn', label: 'Note', title: 'Drop a step here to copy Note to all 16 steps', mode: 'note' });
-    createCopyDropTarget({ id: 'seq-copy-mod-btn', label: 'Mod', title: 'Drop a step here to copy Mod to all 16 steps', mode: 'mod' });
+    [
+        { id: 'seq-copy-all-btn', label: 'All', title: 'Drop a step here to copy Note and Mod to all 16 steps', mode: 'both' },
+        { id: 'seq-copy-note-btn', label: 'Note', title: 'Drop a step here to copy Note to all 16 steps', mode: 'note' },
+        { id: 'seq-copy-mod-btn', label: 'Mod', title: 'Drop a step here to copy Mod to all 16 steps', mode: 'mod' }
+    ].forEach(createCopyDropTarget);
+
+    const createToolGroup = (id, labelText) => {
+        const group = document.createElement('div');
+        group.className = 'seq-tool-group';
+        group.id = id;
+        const lbl = document.createElement('span');
+        lbl.className = 'seq-group-label';
+        lbl.textContent = labelText;
+        group.appendChild(lbl);
+        return group;
+    };
 
     // Note section
-    const noteGroup = document.createElement('div');
-    noteGroup.className = 'seq-tool-group';
-    noteGroup.id = 'seq-note-tools';
-
-    const noteGroupLabel = document.createElement('span');
-    noteGroupLabel.className = 'seq-group-label';
-    noteGroupLabel.textContent = 'Note';
-    noteGroup.appendChild(noteGroupLabel);
+    const noteGroup = createToolGroup('seq-note-tools', 'Note');
 
     let includeChords = true;
     const { button: chordsBtn, setOn: setChordsOn } = createToggleButtonElement({
@@ -1990,79 +2041,56 @@ function createArpToolbar({ container, getProg, onChangeCallback, getActiveStepD
     chordsArrow.textContent = '←';
     noteGroup.appendChild(chordsArrow);
 
-    noteGroup.appendChild(createSeqToolButton({
-        id: 'seq-random-btn',
-        className: 'btn-slot-icon',
-        title: 'Randomize Note steps',
-        html: ICON_RANDOM_SVG,
-        onClick: () => {
-            const basePool = [0, 0, 1, 2, 3, 4, 5, 6, 10, 11]; // Musical probability weights (3 = < -1, 10 = > +1, 11 = Chord)
-            const pool = includeChords ? basePool : basePool.filter(v => v !== 11);
-            applyStepBatch('Randomize Arp Note Pattern', (numStr, setStepParam) => {
-                setStepParam(`ARP_PTN_STEP${numStr}`, pool[Math.floor(Math.random() * pool.length)]);
-            });
+    const basePool = [0, 0, 1, 2, 3, 4, 5, 6, 10, 11]; // Musical probability weights (3 = < -1, 10 = > +1, 11 = Chord)
+    [
+        {
+            id: 'seq-random-btn',
+            className: 'btn-slot-icon',
+            title: 'Randomize Note steps',
+            html: ICON_RANDOM_SVG,
+            onClick: () => {
+                const pool = includeChords ? basePool : basePool.filter(v => v !== 11);
+                applyStepBatch('Randomize Arp Note Pattern', (numStr, setStepParam) => {
+                    setStepParam(`ARP_PTN_STEP${numStr}`, pool[Math.floor(Math.random() * pool.length)]);
+                });
+            }
+        },
+        {
+            id: 'seq-clear-btn',
+            className: 'btn-slot-icon btn-slot-clear',
+            title: 'Clear all Note steps to Off',
+            text: '✕',
+            onClick: () => applyStepBatch('Clear Arp Note Pattern', (numStr, setStepParam) => setStepParam(`ARP_PTN_STEP${numStr}`, 1))
+        },
+        {
+            id: 'seq-note-auto-btn',
+            className: 'btn-slot-icon seq-btn-auto',
+            title: 'Fill all Note steps with Auto',
+            text: 'A',
+            onClick: () => applyStepBatch('Fill Arp Note Pattern with Auto', (numStr, setStepParam) => setStepParam(`ARP_PTN_STEP${numStr}`, 0))
         }
-    }));
-
-    noteGroup.appendChild(createSeqToolButton({
-        id: 'seq-clear-btn',
-        className: 'btn-slot-icon btn-slot-clear',
-        title: 'Clear all Note steps to Off',
-        text: '✕',
-        onClick: () => {
-            applyStepBatch('Clear Arp Note Pattern', (numStr, setStepParam) => {
-                setStepParam(`ARP_PTN_STEP${numStr}`, 1); // Off
-            });
-        }
-    }));
-
-    noteGroup.appendChild(createSeqToolButton({
-        id: 'seq-note-auto-btn',
-        className: 'btn-slot-icon seq-btn-auto',
-        title: 'Fill all Note steps with Auto',
-        text: 'A',
-        onClick: () => {
-            applyStepBatch('Fill Arp Note Pattern with Auto', (numStr, setStepParam) => {
-                setStepParam(`ARP_PTN_STEP${numStr}`, 0); // Auto
-            });
-        }
-    }));
+    ].forEach(cfg => noteGroup.appendChild(createSeqToolButton(cfg)));
 
     toolsDiv.appendChild(noteGroup);
 
     // Mod section
-    const modGroup = document.createElement('div');
-    modGroup.className = 'seq-tool-group';
-    modGroup.id = 'seq-mod-tools';
-
-    const modGroupLabel = document.createElement('span');
-    modGroupLabel.className = 'seq-group-label';
-    modGroupLabel.textContent = 'Mod';
-    modGroup.appendChild(modGroupLabel);
-
-    modGroup.appendChild(createSeqToolButton({
-        id: 'seq-mod-random-btn',
-        className: 'btn-slot-icon',
-        title: 'Randomize Mod levels',
-        html: ICON_RANDOM_SVG,
-        onClick: () => {
-            applyStepBatch('Randomize Arp Mod Pattern', (numStr, setStepParam) => {
-                setStepParam(`ARP_PTN_STEP_MOD${numStr}`, Math.floor(Math.random() * 4));
-            });
+    const modGroup = createToolGroup('seq-mod-tools', 'Mod');
+    [
+        {
+            id: 'seq-mod-random-btn',
+            className: 'btn-slot-icon',
+            title: 'Randomize Mod levels',
+            html: ICON_RANDOM_SVG,
+            onClick: () => applyStepBatch('Randomize Arp Mod Pattern', (numStr, setStepParam) => setStepParam(`ARP_PTN_STEP_MOD${numStr}`, Math.floor(Math.random() * 4)))
+        },
+        {
+            id: 'seq-mod-clear-btn',
+            className: 'btn-slot-icon btn-slot-clear',
+            title: 'Reset all Mod levels to Mid',
+            text: '✕',
+            onClick: () => applyStepBatch('Clear Arp Mod Pattern to Mid', (numStr, setStepParam) => setStepParam(`ARP_PTN_STEP_MOD${numStr}`, 1))
         }
-    }));
-
-    modGroup.appendChild(createSeqToolButton({
-        id: 'seq-mod-clear-btn',
-        className: 'btn-slot-icon btn-slot-clear',
-        title: 'Reset all Mod levels to Mid',
-        text: '✕',
-        onClick: () => {
-            applyStepBatch('Clear Arp Mod Pattern to Mid', (numStr, setStepParam) => {
-                setStepParam(`ARP_PTN_STEP_MOD${numStr}`, 1); // Mid
-            });
-        }
-    }));
+    ].forEach(cfg => modGroup.appendChild(createSeqToolButton(cfg)));
 
     toolsDiv.appendChild(modGroup);
     header.appendChild(toolsDiv);
@@ -2144,38 +2172,23 @@ function createArpStepColumn({
         });
         clearAppDropTip(null);
     });
-    col.addEventListener('dragover', (e) => {
-        const dragIdx = getActiveStepDrag();
-        if (dragIdx === null || dragIdx === stepIndex) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-        col.classList.add('slot-drop-hover');
-        setAppDropTip(col, `Drop to copy Step ${dragIdx} to Step ${stepIndex}`);
-    });
-    col.addEventListener('dragleave', (e) => {
-        e.stopPropagation();
-        if (e.relatedTarget && typeof col.contains === 'function' && col.contains(e.relatedTarget)) {
-            return;
-        }
-        col.classList.remove('slot-drop-hover');
-        clearAppDropTip(col);
-    });
-    col.addEventListener('drop', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        col.classList.remove('slot-drop-hover');
-        clearAppDropTip(col);
-        setDropTargetsVisible(false);
-        const srcIdx = parseArpStepDrop(e, getActiveStepDrag());
-        if (srcIdx !== null && srcIdx !== stepIndex) {
-            copySection('arp_step', srcIdx, 'arp_step', stepIndex, getProg(), onChangeCallback);
-            refreshContainer();
-            if (window.app && window.app.showNotification) {
-                window.app.showNotification(`Copied Step ${srcIdx} to Step ${stepIndex}`, 'success');
+    bindStepDropTarget({
+        el: col,
+        getActiveStepDrag,
+        isAllowed: (dragIdx) => dragIdx !== stepIndex,
+        getTip: (dragIdx) => `Drop to copy Step ${dragIdx} to Step ${stepIndex}`,
+        checkChildLeave: true,
+        onDrop: (srcIdx) => {
+            setDropTargetsVisible(false);
+            if (srcIdx !== null && srcIdx !== stepIndex) {
+                copySection('arp_step', srcIdx, 'arp_step', stepIndex, getProg(), onChangeCallback);
+                refreshContainer();
+                if (window.app && window.app.showNotification) {
+                    window.app.showNotification(`Copied Step ${srcIdx} to Step ${stepIndex}`, 'success');
+                }
             }
+            setActiveStepDrag(null);
         }
-        setActiveStepDrag(null);
     });
 
     const stepNum = document.createElement('div');
@@ -2243,19 +2256,11 @@ function createArpSequencer(program, onChangeCallback) {
     let activeStepDrag = null;
 
     const applyStepBatch = (groupLabel, applyFn) => {
-        const prog = getProg();
-        if (prog) {
-            withChangeGroup(onChangeCallback, groupLabel, () => {
-                const setStepParam = (key, val) => {
-                    const prev = prog.getValue(key);
-                    prog.setValue(key, val);
-                    if (onChangeCallback) onChangeCallback(key, val, { isFinal: true, prevVal: prev });
-                };
-                for (let i = 1; i <= 16; i++) {
-                    applyFn(i.toString().padStart(2, '0'), setStepParam);
-                }
-            });
-        }
+        commitBatch(getProg(), groupLabel, (setStepParam) => {
+            for (let i = 1; i <= 16; i++) {
+                applyFn(i.toString().padStart(2, '0'), setStepParam);
+            }
+        }, onChangeCallback);
         container.refresh();
     };
 
@@ -2300,5 +2305,6 @@ if (typeof globalThis !== 'undefined') {
     globalThis.ICON_PASTE_SVG = ICON_PASTE_SVG;
     globalThis.ICON_RANDOM_SVG = ICON_RANDOM_SVG;
     globalThis.ICON_RESET_SVG = ICON_RESET_SVG;
+    globalThis.createSectionActionMenu = createSectionActionMenu;
 }
 
