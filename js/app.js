@@ -82,22 +82,7 @@ class App {
         this.synthTimbralMode = this._readStorage('mm2_timbral_mode') || 'monotimbral';
 
         // Live Editing, History & Compare State
-        this.undoStack = [];
-        this.redoStack = [];
-        let savedUndoLevels = 20;
-        const storedUndo = this._readStorage('mm2_undo_levels');
-        if (storedUndo !== null) {
-            const parsed = parseInt(storedUndo, 10);
-            if (!isNaN(parsed) && parsed >= 1 && parsed <= 100) {
-                savedUndoLevels = parsed;
-            }
-        }
-        this.maxHistory = savedUndoLevels;
-        this._activeUndoGroup = null;
-        this.originalSnapshotA = this.timbreA.clone();
-        this.originalSnapshotB = this.timbreB.clone();
-        this.isComparing = false;
-        this.compareSavedProgram = null;
+        this.historyManager = new HistoryManager(this);
 
         this.memoryManager = new MemoryManager(this);
         this._activeLibrarianDrag = null;
@@ -729,49 +714,30 @@ class App {
         this.updateTimbralModeUI();
     }
 
-    setUndoLevels(levels) {
-        let parsed = parseInt(levels, 10);
-        if (isNaN(parsed)) parsed = 20;
-        parsed = Math.min(100, Math.max(1, parsed));
-        this.maxHistory = parsed;
-        if (this.undoStack.length > this.maxHistory) {
-            this.undoStack.splice(0, this.undoStack.length - this.maxHistory);
-        }
-        this._writeStorage('mm2_undo_levels', this.maxHistory.toString());
-        this.updateUndoRedoUI();
-        const input = typeof document !== 'undefined' ? document.getElementById('settings-undo-levels') : null;
-        if (input && typeof document !== 'undefined' && document.activeElement !== input) {
-            input.value = this.maxHistory;
-        }
-    }
+    get undoStack() { return this.historyManager.undoStack; }
+    set undoStack(val) { this.historyManager.undoStack = val; }
+    get redoStack() { return this.historyManager.redoStack; }
+    set redoStack(val) { this.historyManager.redoStack = val; }
+    get maxHistory() { return this.historyManager.maxHistory; }
+    set maxHistory(val) { this.historyManager.maxHistory = val; }
+    get _activeUndoGroup() { return this.historyManager._activeUndoGroup; }
+    set _activeUndoGroup(val) { this.historyManager._activeUndoGroup = val; }
+    get originalSnapshotA() { return this.historyManager.originalSnapshotA; }
+    set originalSnapshotA(val) { this.historyManager.originalSnapshotA = val; }
+    get originalSnapshotB() { return this.historyManager.originalSnapshotB; }
+    set originalSnapshotB(val) { this.historyManager.originalSnapshotB = val; }
+    get isComparing() { return this.historyManager.isComparing; }
+    set isComparing(val) { this.historyManager.isComparing = val; }
+    get compareSavedProgram() { return this.historyManager.compareSavedProgram; }
+    set compareSavedProgram(val) { this.historyManager.compareSavedProgram = val; }
+    get _historyMenuEl() { return this.historyManager._historyMenuEl; }
+    set _historyMenuEl(val) { this.historyManager._historyMenuEl = val; }
+    get _historyMenuCleanup() { return this.historyManager._historyMenuCleanup; }
+    set _historyMenuCleanup(val) { this.historyManager._historyMenuCleanup = val; }
 
-    beginUndoGroup(label = '') {
-        this._activeUndoGroup = {
-            type: 'batch',
-            label,
-            slot: this.activeSlot,
-            changes: []
-        };
-    }
-
-    endUndoGroup() {
-        if (!this._activeUndoGroup) return;
-        const group = this._activeUndoGroup;
-        this._activeUndoGroup = null;
-        if (group.changes.length === 0) return;
-
-        const first = group.changes[0];
-        group.key = first.key;
-        group.prevVal = first.prevVal;
-        group.newVal = first.newVal;
-
-        this.undoStack.push(group);
-        if (this.undoStack.length > this.maxHistory) {
-            this.undoStack.shift();
-        }
-        this.redoStack = [];
-        this.updateUndoRedoUI();
-    }
+    setUndoLevels(levels) { return this.historyManager.setUndoLevels(levels); }
+    beginUndoGroup(label = '') { return this.historyManager.beginUndoGroup(label); }
+    endUndoGroup() { return this.historyManager.endUndoGroup(); }
 
     onParameterChanged(key, val, meta = {}) {
         if (this.isComparing) {
@@ -829,35 +795,7 @@ class App {
         if (viz && viz.refresh) viz.refresh();
     }
 
-    recordUndo(key, prevVal, newVal, label = '') {
-        if (prevVal === newVal) return;
-        const actionLabel = label || (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get(key)?.label) || key;
-        const action = {
-            type: 'param',
-            key,
-            prevVal,
-            newVal,
-            slot: this.activeSlot,
-            label: actionLabel
-        };
-
-        if (this._activeUndoGroup) {
-            const existing = this._activeUndoGroup.changes.find(c => c.key === key);
-            if (existing) {
-                existing.newVal = newVal;
-            } else {
-                this._activeUndoGroup.changes.push({ key, prevVal, newVal });
-            }
-            return;
-        }
-
-        this.undoStack.push(action);
-        if (this.undoStack.length > this.maxHistory) {
-            this.undoStack.shift();
-        }
-        this.redoStack = [];
-        this.updateUndoRedoUI();
-    }
+    recordUndo(key, prevVal, newVal, label = '') { return this.historyManager.recordUndo(key, prevVal, newVal, label); }
 
     _autoSwitchTabFor(key) {
         if (!key) return;
@@ -877,331 +815,18 @@ class App {
         }
     }
 
-    undo() {
-        this._applyHistoryStep(false);
-    }
-
-    redo() {
-        this._applyHistoryStep(true);
-    }
-
-    _getHistoryActionLabel(action) {
-        if (!action) return '';
-        if (action.type === 'part-snapshot') return action.label || 'Part Change';
-        if (action.type === 'bank-snapshot') return action.label || 'Bank Change';
-        return action.label || (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get(action.key)?.label) || action.key || 'Change';
-    }
-
-    _applyHistoryStep(isRedo) {
-        const sourceStack = isRedo ? this.redoStack : this.undoStack;
-        const targetStack = isRedo ? this.undoStack : this.redoStack;
-        if (sourceStack.length === 0) return;
-
-        const action = sourceStack.pop();
-        targetStack.push(action);
-
-        if (action.slot !== undefined && this.activeSlot !== action.slot) {
-            this.selectPart(action.slot);
-        }
-
-        const prefix = isRedo ? 'Redo' : 'Undo';
-        const actionLabel = this._getHistoryActionLabel(action);
-        if (action.type === 'part-snapshot') {
-            const rawData = isRedo ? action.newRawData : action.prevRawData;
-            this._applyPartSnapshot(action.slot, rawData, isRedo ? 'redo' : 'undo', `${prefix}: ${actionLabel}`);
-            return;
-        }
-        if (action.type === 'bank-snapshot') {
-            const programs = isRedo ? action.newPrograms : action.prevPrograms;
-            this._applyBankSnapshot(action.bankIndex, programs, `${prefix}: ${actionLabel}`);
-            return;
-        }
-
-        const applyChange = (key, val) => {
-            this.activeTimbre.setValue(key, val);
-            if (this.midi.liveSync) {
-                this.midi.sendParameter(key, val);
-            }
-            this.refreshVisualizerFor(key);
-        };
-
-        if (action.changes && Array.isArray(action.changes)) {
-            for (const ch of action.changes) {
-                applyChange(ch.key, isRedo ? ch.newVal : ch.prevVal);
-            }
-            if (action.changes.length > 0) {
-                this._autoSwitchTabFor(action.changes[0].key);
-            }
-        } else {
-            applyChange(action.key, isRedo ? action.newVal : action.prevVal);
-            this._autoSwitchTabFor(action.key);
-        }
-
-        this.refreshEditorControls();
-        this.updateUndoRedoUI();
-        this.showNotification(`${prefix}: ${actionLabel}`, 'info');
-    }
-
-    _recordBankUndo(bankIndex, prevPrograms, newPrograms, label) {
-        this.undoStack.push({
-            type: 'bank-snapshot',
-            bankIndex,
-            prevPrograms,
-            newPrograms,
-            label
-        });
-        if (this.undoStack.length > this.maxHistory) {
-            this.undoStack.shift();
-        }
-        this.redoStack = [];
-        this.updateUndoRedoUI();
-    }
-
-    _applyBankSnapshot(bankIndex, programsRaw, toastMsg) {
-        const bank = this.librarian && this.librarian.banks[bankIndex];
-        if (!bank) return;
-        bank.programs = programsRaw.map(bytes => new MM2Program(new Uint8Array(bytes)));
-        if (this.librarian.activeBankIndex !== bankIndex) {
-            this.librarian.activeBankIndex = bankIndex;
-        }
-        if (this.selectedProgIndices) this.selectedProgIndices.clear();
-        this._lastSelectedProgIndex = null;
-        this.librarian.saveAllBanks();
-        this.renderLibrarianBank();
-        this.updateUndoRedoUI();
-        this.showNotification(toastMsg, 'info');
-    }
-
-    _bindClickAndHold(btn, { onClick, onHold, holdMs = 450 }) {
-        if (!btn) return;
-        let holdTimer = null;
-        let held = false;
-        let startX = 0;
-        let startY = 0;
-
-        const clearTimer = () => {
-            if (holdTimer !== null) {
-                clearTimeout(holdTimer);
-                holdTimer = null;
-            }
-        };
-
-        if (typeof btn.addEventListener === 'function') {
-            btn.addEventListener('pointerdown', (e) => {
-                if (btn.disabled || (e.button !== undefined && e.button !== 0)) return;
-                clearTimer();
-                held = false;
-                startX = e.clientX || 0;
-                startY = e.clientY || 0;
-                holdTimer = setTimeout(() => {
-                    holdTimer = null;
-                    held = true;
-                    onHold();
-                }, holdMs);
-            });
-
-            btn.addEventListener('pointermove', (e) => {
-                if (holdTimer === null) return;
-                const dx = (e.clientX || 0) - startX;
-                const dy = (e.clientY || 0) - startY;
-                if (Math.hypot(dx, dy) > 5) {
-                    clearTimer();
-                }
-            });
-
-            btn.addEventListener('pointerup', clearTimer);
-            btn.addEventListener('pointercancel', clearTimer);
-            btn.addEventListener('dragstart', clearTimer);
-        }
-
-        btn.onclick = (e) => {
-            if (held) {
-                held = false;
-                if (e && typeof e.preventDefault === 'function') e.preventDefault();
-                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                return;
-            }
-            onClick();
-        };
-    }
-
-    _closeHistoryMenu() {
-        if (this._historyMenuCleanup) {
-            this._historyMenuCleanup();
-            this._historyMenuCleanup = null;
-        }
-        if (this._historyMenuEl && this._historyMenuEl.parentNode) {
-            this._historyMenuEl.parentNode.removeChild(this._historyMenuEl);
-        }
-        this._historyMenuEl = null;
-    }
-
-    _showHistoryMenu(isRedo, anchorBtn) {
-        if (typeof document === 'undefined') return;
-        const stack = isRedo ? this.redoStack : this.undoStack;
-        if (!stack || stack.length === 0) return;
-
-        this._closeHistoryMenu();
-
-        const count = Math.min(stack.length, 15);
-        const menu = document.createElement('div');
-        menu.className = 'history-popover';
-        menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', isRedo ? 'Redo history' : 'Undo history');
-
-        const header = document.createElement('div');
-        header.className = 'history-popover-header';
-        header.textContent = isRedo ? `Redo (${count})` : `Undo (${count})`;
-        menu.appendChild(header);
-
-        for (let i = 0; i < count; i++) {
-            const action = stack[stack.length - 1 - i];
-            const steps = i + 1;
-            const item = document.createElement('button');
-            item.type = 'button';
-            item.className = 'menu-item history-popover-item';
-            item.setAttribute('role', 'menuitem');
-            item.setAttribute('data-steps', String(steps));
-            item.textContent = this._getHistoryActionLabel(action);
-            item.title = `${isRedo ? 'Redo' : 'Undo'} ${steps} ${steps === 1 ? 'step' : 'steps'}`;
-            item.onclick = (ev) => {
-                if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-                this._closeHistoryMenu();
-                for (let s = 0; s < steps; s++) {
-                    if (isRedo) this.redo();
-                    else this.undo();
-                }
-            };
-            menu.appendChild(item);
-        }
-
-        const host = (anchorBtn && (anchorBtn.parentElement || anchorBtn.parentNode)) || document.body;
-        if (host && typeof host.appendChild === 'function') {
-            host.appendChild(menu);
-        }
-        this._historyMenuEl = menu;
-
-        if (typeof document.addEventListener === 'function') {
-            const onDocPointerDown = (ev) => {
-                if (menu.contains && ev.target && menu.contains(ev.target)) return;
-                this._closeHistoryMenu();
-            };
-            const onDocKeyDown = (ev) => {
-                if (ev.key === 'Escape') this._closeHistoryMenu();
-            };
-            document.addEventListener('pointerdown', onDocPointerDown);
-            document.addEventListener('keydown', onDocKeyDown);
-            this._historyMenuCleanup = () => {
-                document.removeEventListener('pointerdown', onDocPointerDown);
-                document.removeEventListener('keydown', onDocKeyDown);
-            };
-        }
-    }
-
-    updateUndoRedoUI() {
-        if (typeof document === 'undefined') return;
-        const btnUndo = document.getElementById('btn-prog-undo');
-        const btnRedo = document.getElementById('btn-prog-redo');
-        if (btnUndo) {
-            btnUndo.disabled = this.undoStack.length === 0;
-            if (this.undoStack.length > 0) {
-                const label = this._getHistoryActionLabel(this.undoStack[this.undoStack.length - 1]);
-                btnUndo.title = `Undo: ${label} (Ctrl+Z)`;
-            } else {
-                btnUndo.title = 'Undo change (Ctrl+Z)';
-            }
-        }
-        if (btnRedo) {
-            btnRedo.disabled = this.redoStack.length === 0;
-            if (this.redoStack.length > 0) {
-                const label = this._getHistoryActionLabel(this.redoStack[this.redoStack.length - 1]);
-                btnRedo.title = `Redo: ${label} (Ctrl+Y)`;
-            } else {
-                btnRedo.title = 'Redo change (Ctrl+Y)';
-            }
-        }
-    }
-
-    /**
-     * Restores a 216-byte part snapshot for undo/redo and refreshes UI/sync state.
-     */
-    _applyPartSnapshot(slot, rawData, source, notificationText) {
-        const targetTimbre = this.getTimbre(slot);
-        targetTimbre.rawData = new Uint8Array(rawData);
-        if (this.midi && this.midi.liveSync && this.midi.outPort) {
-            this.midi.sendProgram(targetTimbre, slot);
-        }
-        this.refreshEditorControls();
-        this.updateUndoRedoUI();
-        this.updateSyncStatus('modified');
-        if (this.tabSync) {
-            this.tabSync.broadcast('PATCH_LOADED', {
-                slot,
-                rawData: Array.from(targetTimbre.rawData),
-                source
-            });
-        }
-        if (notificationText) {
-            this.showNotification(notificationText, 'info');
-        }
-    }
-
-    /**
-     * Replaces an entire Part's state as a single atomic undoable step.
-     */
-    replacePartWithRawData(targetSlot, rawData, label = 'Replace Part', options = {}) {
-        const {
-            sendToHardware = true,
-            syncStatus = 'modified',
-            source = 'memory',
-            clearUndo = false,
-            setOriginalSnapshot = false,
-            broadcast = true
-        } = options;
-        if (this.isComparing) {
-            this.toggleCompare(false);
-        }
-        const targetTimbre = this.getTimbre(targetSlot);
-        const prevRawData = new Uint8Array(targetTimbre.rawData);
-        const nextRawData = new Uint8Array(rawData);
-
-        if (clearUndo) {
-            this.undoStack = [];
-            this.redoStack = [];
-        } else {
-            this.undoStack.push({
-                type: 'part-snapshot',
-                slot: targetSlot,
-                prevRawData,
-                newRawData: nextRawData,
-                label
-            });
-            if (this.undoStack.length > this.maxHistory) {
-                this.undoStack.shift();
-            }
-            this.redoStack = [];
-        }
-
-        targetTimbre.rawData = nextRawData;
-        if (setOriginalSnapshot) {
-            this._setOriginalSnapshot(targetSlot, targetTimbre);
-        }
-        if (sendToHardware && this.midi && this.midi.liveSync && this.midi.outPort) {
-            this.midi.sendProgram(targetTimbre, targetSlot);
-        }
-        this.refreshEditorControls();
-        this.updateUndoRedoUI();
-        if (syncStatus !== null) {
-            this.updateSyncStatus(syncStatus);
-        }
-        if (broadcast && this.tabSync) {
-            this.tabSync.broadcast('PATCH_LOADED', {
-                slot: targetSlot,
-                rawData: Array.from(targetTimbre.rawData),
-                source
-            });
-        }
-    }
+    undo() { return this.historyManager.undo(); }
+    redo() { return this.historyManager.redo(); }
+    _getHistoryActionLabel(action) { return this.historyManager._getHistoryActionLabel(action); }
+    _applyHistoryStep(isRedo) { return this.historyManager._applyHistoryStep(isRedo); }
+    _recordBankUndo(bankIndex, prevPrograms, newPrograms, label) { return this.historyManager._recordBankUndo(bankIndex, prevPrograms, newPrograms, label); }
+    _applyBankSnapshot(bankIndex, programsRaw, toastMsg) { return this.historyManager._applyBankSnapshot(bankIndex, programsRaw, toastMsg); }
+    _bindClickAndHold(btn, opts) { return this.historyManager._bindClickAndHold(btn, opts); }
+    _closeHistoryMenu() { return this.historyManager._closeHistoryMenu(); }
+    _showHistoryMenu(isRedo, anchorBtn) { return this.historyManager._showHistoryMenu(isRedo, anchorBtn); }
+    updateUndoRedoUI() { return this.historyManager.updateUndoRedoUI(); }
+    _applyPartSnapshot(slot, rawData, source, notificationText) { return this.historyManager._applyPartSnapshot(slot, rawData, source, notificationText); }
+    replacePartWithRawData(targetSlot, rawData, label = 'Replace Part', options = {}) { return this.historyManager.replacePartWithRawData(targetSlot, rawData, label, options); }
 
     get memories() { return this.memoryManager.memories; }
     set memories(val) { this.memoryManager.memories = val; }
@@ -1677,41 +1302,7 @@ class App {
         }
     }
 
-    toggleCompare(forceState) {
-        const nextState = forceState !== undefined ? forceState : !this.isComparing;
-        if (nextState === this.isComparing) return;
-        if (nextState && this.midi && this.midi.liveSync) return;
-
-        const btnCompare = typeof document !== 'undefined' ? document.getElementById('btn-prog-compare') : null;
-
-        if (nextState) {
-            const orig = this.activeSlot === 0 ? this.originalSnapshotA : this.originalSnapshotB;
-            if (!orig) return;
-
-            this.compareSavedProgram = this.activeTimbre.clone();
-            this.activeTimbre.rawData = new Uint8Array(orig.rawData);
-            this.isComparing = true;
-
-            if (btnCompare) {
-                btnCompare.textContent = 'COMPARING [ORIGINAL]';
-                btnCompare.classList.add('comparing');
-            }
-            this.refreshEditorControls();
-            this.showNotification('Auditioning original unedited patch. Click Compare or turn a knob to return.', 'info');
-        } else {
-            if (this.compareSavedProgram) {
-                this.activeTimbre.rawData = new Uint8Array(this.compareSavedProgram.rawData);
-                this.compareSavedProgram = null;
-            }
-            this.isComparing = false;
-            if (btnCompare) {
-                btnCompare.textContent = 'Compare: Off';
-                btnCompare.classList.remove('comparing');
-            }
-            this.refreshEditorControls();
-            this.showNotification('Restored live edited patch.', 'info');
-        }
-    }
+    toggleCompare(forceState) { return this.historyManager.toggleCompare(forceState); }
 
     updateSyncStatus(status) {
         if ((status === 'synced' || status === 'streaming') && !this.isConnectionGood) {

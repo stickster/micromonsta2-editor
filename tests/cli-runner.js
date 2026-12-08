@@ -19,6 +19,7 @@ const scriptFiles = [
     'js/midi-manager.js',
     'js/ui-controls.js',
     'js/memory-manager.js',
+    'js/history-manager.js',
     'js/app.js',
     'tests/test-helpers.js',
     'tests/domains/sysex-and-specs.test.js',
