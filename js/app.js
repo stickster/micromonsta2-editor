@@ -1857,8 +1857,11 @@ class App {
         if (nameInput) {
             nameInput.value = this.activeTimbre.name;
             nameInput.onchange = () => {
+                if (this.isComparing) {
+                    this.toggleCompare(false);
+                }
                 this.activeTimbre.name = nameInput.value;
-                this.onParameterChanged('LAY_NAME_1', 0);
+                this.updateSyncStatus('modified');
                 broadcastMeta();
             };
             const blockDrop = (e) => {

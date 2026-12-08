@@ -1715,4 +1715,30 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assert(chord2Wrap.classList.contains('is-disabled'), 'CHORD_TYPE2 becomes inactive on chordCard.refresh() when KBD_CHORD_EXPAND=0');
     });
 
+    await runSection('\n--- [63] Patch Name Input onchange Updates Name, Sync Status, and Broadcasts Meta ---', async () => {
+        const nameApp = new App();
+        const broadcasts = [];
+        nameApp.tabSync = {
+            broadcast: (type, payload) => broadcasts.push({ type, payload })
+        };
+
+        const nameInput = document.createElement('input');
+        nameInput.id = 'prog-name-input';
+        const origGetById = document.getElementById;
+        document.getElementById = (id) => (id === 'prog-name-input' ? nameInput : origGetById.call(document, id));
+        try {
+            nameApp._setupProgramMetaControls();
+            nameInput.value = 'SMOKE01';
+            nameInput.onchange();
+
+            assertEqual(nameApp.activeTimbre.name, 'SMOKE01', 'Patch name updated on activeTimbre without throwing');
+            assertEqual(nameApp.syncStatus, 'modified', 'Patch name edit marks syncStatus as modified');
+            assertEqual(broadcasts.length, 1, 'Broadcasts PATCH_META_CHANGE once');
+            assertEqual(broadcasts[0].type, 'PATCH_META_CHANGE', 'Broadcast type is PATCH_META_CHANGE');
+            assertEqual(broadcasts[0].payload.name, 'SMOKE01', 'Broadcast payload carries updated patch name');
+        } finally {
+            document.getElementById = origGetById;
+        }
+    });
+
 });

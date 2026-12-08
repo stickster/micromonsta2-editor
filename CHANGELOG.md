@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Editor:** Fix uncaught `LAY_NAME_1` parameter error when editing patch name input.
+
 ### Changed
 - **App:** Hoist sync status metadata, escape MIDI error HTML, and deduplicate dialogs and MIDI handlers in `js/app.js`.
 - **UI:** Deduplicate batch edits, section action menus, arp drop targets, and visualizer helpers in `js/ui-controls.js`.
