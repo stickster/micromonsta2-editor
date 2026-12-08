@@ -7,22 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.8.1] - 2026-12-08
+
 ### Fixed
 - **Editor:** Fix uncaught `LAY_NAME_1` parameter error when editing patch name input.
 
 ### Changed
-- **Release:** Require updated `assets/screenshot.png` in git hygiene rules and `.githooks/pre-push` gate.
-- **App:** Hoist sync status metadata, escape MIDI error HTML, and deduplicate dialogs and MIDI handlers in `js/app.js`.
-- **UI:** Deduplicate batch edits, section action menus, arp drop targets, and visualizer helpers in `js/ui-controls.js`.
-- **Librarian:** Unify IndexedDB and localStorage bank serialization and clean up static helpers.
-- **MIDI:** Unify probe teardown, deduplicate port disconnect handling, and harden tab sync teardown.
-- **Specs:** Rename minified spec tables, generate numbered parameter series, and centralize v2/v3 SysEx remapping.
-- **UI:** Extract audition keyboard, voice controller, and chorder into `js/ui-keyboard.js`.
-- **Editor:** Extract synth rack panel builders into `js/editor-panels.js`.
-- **Librarian:** Extract librarian UI, bank tabs, and drag controller into `js/librarian-ui.js`.
-- **Editor:** Extract undo, redo, and compare management into `js/history-manager.js`.
-- **Editor:** Extract patch and arp memory management into `js/memory-manager.js`.
-- **Docs:** Update full-page application screenshot for `v0.8.0`.
+- **Architecture:** Modularize editor, librarian, keyboard, history, and memory controllers and deduplicate internal helpers.
+- **Release:** Update application screenshot and enforce screenshot updates in release hooks.
 
 ---
 
