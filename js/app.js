@@ -1363,6 +1363,20 @@ class App {
         return this.clearArpMemory(memIdx);
     }
 
+    async confirmStoreArpInMemory(memIdx, sourceTimbre = this.activeTimbre) {
+        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
+        if (this.arpMemories[memIdx]) {
+            const confirmed = await this._confirmDialog({
+                title: `Overwrite Arp Memory S${memIdx + 1}?`,
+                description: `Overwrite Arp Memory S${memIdx + 1} with current Arpeggiator / Sequencer settings? This cannot be undone.`,
+                confirmLabel: 'Overwrite',
+                confirmClass: 'btn-warning'
+            });
+            if (!confirmed) return false;
+        }
+        return this.storeArpInMemory(memIdx, sourceTimbre);
+    }
+
     storeArpInMemory(memIdx, sourceTimbre = this.activeTimbre) {
         if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
         const snapshot = {};
@@ -1374,6 +1388,22 @@ class App {
         this.updateArpMemoryUI();
         this.showNotification(`Stored Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`, 'success');
         return true;
+    }
+
+    async confirmCopyArpMemory(srcIdx, dstIdx) {
+        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
+        const srcMem = this.arpMemories[srcIdx];
+        if (!srcMem) return false;
+        if (this.arpMemories[dstIdx]) {
+            const confirmed = await this._confirmDialog({
+                title: `Overwrite Arp Memory S${dstIdx + 1}?`,
+                description: `Overwrite Arp Memory S${dstIdx + 1} with Arp Memory S${srcIdx + 1}? This cannot be undone.`,
+                confirmLabel: 'Overwrite',
+                confirmClass: 'btn-warning'
+            });
+            if (!confirmed) return false;
+        }
+        return this.copyArpMemory(srcIdx, dstIdx);
     }
 
     copyArpMemory(srcIdx, dstIdx) {
@@ -1545,18 +1575,18 @@ class App {
                         this._setDropTip(btn, `Drop to store Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`);
                     }
                 },
-                onDrop: (e) => {
+                onDrop: async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     const data = this._parseDragPayload(e, this._activeArpMemoryDrag);
-                    if (!data) return;
-                    if (data.kind === 'arp_memory' && data.index !== memIdx) {
-                        this.copyArpMemory(data.index, memIdx);
-                    } else if (data.kind === 'arp_source') {
-                        this.storeArpInMemory(memIdx);
-                    }
                     this._activeArpMemoryDrag = null;
                     clearHover();
+                    if (!data) return;
+                    if (data.kind === 'arp_memory' && data.index !== memIdx) {
+                        await this.confirmCopyArpMemory(data.index, memIdx);
+                    } else if (data.kind === 'arp_source') {
+                        await this.confirmStoreArpInMemory(memIdx);
+                    }
                 }
             });
         });
@@ -1572,6 +1602,26 @@ class App {
         this.replacePartWithRawData(this.activeSlot, mem.rawData, `Load M${memIdx + 1} into Part ${partLabel}`);
         this.showNotification(`Loaded Memory M${memIdx + 1} ("${mem.name}") into Part ${partLabel}`, 'success');
         return true;
+    }
+
+    async confirmStorePartInMemory(srcSlot, memIdx) {
+        if (memIdx < 0 || memIdx >= 4) return false;
+        const srcTimbre = srcSlot === 1 ? this.timbreB : this.timbreA;
+        if (this.memories[memIdx]) {
+            if (srcTimbre.isInit()) {
+                return this.confirmClearMemory(memIdx);
+            }
+            const existing = this.memories[memIdx];
+            const partLabel = srcSlot === 0 ? 'A' : 'B';
+            const confirmed = await this._confirmDialog({
+                title: `Overwrite Memory M${memIdx + 1}?`,
+                description: `Overwrite Memory M${memIdx + 1} ("${existing.name}") with Part ${partLabel} ("${srcTimbre.name}")? This cannot be undone.`,
+                confirmLabel: 'Overwrite',
+                confirmClass: 'btn-warning'
+            });
+            if (!confirmed) return false;
+        }
+        return this.storePartInMemory(srcSlot, memIdx);
     }
 
     storePartInMemory(srcSlot, memIdx) {
@@ -1590,6 +1640,23 @@ class App {
         const partLabel = srcSlot === 0 ? 'A' : 'B';
         this.showNotification(`Stored Part ${partLabel} ("${srcTimbre.name}") in Memory M${memIdx + 1}`, 'success');
         return true;
+    }
+
+    async confirmCopyMemory(srcIdx, dstIdx) {
+        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 4 || dstIdx < 0 || dstIdx >= 4) return false;
+        const srcMem = this.memories[srcIdx];
+        if (!srcMem) return false;
+        if (this.memories[dstIdx]) {
+            const existing = this.memories[dstIdx];
+            const confirmed = await this._confirmDialog({
+                title: `Overwrite Memory M${dstIdx + 1}?`,
+                description: `Overwrite Memory M${dstIdx + 1} ("${existing.name}") with Memory M${srcIdx + 1} ("${srcMem.name}")? This cannot be undone.`,
+                confirmLabel: 'Overwrite',
+                confirmClass: 'btn-warning'
+            });
+            if (!confirmed) return false;
+        }
+        return this.copyMemory(srcIdx, dstIdx);
     }
 
     copyMemory(srcIdx, dstIdx) {
@@ -1786,18 +1853,18 @@ class App {
                         }
                     }
                 },
-                onDrop: (e) => {
+                onDrop: async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     const data = this._parseDragPayload(e);
-                    if (!data) return;
-                    if (data.kind === 'memory' && data.index !== memIdx) {
-                        this.copyMemory(data.index, memIdx);
-                    } else if (data.kind === 'part' && (data.slot === 0 || data.slot === 1)) {
-                        this.storePartInMemory(data.slot, memIdx);
-                    }
                     this._activeMemoryDrag = null;
                     clearHover();
+                    if (!data) return;
+                    if (data.kind === 'memory' && data.index !== memIdx) {
+                        await this.confirmCopyMemory(data.index, memIdx);
+                    } else if (data.kind === 'part' && (data.slot === 0 || data.slot === 1)) {
+                        await this.confirmStorePartInMemory(data.slot, memIdx);
+                    }
                 }
             });
         });

@@ -518,28 +518,87 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         clearBtn.id = 'btn-mem-clear';
         document.registerMockElement('btn-mem-clear', clearBtn);
         memApp.wireMemoryAndPartDragDrop({
-            memButtons,
-            partButtons: [partA, partB],
-            appMain,
-            editorGrid,
+            memButtons: [],
+            partButtons: [],
+            appMain: null,
+            editorGrid: null,
             clearButton: clearBtn
         });
         memApp.updateMemoryUI();
         assertEqual(clearBtn.disabled, false, 'Memory Clear button is enabled when memories are populated');
 
-        // Dragging a Part in Init state to a populated memory clears that memory
+        // Clear memories first so POP_PAT stores into empty M1 without prompting
+        memApp.clearMemories();
         memApp.timbreA.name = 'POP_PAT';
         memApp.timbreA.setValue('OSC1_SHAPE', 77);
         const popStore = {};
         partA.dispatchEvent(makeEvent('dragstart', { _store: popStore }));
-        memButtons[0].dispatchEvent(makeEvent('drop', { _store: popStore }));
+        await memButtons[0].dispatchEvent(makeEvent('drop', { _store: popStore }));
         assert(memApp.memories[0] !== null, 'M1 is populated before Init drag');
+        assertEqual(memApp.memories[0].name, 'POP_PAT', 'M1 stores POP_PAT without prompt when empty');
 
+        let overwriteConfirmCount = 0;
+        let overwriteConfirmNext = false;
+        let lastOverwriteOpts = null;
+        const origOverwriteConfirm = memApp._confirmDialog;
+        memApp._confirmDialog = async (opts) => {
+            overwriteConfirmCount++;
+            lastOverwriteOpts = opts;
+            return overwriteConfirmNext;
+        };
+
+        // Overwriting non-empty M1 with another Part prompts confirmation
+        memApp.timbreA.name = 'NEW_PAT';
+        memApp.timbreA.setValue('OSC1_SHAPE', 99);
+        const overwriteStore = {};
+        partA.dispatchEvent(makeEvent('dragstart', { _store: overwriteStore }));
+        await memButtons[0].dispatchEvent(makeEvent('drop', { _store: overwriteStore }));
+        assertEqual(overwriteConfirmCount, 1, 'Storing Part onto non-empty M1 prompts confirmation dialog');
+        assert(lastOverwriteOpts && lastOverwriteOpts.title.includes('M1'), 'Overwrite dialog identifies M1');
+        assert(lastOverwriteOpts && lastOverwriteOpts.description.includes('cannot be undone'), 'Overwrite dialog warns that action cannot be undone');
+        assertEqual(memApp.memories[0].name, 'POP_PAT', 'Canceling overwrite preserves existing M1');
+
+        overwriteConfirmNext = true;
+        const overwriteConfirmStore = {};
+        partA.dispatchEvent(makeEvent('dragstart', { _store: overwriteConfirmStore }));
+        await memButtons[0].dispatchEvent(makeEvent('drop', { _store: overwriteConfirmStore }));
+        assertEqual(overwriteConfirmCount, 2, 'Confirmed store prompts confirmation dialog');
+        assertEqual(memApp.memories[0].name, 'NEW_PAT', 'Confirmed store overwrites M1');
+
+        // Copying onto non-empty M2 prompts confirmation
+        memApp.memories[1] = new MM2Program();
+        memApp.memories[1].name = 'OLD_M2';
+        overwriteConfirmNext = false;
+        const copyOverwriteStore = {};
+        memButtons[0].dispatchEvent(makeEvent('dragstart', { _store: copyOverwriteStore }));
+        await memButtons[1].dispatchEvent(makeEvent('drop', { _store: copyOverwriteStore }));
+        assertEqual(overwriteConfirmCount, 3, 'Copying M1 onto non-empty M2 prompts confirmation dialog');
+        assert(lastOverwriteOpts && lastOverwriteOpts.title.includes('M2'), 'Copy overwrite dialog identifies M2');
+        assert(lastOverwriteOpts && lastOverwriteOpts.description.includes('cannot be undone'), 'Copy overwrite dialog warns that action cannot be undone');
+        assertEqual(memApp.memories[1].name, 'OLD_M2', 'Canceling copy overwrite preserves existing M2');
+
+        overwriteConfirmNext = true;
+        const copyConfirmStore = {};
+        memButtons[0].dispatchEvent(makeEvent('dragstart', { _store: copyConfirmStore }));
+        await memButtons[1].dispatchEvent(makeEvent('drop', { _store: copyConfirmStore }));
+        assertEqual(overwriteConfirmCount, 4, 'Confirmed copy prompts confirmation dialog');
+        assertEqual(memApp.memories[1].name, 'NEW_PAT', 'Confirmed copy overwrites M2');
+
+        // Dragging Init patch to populated M1 prompts confirmation and clears on confirm
         memApp.timbreA = new MM2Program(); // Init state
+        overwriteConfirmNext = false;
+        const initDropCancelStore = {};
+        partA.dispatchEvent(makeEvent('dragstart', { _store: initDropCancelStore }));
+        await memButtons[0].dispatchEvent(makeEvent('drop', { _store: initDropCancelStore }));
+        assertEqual(overwriteConfirmCount, 5, 'Dragging Init patch to populated M1 prompts confirmation');
+        assert(memApp.memories[0] !== null, 'Canceling Init drop preserves populated M1');
+
+        overwriteConfirmNext = true;
         const initDropStore = {};
         partA.dispatchEvent(makeEvent('dragstart', { _store: initDropStore }));
-        memButtons[0].dispatchEvent(makeEvent('drop', { _store: initDropStore }));
-        assertEqual(memApp.memories[0], null, 'Dragging Init patch to M1 clears M1');
+        await memButtons[0].dispatchEvent(makeEvent('drop', { _store: initDropStore }));
+        assertEqual(memApp.memories[0], null, 'Confirmed Init patch drag to M1 clears M1');
+        memApp._confirmDialog = origOverwriteConfirm;
 
         clearBtn.click();
         assert(memApp.memories.every(m => m === null), 'Clicking Clear resets all M1-M4 memories to null');
@@ -1244,10 +1303,57 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             assert(arpApp.arpMemories[0] !== null, 'Confirmed drop preserves S1');
             arpApp._confirmDialog = origConfirm;
 
+            // Overwriting non-empty S1 / S3 prompts confirmation dialog
+            let arpOverwriteCount = 0;
+            let arpOverwriteNext = false;
+            let lastArpOverwriteOpts = null;
+            arpApp._confirmDialog = async (opts) => {
+                arpOverwriteCount++;
+                lastArpOverwriteOpts = opts;
+                return arpOverwriteNext;
+            };
+
+            // Storing onto non-empty S1
+            arpApp.timbreA.setValue('ARP_PTN_STEP01', 9);
+            const arpOverwriteStore = {};
+            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: arpOverwriteStore }));
+            await sBtns[0].dispatchEvent(makeEvt('drop', { _store: arpOverwriteStore }));
+            assertEqual(arpOverwriteCount, 1, 'Storing onto non-empty S1 prompts confirmation dialog');
+            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.title.includes('S1'), 'Arp overwrite dialog identifies S1');
+            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.description.includes('cannot be undone'), 'Arp overwrite dialog warns that action cannot be undone');
+            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 6, 'Canceling arp overwrite preserves existing S1');
+
+            arpOverwriteNext = true;
+            const arpConfirmStore = {};
+            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: arpConfirmStore }));
+            await sBtns[0].dispatchEvent(makeEvt('drop', { _store: arpConfirmStore }));
+            assertEqual(arpOverwriteCount, 2, 'Confirmed arp store prompts confirmation dialog');
+            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 9, 'Confirmed arp store overwrites S1');
+
+            // Copying S1 onto non-empty S2
+            arpApp.arpMemories[1] = { ...arpApp.arpMemories[0], ARP_PTN_STEP01: 3 };
+            arpOverwriteNext = false;
+            const arpCopyOverwrite = {};
+            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: arpCopyOverwrite }));
+            await sBtns[1].dispatchEvent(makeEvt('drop', { _store: arpCopyOverwrite }));
+            assertEqual(arpOverwriteCount, 3, 'Copying S1 onto non-empty S2 prompts confirmation dialog');
+            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.title.includes('S2'), 'Arp copy overwrite dialog identifies S2');
+            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.description.includes('cannot be undone'), 'Arp copy overwrite dialog warns that action cannot be undone');
+            assertEqual(arpApp.arpMemories[1].ARP_PTN_STEP01, 3, 'Canceling arp copy overwrite preserves existing S2');
+
+            arpOverwriteNext = true;
+            const arpCopyConfirm = {};
+            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: arpCopyConfirm }));
+            await sBtns[1].dispatchEvent(makeEvt('drop', { _store: arpCopyConfirm }));
+            assertEqual(arpOverwriteCount, 4, 'Confirmed arp copy prompts confirmation dialog');
+            assertEqual(arpApp.arpMemories[1].ARP_PTN_STEP01, 9, 'Confirmed arp copy overwrites S2');
+
+            arpApp._confirmDialog = origConfirm;
+
             // Persistence across App instances
             const reloadedApp = new App();
             assert(reloadedApp.arpMemories[0] !== null, 'Saved arp memories persist across App instances');
-            assertEqual(reloadedApp.arpMemories[0].ARP_PTN_STEP01, 6, 'Persisted S1 retains ARP_PTN_STEP01');
+            assertEqual(reloadedApp.arpMemories[0].ARP_PTN_STEP01, 9, 'Persisted S1 retains ARP_PTN_STEP01');
             assertEqual(reloadedApp.arpMemories[2], null, 'Cleared S3 remains null after reload');
 
             // Clicking Clear erases all S1-S8
