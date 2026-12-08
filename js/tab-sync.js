@@ -29,9 +29,19 @@ class TabSyncManager {
         this._isApplyingRemoteSync = false;
         this._releaseLock = null;
         this._fallbackLeaseInterval = null;
+        this._fallbackMsgClearTimer = null;
+        this._destroyed = false;
 
         this.initChannel();
         this.initLeaderElection();
+    }
+
+    /**
+     * Returns `window.localStorage` when available, or `null`.
+     * @returns {Storage|null}
+     */
+    _getStorage() {
+        return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage : null;
     }
 
     /**
@@ -40,9 +50,10 @@ class TabSyncManager {
      * @returns {string|null}
      */
     _safeStorageGet(key) {
-        if (typeof window === 'undefined' || !window.localStorage) return null;
+        const storage = this._getStorage();
+        if (!storage) return null;
         try {
-            return window.localStorage.getItem(key);
+            return storage.getItem(key);
         } catch (e) {
             return null;
         }
@@ -54,9 +65,10 @@ class TabSyncManager {
      * @param {string} value
      */
     _safeStorageSet(key, value) {
-        if (typeof window === 'undefined' || !window.localStorage) return;
+        const storage = this._getStorage();
+        if (!storage) return;
         try {
-            window.localStorage.setItem(key, value);
+            storage.setItem(key, value);
         } catch (e) {}
     }
 
@@ -65,9 +77,10 @@ class TabSyncManager {
      * @param {string} key
      */
     _safeStorageRemove(key) {
-        if (typeof window === 'undefined' || !window.localStorage) return;
+        const storage = this._getStorage();
+        if (!storage) return;
         try {
-            window.localStorage.removeItem(key);
+            storage.removeItem(key);
         } catch (e) {}
     }
 
@@ -143,34 +156,37 @@ class TabSyncManager {
 
     /** Attempts to acquire the exclusive hardware polling Web Lock. */
     async acquireWebLock() {
+        if (this._destroyed) return;
+        if (navigator.locks && typeof navigator.locks.query === 'function') {
+            try {
+                const state = await navigator.locks.query();
+                if (this._destroyed) return;
+                const isHeld = state && state.held && state.held.some(l => l.name === this.lockName);
+                if (isHeld) {
+                    this.setLeadership(false);
+                }
+            } catch (e) {}
+        }
+        if (this._destroyed) return;
         try {
-            if (navigator.locks && typeof navigator.locks.query === 'function') {
-                try {
-                    const state = await navigator.locks.query();
-                    const isHeld = state && state.held && state.held.some(l => l.name === this.lockName);
-                    if (isHeld) {
-                        this.setLeadership(false);
-                    }
-                } catch (e) {}
-            }
-            navigator.locks.request(this.lockName, async (lock) => {
+            await navigator.locks.request(this.lockName, async () => {
+                if (this._destroyed) return;
                 this.setLeadership(true);
                 await new Promise((resolve) => {
                     this._releaseLock = resolve;
                 });
                 this.setLeadership(false);
-            }).catch((err) => {
-                console.warn('[TabSync] Web Locks request aborted/failed:', err);
-                this.initFallbackLeaderElection();
             });
-        } catch (e) {
+        } catch (err) {
+            if (this._destroyed) return;
+            console.warn('[TabSync] Web Locks request aborted/failed:', err);
             this.initFallbackLeaderElection();
         }
     }
 
     /** Runs periodic `localStorage` lease checks when Web Locks are unavailable. */
     initFallbackLeaderElection() {
-        if (typeof window === 'undefined' || !window.localStorage) {
+        if (!this._getStorage()) {
             this.setLeadership(true);
             return;
         }
@@ -245,10 +261,14 @@ class TabSyncManager {
             } catch (e) {
                 console.warn('[TabSync] Failed to postMessage:', e);
             }
-        } else if (typeof window !== 'undefined' && window.localStorage) {
+        } else if (this._getStorage()) {
             this._safeStorageSet(TabSyncManager.FALLBACK_MSG_KEY, JSON.stringify(message));
             // Clear immediately after to allow identical consecutive messages
-            setTimeout(() => {
+            if (this._fallbackMsgClearTimer) {
+                clearTimeout(this._fallbackMsgClearTimer);
+            }
+            this._fallbackMsgClearTimer = setTimeout(() => {
+                this._fallbackMsgClearTimer = null;
                 this._safeStorageRemove(TabSyncManager.FALLBACK_MSG_KEY);
             }, 50);
         }
@@ -262,19 +282,7 @@ class TabSyncManager {
     _applyRemoteProbing(isProbing, timeoutMs = 3000) {
         const midi = this.app && this.app.midi;
         if (!midi || this.isLeader) return;
-        if (typeof midi.setRemoteProbing === 'function') {
-            midi.setRemoteProbing(isProbing, timeoutMs);
-            return;
-        }
-        clearTimeout(midi._remoteProbeTimeout);
-        midi._isProbing = !!isProbing;
-        if (isProbing) {
-            midi._remoteProbeTimeout = setTimeout(() => {
-                if (this.app && this.app.midi) {
-                    this.app.midi._isProbing = false;
-                }
-            }, timeoutMs);
-        }
+        midi.setRemoteProbing?.(isProbing, timeoutMs);
     }
 
     /**
@@ -283,15 +291,8 @@ class TabSyncManager {
      */
     _handleLeaderStateRequest(data) {
         if (!this.isLeader || !this.app) return;
-        const snapshot = typeof this.app.getLeaderStateSnapshot === 'function'
-            ? this.app.getLeaderStateSnapshot()
-            : {
-                mode: this.app.synthTimbralMode,
-                timbreA: this.app.timbreA ? Array.from(this.app.timbreA.rawData) : null,
-                timbreB: this.app.timbreB ? Array.from(this.app.timbreB.rawData) : null,
-                hardwareResponsive: this.app.midi ? this.app.midi.hardwareResponsive : null,
-                liveSync: this.app.midi ? this.app.midi.liveSync : false
-            };
+        const snapshot = this.app.getLeaderStateSnapshot?.();
+        if (!snapshot) return;
         this.broadcast('SYNC_LEADER_STATE', {
             targetTabId: data.senderTabId,
             ...snapshot
@@ -348,7 +349,7 @@ class TabSyncManager {
      * @param {Object} data
      */
     handleIncomingMessage(data) {
-        if (!this.enabled || !data || data.senderTabId === this.tabId) {
+        if (this._destroyed || !this.enabled || !data || data.senderTabId === this.tabId) {
             return;
         }
 
@@ -364,6 +365,7 @@ class TabSyncManager {
 
     /** Releases locks, timers, storage leases, and listeners on teardown. */
     destroy() {
+        this._destroyed = true;
         if (this._releaseLock) {
             this._releaseLock();
             this._releaseLock = null;
@@ -371,6 +373,10 @@ class TabSyncManager {
         if (this._fallbackLeaseInterval) {
             clearInterval(this._fallbackLeaseInterval);
             this._fallbackLeaseInterval = null;
+        }
+        if (this._fallbackMsgClearTimer) {
+            clearTimeout(this._fallbackMsgClearTimer);
+            this._fallbackMsgClearTimer = null;
         }
         if (this._safeStorageGet(TabSyncManager.FALLBACK_LEASE_KEY_ID) === this.tabId) {
             this._safeStorageRemove(TabSyncManager.FALLBACK_LEASE_KEY_ID);

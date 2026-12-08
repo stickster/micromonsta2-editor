@@ -143,7 +143,7 @@ class MidiManager {
         for (const p of ports) {
             const key = p.name || p.id;
             const existing = byKey.get(key);
-            if (!existing || (activeId && p.id === activeId) || (!activeId || existing.id !== activeId)) {
+            if (!existing || !activeId || existing.id !== activeId) {
                 byKey.set(key, p);
             }
         }
@@ -183,28 +183,22 @@ class MidiManager {
         const inputs = this.getInputs().filter(i => !this.isVirtualPort(i));
         const outputs = this.getOutputs().filter(o => !this.isVirtualPort(o));
 
-        // 1. Identify MM2 ports (targeting MicroMonsta hardware by name)
-        const mm2In = inputs.find(i => this.isMM2Port(i));
-        const mm2Out = outputs.find(o => this.isMM2Port(o));
-
-        // 2. Identify saved ports
-        let matchedIn = null;
-        if (this.savedInPortName || this.savedInPortId) {
-            matchedIn = inputs.find(i => (this.savedInPortName && i.name === this.savedInPortName) || (this.savedInPortId && i.id === this.savedInPortId));
-        }
-        let matchedOut = null;
-        if (this.savedOutPortName || this.savedOutPortId) {
-            matchedOut = outputs.find(o => (this.savedOutPortName && o.name === this.savedOutPortName) || (this.savedOutPortId && o.id === this.savedOutPortId));
-        }
-
         // Only auto-connect if a port was previously saved or explicitly matches MicroMonsta 2.
         // Do not greedily fall back to generic inputs[0]/outputs[0] when no hardware is attached.
-        const targetIn = matchedIn || mm2In || null;
+        const selectTarget = (ports, savedName, savedId) => {
+            if (savedName || savedId) {
+                const matched = ports.find(p => (savedName && p.name === savedName) || (savedId && p.id === savedId));
+                if (matched) return matched;
+            }
+            return ports.find(p => this.isMM2Port(p)) || null;
+        };
+
+        const targetIn = selectTarget(inputs, this.savedInPortName, this.savedInPortId);
         if (targetIn && (!this.inPort || this.inPort.id !== targetIn.id)) {
             this.setInputPort(targetIn.id);
         }
 
-        const targetOut = matchedOut || mm2Out || null;
+        const targetOut = selectTarget(outputs, this.savedOutPortName, this.savedOutPortId);
         if (targetOut && (!this.outPort || this.outPort.id !== targetOut.id)) {
             this.setOutputPort(targetOut.id);
         }
@@ -406,8 +400,11 @@ class MidiManager {
         }
     }
 
-    /** Cancels any active hardware probe or remote probe suppression timer. */
-    cancelProbe() {
+    /**
+     * Unified probe teardown: clears timers, optionally resets `_isProbing`,
+     * emits `'probe-end'` when requested, and resolves or returns the pending callback.
+     */
+    _finishProbe({ clearProbing = true, emitEnd = false, success = false, invokeCallback = true, result = null } = {}) {
         if (this._probeTimeout) {
             clearTimeout(this._probeTimeout);
             this._probeTimeout = null;
@@ -416,12 +413,23 @@ class MidiManager {
             clearTimeout(this._remoteProbeTimeout);
             this._remoteProbeTimeout = null;
         }
-        this._isProbing = false;
-        if (this._probeCallback) {
-            const cb = this._probeCallback;
-            this._probeCallback = null;
-            cb(null);
+        if (clearProbing) {
+            this._isProbing = false;
         }
+        const cb = this._probeCallback;
+        this._probeCallback = null;
+        if (emitEnd) {
+            this.emit('probe-end', { success });
+        }
+        if (invokeCallback && cb) {
+            cb(result);
+        }
+        return cb;
+    }
+
+    /** Cancels any active hardware probe or remote probe suppression timer. */
+    cancelProbe() {
+        this._finishProbe();
     }
 
     /** Clears local hardware responsiveness state (skipped on follower tabs). */
@@ -445,10 +453,6 @@ class MidiManager {
         const prev = this.hardwareResponsive;
         const changed = prev !== responsive;
         this.hardwareResponsive = responsive;
-        if (this._probeTimeout) {
-            clearTimeout(this._probeTimeout);
-            this._probeTimeout = null;
-        }
         if (changed) {
             this.emit('hardware-responsiveness-changed', { responsive, previous: prev, isRemote });
         }
@@ -499,20 +503,17 @@ class MidiManager {
                     scheduleAttemptTimeout();
                     return;
                 }
-                const cb = this._probeCallback;
-                this._probeCallback = null;
                 if (markUnresponsiveOnTimeout) {
                     // Preserve _isProbing so any late-arriving SysEx response is still
                     // recognized as a probe response and does not overwrite editor data.
                     this.markHardwareResponsive(false);
                     this.emit('hardware-timeout', { inPort: this.inPort, outPort: this.outPort });
-                } else {
-                    this._isProbing = false;
                 }
-                if (emitProbeEvents) {
-                    this.emit('probe-end', { success: false });
-                }
-                if (cb) cb(null);
+                this._finishProbe({
+                    clearProbing: !markUnresponsiveOnTimeout,
+                    emitEnd: emitProbeEvents,
+                    success: false
+                });
             }, timeoutMs);
         };
 
@@ -568,6 +569,32 @@ class MidiManager {
     }
 
     /**
+     * Cleans up state when the currently bound input or output port disconnects.
+     * @param {'input'|'output'} type
+     * @param {MIDIPort} port
+     */
+    _handlePortDisconnect(type, port) {
+        const isInput = type === 'input';
+        const activePort = isInput ? this.inPort : this.outPort;
+        if (!activePort || (activePort.id !== port.id && activePort !== port)) return;
+
+        if (isInput) {
+            try {
+                this.inPort.removeEventListener('midimessage', this.onMidiMessage);
+            } catch (e) { }
+            this.inPort = null;
+        } else {
+            this.outPort = null;
+        }
+        this.cancelProbe();
+        this.resetHardwareResponsiveness();
+        this.setDetectedFirmware(null, null);
+        this.checkMM2Detection();
+        this.emit('connection-lost', { port, type });
+        this.emit('port-change', { type, port: null });
+    }
+
+    /**
      * Handles Web MIDI `statechange` events for port connection and disconnection.
      * @param {MIDIConnectionEvent} event
      */
@@ -577,24 +604,8 @@ class MidiManager {
         this.emit('state-change', event);
 
         if (port.state === 'disconnected') {
-            if (port.type === 'input' && this.inPort && (this.inPort.id === port.id || this.inPort === port)) {
-                try {
-                    this.inPort.removeEventListener('midimessage', this.onMidiMessage);
-                } catch (e) { }
-                this.inPort = null;
-                this.cancelProbe();
-                this.resetHardwareResponsiveness();
-                this.setDetectedFirmware(null, null);
-                this.emit('connection-lost', { port, type: 'input' });
-                this.emit('port-change', { type: 'input', port: null });
-            }
-            if (port.type === 'output' && this.outPort && (this.outPort.id === port.id || this.outPort === port)) {
-                this.outPort = null;
-                this.cancelProbe();
-                this.resetHardwareResponsiveness();
-                this.setDetectedFirmware(null, null);
-                this.emit('connection-lost', { port, type: 'output' });
-                this.emit('port-change', { type: 'output', port: null });
+            if (port.type === 'input' || port.type === 'output') {
+                this._handlePortDisconnect(port.type, port);
             }
         } else if (port.state === 'connected') {
             const hadIn = !!this.inPort;
@@ -689,7 +700,7 @@ class MidiManager {
         if (ccDef.scale) {
             val = Math.round(ccVal * ccDef.scale);
         }
-        const slot = (channel === (this.baseChannel + 1) % 16) ? 1 : 0;
+        const slot = this._slotForChannel(channel);
         this.markHardwareResponsive(true);
         this.emit('parameter-received', {
             paramKey: ccDef.key,
@@ -719,7 +730,7 @@ class MidiManager {
 
         // Auto-detect MM2 channel from incoming channel voice messages (CC, Note On/Off, Pitch Bend)
         if (status === 0x80 || status === 0x90 || status === 0xB0 || status === 0xE0) {
-            if (this.baseChannel !== channel && channel !== (this.baseChannel + 1) % 16) {
+            if (this.baseChannel !== channel && channel !== this.partBChannel) {
                 console.log(`[MIDI In] Auto-detected MM2 MIDI Channel: ${channel + 1}`);
                 this.baseChannel = channel;
                 this.saveSettings();
@@ -753,17 +764,10 @@ class MidiManager {
 
             console.log(`[MIDI In] MM2 Program received: "${program.name}" for Slot ${slot === 0 ? 'A' : 'B'} (${data.length} bytes)`);
             const isProbe = this._isProbing;
-            this._isProbing = false;
+            const probeCb = isProbe
+                ? this._finishProbe({ clearProbing: true, emitEnd: true, success: true, invokeCallback: false })
+                : null;
             this.lastFetchedSlot = 0; // Consume fetch target slot so subsequent dumps default to Slot A
-            const probeCb = isProbe ? this._probeCallback : null;
-            if (isProbe) {
-                this._probeCallback = null;
-                if (this._probeTimeout) {
-                    clearTimeout(this._probeTimeout);
-                    this._probeTimeout = null;
-                }
-                this.emit('probe-end', { success: true });
-            }
             this.markHardwareResponsive(true);
             const payload = {
                 program,
@@ -800,7 +804,7 @@ class MidiManager {
             val = this._incomingDataMsb;
         }
 
-        const slot = (channel === (this.baseChannel + 1) % 16) ? 1 : 0;
+        const slot = this._slotForChannel(channel);
         this.markHardwareResponsive(true);
         this.emit('parameter-received', {
             paramKey: paramDef.key,
@@ -809,6 +813,16 @@ class MidiManager {
             source: 'nrpn',
             nrpn: nrpnNum
         });
+    }
+
+    /** Zero-based MIDI channel for Part B (`(baseChannel + 1) % 16`). */
+    get partBChannel() {
+        return (this.baseChannel + 1) & 0x0F;
+    }
+
+    /** Returns `1` when `channel` matches Part B, otherwise `0` (Part A). */
+    _slotForChannel(channel) {
+        return channel === this.partBChannel ? 1 : 0;
     }
 
     /** Active 0-indexed MIDI channel (`baseChannel + activeSlot` wrapped to 0-15). */
@@ -843,19 +857,25 @@ class MidiManager {
     }
 
     /**
-     * Transmits a parameter MIDI message and emits `'midi-out'`.
+     * Transmits a MIDI message and emits `'midi-out'`.
      * @param {Uint8Array} msg
      * @param {Object} eventPayload
      * @param {string} errorLabel
+     * @param {Object} [options]
+     * @param {boolean} [options.rethrow=false]
+     * @param {boolean} [options.warnOnError=false]
+     * @param {string|null} [options.logMessage=null]
      * @returns {boolean}
      */
-    _sendMidi(msg, eventPayload, errorLabel) {
+    _sendMidi(msg, eventPayload, errorLabel, { rethrow = false, warnOnError = false, logMessage = null } = {}) {
         try {
             this.outPort.send(msg);
+            if (logMessage) console.log(logMessage);
             this.emit('midi-out', eventPayload);
             return true;
         } catch (err) {
-            console.error(`Failed to send ${errorLabel}:`, err);
+            (warnOnError ? console.warn : console.error)(`Failed to send ${errorLabel}:`, err);
+            if (rethrow) throw err;
             return false;
         }
     }
@@ -906,15 +926,12 @@ class MidiManager {
             this.effectiveFirmwareVersion,
             this.detectedFwId ?? SYSEX_V2_FW_ID
         );
-        try {
-            this.outPort.send(sysex);
-            console.log(`[MIDI Out] Sent Program "${program.name}" to Slot ${targetSlot}`);
-            this.emit('midi-out', { type: 'sysex', name: program.name, bytes: sysex });
-            return true;
-        } catch (err) {
-            console.error('Failed to send SysEx program:', err);
-            throw err;
-        }
+        return this._sendMidi(
+            sysex,
+            { type: 'sysex', name: program.name, bytes: sysex },
+            'SysEx program',
+            { rethrow: true, logMessage: `[MIDI Out] Sent Program "${program.name}" to Slot ${targetSlot}` }
+        );
     }
 
     /**
@@ -925,15 +942,12 @@ class MidiManager {
         if (!this.outPort) return false;
         this.lastFetchedSlot = slot === 1 ? 1 : 0;
         const msg = new Uint8Array(slot === 1 ? SYSEX_FETCH_B : SYSEX_FETCH_A);
-        try {
-            this.outPort.send(msg);
-            console.log(`[MIDI Out] Requested hardware dump for Part ${slot === 1 ? 'B' : 'A'}`);
-            this.emit('midi-out', { type: 'fetch-request', slot, bytes: msg });
-            return true;
-        } catch (err) {
-            console.warn('Failed to send fetch request:', err);
-            return false;
-        }
+        return this._sendMidi(
+            msg,
+            { type: 'fetch-request', slot, bytes: msg },
+            'fetch request',
+            { warnOnError: true, logMessage: `[MIDI Out] Requested hardware dump for Part ${slot === 1 ? 'B' : 'A'}` }
+        );
     }
 
     /**

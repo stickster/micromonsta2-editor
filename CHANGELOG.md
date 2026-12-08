@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **MIDI:** Unify probe teardown, deduplicate port disconnect handling, and harden tab sync teardown.
 - **Specs:** Rename minified spec tables, generate numbered parameter series, and centralize v2/v3 SysEx remapping.
 - **UI:** Extract audition keyboard, voice controller, and chorder into `js/ui-keyboard.js`.
 - **Editor:** Extract synth rack panel builders into `js/editor-panels.js`.
