@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.8.2] - 2026-12-11
+
 ### Changed
 - **UI:** Apply matte anodized hardware faceplate palette, silkscreen headers, and OLED visualizer graticules.
 - **UI:** Remove glow halos, emojis, and contrast issues while unifying radii and transitions.
