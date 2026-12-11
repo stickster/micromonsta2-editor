@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **UI:** Remove glow halos, emojis, and contrast issues while unifying radii and transitions.
+
 ---
 
 ## [0.8.1] - 2026-12-08

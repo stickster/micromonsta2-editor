@@ -767,7 +767,7 @@ class EditorPanelBuilder {
         fxRowBottom.className = 'fx-row-bottom';
         fxRowBottom.appendChild(this._createSubPanel(
             'fx-sub-panel fx-sub-unified',
-            'Chorus, EQ & Morph',
+            'Chorus, EQ and Morph',
             'fx-strip-horizontal',
             [
                 createSelect('IFX_CHORUS', timbre, onChange),

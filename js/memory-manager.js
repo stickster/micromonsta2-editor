@@ -157,7 +157,7 @@ class MemoryManager {
             btn.classList.toggle('populated', !!mem);
             btn.title = mem
                 ? `Memory M${i + 1}: "${mem.name}" (click to load, drag to copy)`
-                : `Memory M${i + 1} (Empty — drag a Part or Memory here)`;
+                : `Memory M${i + 1} (Empty: drag a Part or Memory here)`;
         }
         const btnClear = document.getElementById('btn-mem-clear');
         if (btnClear) {
@@ -377,7 +377,7 @@ class MemoryManager {
             btn.classList.toggle('populated', !!mem);
             btn.title = mem
                 ? `Arp Memory S${i + 1} (click to load, drag to copy or clear)`
-                : `Arp Memory S${i + 1} (Empty — drag Arpeggiator / Sequencer title or S1-S8 here)`;
+                : `Arp Memory S${i + 1} (Empty: drag Arpeggiator / Sequencer title or S1-S8 here)`;
         }
         const btnClear = clearBtn || (typeof document !== 'undefined' ? document.getElementById('btn-arp-mem-clear') : null);
         if (btnClear) {

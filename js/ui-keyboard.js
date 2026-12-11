@@ -478,7 +478,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
                 <input type="range" class="wheel-slider" id="mod-wheel" min="0" max="127" value="0">
             </div>
         </div>
-        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic — All Notes Off (CC 123, ! key)">Panic</button>
+        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic: All Notes Off (CC 123, ! key)">Panic</button>
     `;
 
     const kbdWrapper = document.createElement('div');
@@ -563,7 +563,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
     const hint = document.createElement('div');
     hint.className = 'audition-hint';
     hint.title = 'Playable via computer keys A-K (middle octave), Z/X for octave';
-    hint.textContent = '⌨️ Keys: A-K';
+    hint.innerHTML = '<svg class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"></rect><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"></path></svg><span>Keys: A-K</span>';
     kbdArea.appendChild(hint);
     kbdArea.appendChild(kbdWrapper);
 

@@ -590,6 +590,14 @@ function randomizeSection(sectionType, sectionIndex, program, onChangeCallback) 
     }, onChangeCallback);
 }
 
+function readCssToken(name, fallback) {
+    if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || typeof document === 'undefined' || !document.documentElement) {
+        return fallback;
+    }
+    const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return val || fallback;
+}
+
 const KNOB_START_RAD = (135 * Math.PI) / 180;
 const KNOB_END_RAD = (405 * Math.PI) / 180;
 const KNOB_SPAN_RAD = (270 * Math.PI) / 180;
@@ -605,13 +613,19 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
     const trackWidth = isLarge ? 6 : (isSmall ? 4.5 : 5);
     const r = (w / 2) - 8;
 
+    const discFill = readCssToken('--bg-card-inner', '#181a1f');
+    const trackColor = readCssToken('--border-color', '#2e333d');
+    const centerMarkColor = readCssToken('--text-muted', '#8b96a6');
+    const defaultBipolar = readCssToken('--accent-cyan', '#00d2ff');
+    const defaultUnipolar = readCssToken('--accent-orange', '#f58a33');
+
     ctx.clearRect(0, 0, w, h);
 
     // 1. Flat Matte Inner Disc (high-contrast backdrop for centered readout)
     const discR = Math.max(4, r - trackWidth - 2);
     ctx.beginPath();
     ctx.arc(cx, cy, discR, 0, Math.PI * 2);
-    ctx.fillStyle = '#191c23';
+    ctx.fillStyle = discFill;
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 1.5;
@@ -621,19 +635,19 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
     const curRad = KNOB_START_RAD + clampedNorm * KNOB_SPAN_RAD;
     ctx.lineWidth = trackWidth;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#252a35';
+    ctx.strokeStyle = trackColor;
     ctx.beginPath();
     ctx.arc(cx, cy, r, KNOB_START_RAD, KNOB_END_RAD, false);
     ctx.stroke();
 
-    // 3. Active Gauge Arc (Audiothingies orange #f76d22 or cyan for bipolar / mod)
-    const gaugeColor = color || (isBipolar ? '#00d2ff' : '#f76d22');
+    // 3. Active Gauge Arc (Audiothingies orange or cyan for bipolar / mod)
+    const gaugeColor = color || (isBipolar ? defaultBipolar : defaultUnipolar);
     ctx.strokeStyle = gaugeColor;
 
     if (isBipolar) {
         ctx.beginPath();
         ctx.arc(cx + Math.cos(KNOB_CENTER_RAD) * r, cy + Math.sin(KNOB_CENTER_RAD) * r, 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#525b6e';
+        ctx.fillStyle = centerMarkColor;
         ctx.fill();
 
         if (Math.abs(curRad - KNOB_CENTER_RAD) > 0.02) {
@@ -655,8 +669,6 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
         : (isLarge ? 4.5 : (isSmall ? 3.5 : 4.0));
 
     if (ctx.save) ctx.save();
-    ctx.shadowColor = gaugeColor;
-    ctx.shadowBlur = isActive ? 12 : 6;
     ctx.beginPath();
     ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -1455,7 +1467,7 @@ function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
         const freqChanged = curFreq !== startFreq;
         const resoChanged = curReso !== startReso;
         if (freqChanged || resoChanged) {
-            withChangeGroup(onChange, 'Filter Cutoff & Resonance', () => {
+            withChangeGroup(onChange, 'Filter Cutoff and Resonance', () => {
                 if (freqChanged) {
                     onChange('FILTER_FREQ', curFreq, { isFinal: true, prevVal: startFreq });
                     syncFilterKnob('FILTER_FREQ');
@@ -1495,7 +1507,7 @@ function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
 function createFilterCurveVisualizer(program, onChange) {
     const { container, svg } = createVisualizerBox(
         'filter-visualizer',
-        'Filter Magnitude Response (20 Hz–20 kHz, log; +24 to −48 dB) — Drag dot to adjust Cutoff & Resonance',
+        'Filter Magnitude Response (20 Hz-20 kHz, log; +24 to -48 dB). Drag dot to adjust Cutoff and Resonance',
         `0 0 ${FILTER_VIEW_W} ${FILTER_VIEW_H}`
     );
 

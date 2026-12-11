@@ -400,7 +400,7 @@ class App {
             this.updateSyncStatus('failed');
         }
 
-        this.showNotification(`⚠️ MIDI Connection Lost: ${name} (${type}) disconnected. Reconnecting automatically when plugged back in...`, 'warning');
+        this.showNotification(`MIDI Connection Lost: ${name} (${type}) disconnected. Reconnecting automatically when plugged back in...`, 'warning');
         this.updateConnectionStatus();
         this.updateSettingsPortLists();
         this._probeIfNeeded();
@@ -725,14 +725,14 @@ class App {
         if (btnPartA) {
             btnPartA.textContent = isMono ? 'Part A (12V)' : 'Part A (6V)';
             btnPartA.title = isMono
-                ? 'Edit Part A (Monotimbral Mode — 12-voice polyphony)'
-                : 'Edit Part A (Layer A — 6-voice polyphony)';
+                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony)'
+                : 'Edit Part A (Layer A: 6-voice polyphony)';
         }
 
         if (btnPartB) {
             btnPartB.style.display = isMono ? 'none' : 'inline-block';
             btnPartB.textContent = 'Part B (6V)';
-            btnPartB.title = 'Edit Part B (Layer B — 6-voice polyphony)';
+            btnPartB.title = 'Edit Part B (Layer B: 6-voice polyphony)';
         }
 
         if (btnCopyOther) {
@@ -1932,7 +1932,7 @@ class App {
                     this._checkingLiveSync = false;
                 }
                 const choice = await this.promptSyncAction({
-                    title: '⚠️ Enable Live Hardware Sync?',
+                    title: 'Enable Live Hardware Sync?',
                     description: 'Enabling Live Sync transmits parameter edits immediately to your MicroMonsta 2 over MIDI NRPN/CC. To avoid accidental patch overwrites or sound mismatches, choose an initial synchronization action:',
                     fetchDetail: 'Pulls current hardware settings from your MicroMonsta 2 into this editor before enabling live sync.',
                     pushDetail: 'Transmits this editor\'s current patch settings into the active hardware layer (A or B).'
@@ -2286,7 +2286,7 @@ class App {
 
             const portSuffix = portName ? ` (${portName})` : '';
             const choice = await this.promptSyncAction({
-                title: isReconnect ? '🔄 MicroMonsta 2 Reconnected' : '🔌 MicroMonsta 2 Connected',
+                title: isReconnect ? 'MicroMonsta 2 Reconnected' : 'MicroMonsta 2 Connected',
                 description: isReconnect
                     ? `Communication with your MicroMonsta 2 synthesizer${portSuffix} has been restored. Choose whether to fetch parameters from the hardware, push this editor's parameters to the synth, or ignore:`
                     : `Connected to your MicroMonsta 2 synthesizer${portSuffix}. Choose whether to fetch parameters from the hardware, push this editor's parameters to the synth, or ignore:`,

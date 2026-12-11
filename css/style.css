@@ -1,6 +1,7 @@
 /* MicroMonsta 2 Editor & Patch Librarian - Clean Vanilla CSS Stylesheet */
 
 :root {
+    color-scheme: dark;
     --min-app-width: 1200px;
     --max-app-width: 1600px;
 
@@ -12,14 +13,17 @@
     --border-highlight: #3d4452;
 
     --text-primary: #e6edf3;
+    --text-bright: #f0f5fa;
     --text-secondary: #9aa4b2;
-    --text-muted: #647082;
+    --text-muted: #8b96a6;
+    --text-dim: #8b96a6;
 
     --accent-cyan: #00d2ff;
-    --accent-cyan-glow: rgba(0, 210, 255, 0.3);
-    --accent-orange: #ff9f43;
-    --accent-green: #2ecc71;
-    --accent-red: #ee5253;
+    --accent-orange: #f58a33;
+    --accent-amber: #f58a33;
+    --accent-active: var(--accent-cyan);
+    --accent-green: #4cc38a;
+    --accent-red: #e5484d;
     --accent-purple: #9b59b6;
 
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -48,7 +52,7 @@ body {
 header.app-header {
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-color);
-    padding: 10px 20px;
+    padding: 12px 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -125,7 +129,7 @@ a.brand-badge.app-version-badge[href]:hover {
     border-radius: 4px;
     cursor: pointer;
     font-size: 12px;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     white-space: nowrap;
 }
 
@@ -141,14 +145,12 @@ a.brand-badge.app-version-badge[href]:hover {
     background: rgba(0, 210, 255, 0.18);
     color: var(--accent-cyan);
     border-color: rgba(0, 210, 255, 0.6);
-    box-shadow: 0 0 10px var(--accent-cyan-glow);
 }
 
 .part-btn.part-b-btn.active {
-    background: rgba(255, 159, 67, 0.18);
+    background: rgba(245, 138, 51, 0.18);
     color: var(--accent-orange);
-    border-color: rgba(255, 159, 67, 0.6);
-    box-shadow: 0 0 10px rgba(255, 159, 67, 0.3);
+    border-color: rgba(245, 138, 51, 0.6);
 }
 
 .mode-box {
@@ -184,7 +186,7 @@ a.brand-badge.app-version-badge[href]:hover {
 .active-part-badge {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 1px;
     padding: 6px 12px;
     border-radius: 4px;
@@ -199,14 +201,12 @@ a.brand-badge.app-version-badge[href]:hover {
     background: rgba(0, 210, 255, 0.15);
     color: var(--accent-cyan);
     border-color: rgba(0, 210, 255, 0.5);
-    box-shadow: 0 0 10px var(--accent-cyan-glow);
 }
 
 .active-part-badge.part-b {
-    background: rgba(255, 159, 67, 0.15);
+    background: rgba(245, 138, 51, 0.15);
     color: var(--accent-orange);
-    border-color: rgba(255, 159, 67, 0.5);
-    box-shadow: 0 0 10px rgba(255, 159, 67, 0.3);
+    border-color: rgba(245, 138, 51, 0.5);
 }
 
 .nav-tabs {
@@ -223,7 +223,7 @@ a.brand-badge.app-version-badge[href]:hover {
     cursor: pointer;
     font-weight: 600;
     font-size: 13px;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .nav-tab:hover {
@@ -250,7 +250,7 @@ a.brand-badge.app-version-badge[href]:hover {
     font-weight: 600;
     letter-spacing: 0.03em;
     padding: 4px 10px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--border-color);
     background: var(--bg-card-inner);
     color: var(--text-muted);
@@ -290,7 +290,7 @@ a.brand-badge.app-version-badge[href]:hover {
     background: var(--bg-card-inner);
     border: 1px solid var(--border-color);
     padding: 5px 12px;
-    border-radius: 20px;
+    border-radius: 4px;
     cursor: pointer;
     font-size: 12px;
 }
@@ -303,22 +303,18 @@ a.brand-badge.app-version-badge[href]:hover {
 
 .status-dot.connected {
     background: var(--accent-green);
-    box-shadow: 0 0 6px var(--accent-green);
 }
 
 .status-dot.unresponsive {
     background: var(--accent-red);
-    box-shadow: 0 0 8px var(--accent-red);
 }
 
 .status-dot.standby {
     background: var(--accent-orange);
-    box-shadow: 0 0 6px var(--accent-orange);
 }
 
 .status-dot.partial {
     background: var(--accent-orange);
-    box-shadow: 0 0 6px var(--accent-orange);
 }
 
 .status-dot.disconnected {
@@ -395,9 +391,9 @@ main.app-main {
 }
 
 .input-name:focus {
-    outline: none;
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 1px;
     border-color: var(--accent-cyan);
-    box-shadow: 0 0 8px var(--accent-cyan-glow);
 }
 
 .program-cat-select {
@@ -427,7 +423,7 @@ main.app-main {
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -454,7 +450,6 @@ main.app-main {
 
 .btn-primary:hover {
     background: #2fe0ff;
-    box-shadow: 0 0 10px var(--accent-cyan-glow);
 }
 
 .btn-warning {
@@ -464,9 +459,9 @@ main.app-main {
 }
 
 .btn-danger {
-    background: rgba(238, 82, 83, 0.2);
+    background: rgba(229, 72, 77, 0.2);
     color: var(--accent-red);
-    border-color: rgba(238, 82, 83, 0.4);
+    border-color: rgba(229, 72, 77, 0.4);
 }
 
 .btn-danger:hover {
@@ -485,7 +480,6 @@ main.app-main {
     background: var(--accent-red);
     border-color: var(--accent-red);
     color: #fff;
-    box-shadow: 0 0 10px rgba(238, 82, 83, 0.5);
 }
 
 .btn-sm {
@@ -510,7 +504,7 @@ main.app-main {
 /* Rack Row Layout */
 .rack-row {
     display: grid;
-    gap: 14px;
+    gap: 12px;
     width: 100%;
 }
 
@@ -539,7 +533,7 @@ main.app-main {
 .fx-chord-column {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .fx-chord-column>.synth-card:last-child {
@@ -640,7 +634,7 @@ main.app-main {
 .matrix-slot-row {
     background: var(--bg-card-inner);
     border: 1px solid var(--border-color);
-    border-radius: 5px;
+    border-radius: 4px;
     padding: 3px 6px;
     display: grid;
     grid-template-columns: 24px minmax(85px, 1fr) 12px minmax(85px, 1fr) minmax(110px, 1.15fr) auto;
@@ -935,7 +929,7 @@ main.app-main {
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     user-select: none;
 }
 
@@ -951,10 +945,9 @@ main.app-main {
 }
 
 .btn-param-toggle.active {
-    background: rgba(0, 210, 255, 0.12);
+    background: rgba(0, 210, 255, 0.14);
     border-color: var(--accent-cyan);
     color: #fff;
-    box-shadow: 0 0 6px var(--accent-cyan-glow);
 }
 
 .env-pane .btn-param-toggle {
@@ -966,7 +959,7 @@ main.app-main {
 .toggle-state-badge {
     font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.5px;
     padding: 1px 5px;
     min-width: 32px;
@@ -1009,7 +1002,7 @@ main.app-main {
     border-radius: 4px;
     cursor: pointer;
     user-select: none;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .btn-env-tab:hover {
@@ -1045,7 +1038,7 @@ main.app-main {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .adsr-graph-card:hover {
@@ -1054,8 +1047,7 @@ main.app-main {
 
 .adsr-graph-card.active {
     border-color: var(--accent-orange);
-    background: rgba(255, 159, 67, 0.05);
-    box-shadow: 0 0 8px rgba(255, 159, 67, 0.2);
+    background: rgba(245, 138, 51, 0.08);
 }
 
 .adsr-graph-card.slot-drop-hover {
@@ -1184,8 +1176,7 @@ main.app-main {
 }
 
 .modal-dialog-native::backdrop {
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(3px);
+    background: rgba(10, 11, 14, 0.78);
 }
 
 .dialog-native-box {
@@ -1210,7 +1201,7 @@ main.app-main {
 .dialog-status {
     font-size: 11px;
     padding: 6px 10px;
-    border-radius: 5px;
+    border-radius: 4px;
     border: 1px solid var(--border-color);
     background: var(--bg-card-inner);
     color: var(--text-secondary);
@@ -1262,7 +1253,7 @@ main.app-main {
     padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
 }
 
 .synth-card-wide {
@@ -1303,7 +1294,7 @@ main.app-main {
     font-size: 10px;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1714,7 +1705,7 @@ main.app-main {
     gap: 4px;
     padding: 2px 6px;
     border: 1px solid var(--border-color);
-    border-radius: 5px;
+    border-radius: 4px;
     background: rgba(255, 255, 255, 0.02);
 }
 
@@ -1910,7 +1901,7 @@ main.app-main {
     font-weight: 600;
     color: var(--text-secondary);
     white-space: nowrap;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .bank-tab:hover {
@@ -1970,7 +1961,7 @@ main.app-main {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .bank-tab-close:hover {
@@ -1996,7 +1987,7 @@ main.app-main {
     background: var(--bg-panel);
     border: 1px solid var(--border-color);
     border-radius: 8px;
-    padding: 10px 14px;
+    padding: 12px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2039,10 +2030,10 @@ main.app-main {
     grid-template-columns: 24px 20px 44px 1fr 100px auto auto;
     align-items: center;
     gap: 12px;
-    padding: 8px 14px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--border-color);
     background: var(--bg-card-inner);
-    transition: background 0.15s ease, margin 0.15s ease;
+    transition: background-color 0.15s ease, margin 0.15s ease;
 }
 
 .prog-select-cb {
@@ -2054,8 +2045,8 @@ main.app-main {
 }
 
 .prog-row.selected {
-    background: rgba(0, 210, 211, 0.1);
-    border-left: 3px solid var(--accent-cyan);
+    background: rgba(0, 210, 255, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(0, 210, 255, 0.45);
 }
 
 .prog-row:last-child {
@@ -2071,8 +2062,8 @@ main.app-main {
 }
 
 .prog-row.is-duplicate {
-    border-left: 3px solid var(--accent-orange);
-    background: rgba(255, 159, 67, 0.05);
+    background: rgba(245, 138, 51, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(245, 138, 51, 0.45);
 }
 
 .prog-drag-handle {
@@ -2108,7 +2099,7 @@ select.prog-cat-badge,
     cursor: pointer;
     font-family: inherit;
     outline: none;
-    transition: all 0.15s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
     width: 100%;
 }
 
@@ -2117,7 +2108,6 @@ select.prog-cat-badge:focus,
 .prog-cat-select:hover,
 .prog-cat-select:focus {
     border-color: var(--accent-cyan);
-    box-shadow: 0 0 4px rgba(0, 210, 255, 0.25);
 }
 
 select.prog-cat-badge option {
@@ -2297,7 +2287,7 @@ footer.audition-footer {
 }
 
 .modal-header {
-    padding: 14px 18px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--border-color);
     display: flex;
     align-items: center;
@@ -2322,10 +2312,10 @@ footer.audition-footer {
 }
 
 .modal-body {
-    padding: 18px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .setting-item {
@@ -2503,19 +2493,7 @@ footer.audition-footer {
     background: var(--accent-orange) !important;
     color: #000 !important;
     font-weight: 700;
-    box-shadow: 0 0 12px rgba(255, 159, 67, 0.6);
     border-color: #fff !important;
-    animation: pulse-compare 1.5s infinite alternate;
-}
-
-@keyframes pulse-compare {
-    from {
-        box-shadow: 0 0 6px rgba(255, 159, 67, 0.4);
-    }
-
-    to {
-        box-shadow: 0 0 14px rgba(255, 159, 67, 0.9);
-    }
 }
 
 .sync-badge {
@@ -2544,13 +2522,12 @@ footer.audition-footer {
     background: rgba(0, 210, 255, 0.2);
     color: var(--accent-cyan);
     border-color: rgba(0, 210, 255, 0.5);
-    box-shadow: 0 0 8px var(--accent-cyan-glow);
 }
 
 .sync-badge.modified {
-    background: rgba(255, 159, 67, 0.15);
+    background: rgba(245, 138, 51, 0.15);
     color: var(--accent-orange);
-    border-color: rgba(255, 159, 67, 0.4);
+    border-color: rgba(245, 138, 51, 0.4);
 }
 
 .sync-badge.fetching {
@@ -2561,10 +2538,9 @@ footer.audition-footer {
 
 .sync-badge.error,
 .sync-badge.failed {
-    background: rgba(238, 82, 83, 0.25);
+    background: rgba(229, 72, 77, 0.22);
     color: var(--accent-red);
-    border-color: rgba(238, 82, 83, 0.6);
-    box-shadow: 0 0 8px rgba(238, 82, 83, 0.4);
+    border-color: rgba(229, 72, 77, 0.6);
 }
 
 .sync-badge.offline {
@@ -2645,7 +2621,7 @@ footer.audition-footer {
     font-weight: 700;
     letter-spacing: 0.3px;
     opacity: 0.55;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .memory-btn.populated {
@@ -2770,7 +2746,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     bottom: 84px;
     transform: translateX(-50%);
     padding: 8px 16px;
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--bg-panel, #181c24);
     color: var(--accent-cyan);
     border: 1px solid var(--accent-cyan);
@@ -2796,20 +2772,18 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 .btn-fetch:hover {
     background: var(--accent-cyan);
     color: #000;
-    box-shadow: 0 0 10px var(--accent-cyan-glow);
 }
 
 .btn-push {
-    background: rgba(255, 159, 67, 0.12);
+    background: rgba(245, 138, 51, 0.12);
     color: var(--accent-orange);
-    border-color: rgba(255, 159, 67, 0.4);
+    border-color: rgba(245, 138, 51, 0.4);
     font-weight: 700;
 }
 
 .btn-push:hover {
     background: var(--accent-orange);
     color: #000;
-    box-shadow: 0 0 10px rgba(255, 159, 67, 0.4);
 }
 
 /* Card Header Drag-and-Drop & Section Actions */
@@ -2855,13 +2829,12 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 .synth-card.valid-drop-target {
     border-color: var(--accent-cyan);
     border-style: dashed;
-    box-shadow: 0 0 8px rgba(0, 210, 255, 0.2);
 }
 
 .synth-card.drop-hover {
     background: rgba(0, 210, 255, 0.1);
     border-color: var(--accent-cyan);
-    box-shadow: 0 0 14px var(--accent-cyan-glow);
+    box-shadow: 0 0 0 1px var(--accent-cyan);
 }
 
 /* Solo / Mute Badges */
@@ -2877,13 +2850,13 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     height: 20px;
     padding: 0;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     border-radius: 3px;
     border: 1px solid var(--border-color);
     background: var(--bg-card-inner);
     color: var(--text-muted);
     cursor: pointer;
-    transition: all 0.12s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2923,7 +2896,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     background: var(--accent-red);
     color: #fff;
     border-color: transparent;
-    box-shadow: 0 0 6px rgba(238, 82, 83, 0.6);
 }
 
 .btn-mute.active:hover {
@@ -2934,8 +2906,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     background: var(--accent-orange);
     color: #000;
     border-color: transparent;
-    font-weight: 900;
-    box-shadow: 0 0 6px rgba(255, 159, 67, 0.6);
+    font-weight: 700;
 }
 
 .btn-solo.active:hover {
@@ -3034,7 +3005,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     stroke: var(--accent-cyan);
     stroke-width: 2.2;
     fill: none;
-    filter: drop-shadow(0 0 3px var(--accent-cyan-glow));
 }
 
 .filter-visualizer {
@@ -3060,7 +3030,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     fill: #fff;
     stroke: var(--accent-cyan);
     stroke-width: 2;
-    filter: drop-shadow(0 0 4px var(--accent-cyan-glow));
     cursor: grab;
     touch-action: none;
     pointer-events: all;
@@ -3078,7 +3047,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     stroke: var(--accent-purple);
     stroke-width: 2.2;
     fill: none;
-    filter: drop-shadow(0 0 3px rgba(155, 89, 182, 0.4));
 }
 
 .lfo-text {
@@ -3300,7 +3268,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 .chord-degrees-note {
     font-size: 11px;
     color: var(--text-muted);
-    font-style: italic;
     margin-top: 4px;
 }
 
@@ -3339,30 +3306,27 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     border: 1px solid var(--border-color);
     display: flex;
     align-items: center;
+    gap: 6px;
 }
 
 .key.pressed {
     background: var(--accent-cyan) !important;
     color: #000 !important;
-    box-shadow: 0 0 10px var(--accent-cyan-glow) !important;
 }
 
 .key.chord-note {
     background: #007a99 !important;
     color: #fff !important;
-    box-shadow: 0 0 8px rgba(0, 122, 153, 0.5) !important;
 }
 
 .audition-bar.part-b .key.pressed {
     background: var(--accent-orange) !important;
     color: #000 !important;
-    box-shadow: 0 0 10px rgba(255, 159, 67, 0.45) !important;
 }
 
 .audition-bar.part-b .key.chord-note {
     background: #a8560d !important;
     color: #fff !important;
-    box-shadow: 0 0 8px rgba(168, 86, 13, 0.5) !important;
 }
 
 #kbd-latch.active {
@@ -3370,12 +3334,10 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     color: #000;
     border-color: transparent;
     font-weight: 700;
-    box-shadow: 0 0 8px var(--accent-cyan-glow);
 }
 
 .audition-bar.part-b #kbd-latch.active {
     background: var(--accent-orange);
-    box-shadow: 0 0 8px rgba(255, 159, 67, 0.4);
 }
 
 .audition-bar.part-b .octave-label {
@@ -3383,6 +3345,10 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 /* Part B Active Editor Theme Overrides */
+body.part-b-active {
+    --accent-active: var(--accent-orange);
+}
+
 body.part-b-active .synth-card-header,
 body.part-b-active .card-title-group:not(.static):hover .card-drag-handle {
     color: var(--accent-orange);
@@ -3390,34 +3356,33 @@ body.part-b-active .card-title-group:not(.static):hover .card-drag-handle {
 
 body.part-b-active .btn-osc-tab,
 body.part-b-active .btn-env-tab {
-    color: rgba(255, 159, 67, 0.55);
+    color: rgba(245, 138, 51, 0.72);
 }
 
 body.part-b-active .btn-osc-tab:hover,
 body.part-b-active .btn-env-tab:hover {
     color: var(--accent-orange);
-    background: rgba(255, 159, 67, 0.08);
+    background: rgba(245, 138, 51, 0.1);
 }
 
 body.part-b-active .btn-osc-tab.active,
 body.part-b-active .btn-env-tab.active {
     color: var(--accent-orange);
-    background: rgba(255, 159, 67, 0.12);
-    border-color: rgba(255, 159, 67, 0.35);
+    background: rgba(245, 138, 51, 0.14);
+    border-color: rgba(245, 138, 51, 0.4);
 }
 
 body.part-b-active .lfo-badge,
 body.part-b-active .mult-badge,
 body.part-b-active .matrix-slot-badge {
     color: var(--accent-orange);
-    background: rgba(255, 159, 67, 0.12);
-    border-color: rgba(255, 159, 67, 0.35);
+    background: rgba(245, 138, 51, 0.12);
+    border-color: rgba(245, 138, 51, 0.35);
 }
 
 body.part-b-active .btn-param-toggle.active {
-    background: rgba(255, 159, 67, 0.12);
+    background: rgba(245, 138, 51, 0.14);
     border-color: var(--accent-orange);
-    box-shadow: 0 0 6px rgba(255, 159, 67, 0.35);
 }
 
 body.part-b-active .btn-param-toggle.active .toggle-state-badge {

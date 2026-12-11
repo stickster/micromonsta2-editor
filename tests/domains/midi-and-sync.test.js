@@ -674,14 +674,14 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(fetchCount, 0, 'Connection sync ignore does not fetch');
         assertEqual(pushAllCount, 0, 'Connection sync ignore does not push');
         assertEqual(probeCount, 1, 'Connection sync ignore probes hardware to exit Standby');
-        assertEqual(titleEl.textContent, '🔌 MicroMonsta 2 Connected', 'Initial connection title set');
+        assertEqual(titleEl.textContent, 'MicroMonsta 2 Connected', 'Initial connection title set');
         assertEqual(ignoreBtn.textContent, 'Ignore', 'Ignore button label is consistent');
 
         syncApp._isPromptingSync = false;
         nextChoice = 'fetch';
         await syncApp.promptReconnectSync({ isReconnect: true, portName: 'MicroMonsta 2' });
         assertEqual(fetchCount, 1, 'Connection sync fetch triggers fetchActiveProgram');
-        assertEqual(titleEl.textContent, '🔄 MicroMonsta 2 Reconnected', 'Reconnect title set');
+        assertEqual(titleEl.textContent, 'MicroMonsta 2 Reconnected', 'Reconnect title set');
 
         syncApp._isPromptingSync = false;
         nextChoice = 'push';

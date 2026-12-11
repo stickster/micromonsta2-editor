@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MicroMonsta 2 Editor and Patch Librarian — Web MIDI SysEx Synth Tool</title>
+    <title>MicroMonsta 2 Editor and Patch Librarian: Web MIDI SysEx Synth Tool</title>
     <meta name="description"
         content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x). Edit patches over Web MIDI, SysEx, and NRPN with zero install.">
     <meta name="keywords"
@@ -64,7 +64,7 @@
             <div class="brand-title">MicroMonsta <span>2</span></div>
             <a class="brand-badge app-version-badge" id="app-version-badge"
                 href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer"
-                title="Editor Version — View on GitHub">v0.1</a>
+                title="Editor Version (View on GitHub)">v0.1</a>
             <div class="undo-redo-group" title="Undo / Redo">
                 <button class="btn btn-sm btn-subtle" id="btn-prog-undo" title="Undo change (Ctrl+Z)"
                     disabled>↶</button>
@@ -206,16 +206,27 @@
         <!-- 3. SETTINGS VIEW -->
         <div id="view-settings" class="tab-content">
             <div class="synth-card" style="max-width: 640px; margin: 0 auto;">
-                <div class="synth-card-header">Hardware & MIDI Settings</div>
+                <div class="synth-card-header">Hardware and MIDI Settings</div>
                 <div class="synth-card-body" style="padding: 10px;">
                     <div id="midi-permission-banner" class="midi-permission-banner" style="display: none;"></div>
                     <div class="midi-reconnect-bar"
                         style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
                         <button class="btn btn-sm btn-primary" id="btn-reconnect-midi"
-                            title="Scan and reconnect Web MIDI devices">🔄 Scan / Reconnect MIDI Devices</button>
+                            title="Scan and reconnect Web MIDI devices"><svg class="icon-line" viewBox="0 0 16 16"
+                                width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M13.5 7.5A5.5 5.5 0 0 0 4 3.8L2.5 5.3"></path>
+                                <path d="M2.5 2.5v2.8h2.8"></path>
+                                <path d="M2.5 8.5A5.5 5.5 0 0 0 12 12.2l1.5-1.5"></path>
+                                <path d="M13.5 13.5v-2.8h-2.8"></path>
+                            </svg><span>Scan / Reconnect MIDI Devices</span></button>
                         <button class="btn btn-sm btn-secondary" id="btn-probe-hardware"
-                            title="Send SysEx query to verify MicroMonsta 2 is responsive on selected ports">⚡ Test MM2
-                            Connection</button>
+                            title="Send SysEx query to verify MicroMonsta 2 is responsive on selected ports"><svg
+                                class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none"
+                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <path d="M2 8h3l2-4.5 2 9 2-4.5h3"></path>
+                            </svg><span>Test MM2 Connection</span></button>
                         <span id="midi-permission-text" class="setting-desc" style="margin: 0;"></span>
                     </div>
 
@@ -302,7 +313,7 @@
                                 href="https://github.com/stickster/micromonsta2-editor" target="_blank"
                                 rel="noopener noreferrer" title="View MicroMonsta 2 Editor on GitHub"
                                 style="font-size: 13px; padding: 4px 10px;">v0.1.0</a>
-                            <span class="setting-desc" style="margin: 0;">MicroMonsta 2 Editor & Librarian
+                            <span class="setting-desc" style="margin: 0;">MicroMonsta 2 Editor and Librarian
                                 &copy; 2026 Paul W. Frields. Provided under <a class="license-decl"
                                     href="https://raw.githubusercontent.com/stickster/micromonsta2-editor/refs/heads/main/LICENSE"
                                     target="_blank" rel="noopener noreferrer" title="View license">MIT
