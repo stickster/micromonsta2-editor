@@ -5,12 +5,14 @@
     --min-app-width: 1200px;
     --max-app-width: 1600px;
 
-    --bg-dark: #121316;
-    --bg-panel: #1a1c22;
-    --bg-card: #22252c;
-    --bg-card-inner: #181a1f;
-    --border-color: #2e333d;
-    --border-highlight: #3d4452;
+    --bg-dark: #101113;
+    --bg-panel: #181a1d;
+    --bg-card: #202227;
+    --bg-card-inner: #121316;
+    --bg-oled: #0b0c0f;
+    --oled-grid: rgba(255, 255, 255, 0.06);
+    --border-color: #2b2e35;
+    --border-highlight: #3c4049;
 
     --text-primary: #e6edf3;
     --text-bright: #f0f5fa;
@@ -24,7 +26,6 @@
     --accent-active: var(--accent-cyan);
     --accent-green: #4cc38a;
     --accent-red: #e5484d;
-    --accent-purple: #9b59b6;
 
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -590,13 +591,19 @@ main.app-main {
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
-    color: var(--accent-cyan);
-    background: rgba(0, 210, 255, 0.12);
-    border: 1px solid rgba(0, 210, 255, 0.3);
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-highlight);
     border-radius: 4px;
     padding: 2px 6px;
     cursor: grab;
     user-select: none;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.lfo-badge:hover {
+    color: var(--accent-active);
+    border-color: var(--accent-active);
 }
 
 .lfo-badge:active {
@@ -656,15 +663,21 @@ main.app-main {
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
-    color: var(--accent-cyan);
-    background: rgba(0, 210, 255, 0.12);
-    border: 1px solid rgba(0, 210, 255, 0.3);
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-highlight);
     border-radius: 4px;
     padding: 2px 0;
     cursor: grab;
     user-select: none;
     width: 24px;
     text-align: center;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.matrix-slot-badge:hover {
+    color: var(--accent-active);
+    border-color: var(--accent-active);
 }
 
 .matrix-slot-badge:active {
@@ -1249,6 +1262,7 @@ main.app-main {
 .synth-card {
     background: var(--bg-panel);
     border: 1px solid var(--border-color);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     border-radius: 8px;
     padding: 12px;
     display: flex;
@@ -1265,8 +1279,9 @@ main.app-main {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 1px;
-    color: var(--accent-cyan);
-    padding-bottom: 1px;
+    color: var(--text-primary);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-color);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1645,7 +1660,7 @@ main.app-main {
 .fx-sub-title {
     font-size: 11px;
     font-weight: 700;
-    color: var(--accent-purple);
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
@@ -2981,8 +2996,9 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 /* Visualizer Boxes */
 .visualizer-box {
-    background: var(--bg-card-inner);
-    border: 1px solid var(--border-color);
+    background: var(--bg-oled);
+    border: 1px solid #262930;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
     border-radius: 6px;
     overflow: hidden;
     display: flex;
@@ -2997,12 +3013,20 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     display: block;
 }
 
+.visualizer-grid line,
+.visualizer-grid path {
+    stroke: var(--oled-grid);
+    stroke-width: 0.75;
+    fill: none;
+    pointer-events: none;
+}
+
 .adsr-visualizer {
     height: 84px;
 }
 
 .adsr-stroke {
-    stroke: var(--accent-cyan);
+    stroke: var(--accent-active);
     stroke-width: 2.2;
     fill: none;
 }
@@ -3015,7 +3039,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .filter-stroke {
-    stroke: var(--accent-cyan);
+    stroke: var(--accent-active);
     stroke-width: 2.2;
     fill: none;
 }
@@ -3028,7 +3052,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 .filter-cutoff-point {
     fill: #fff;
-    stroke: var(--accent-cyan);
+    stroke: var(--accent-active);
     stroke-width: 2;
     cursor: grab;
     touch-action: none;
@@ -3044,7 +3068,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .lfo-stroke {
-    stroke: var(--accent-purple);
+    stroke: var(--accent-active);
     stroke-width: 2.2;
     fill: none;
 }
@@ -3138,14 +3162,20 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
-    color: var(--accent-cyan);
-    background: rgba(0, 210, 255, 0.12);
-    border: 1px solid rgba(0, 210, 255, 0.3);
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-highlight);
     border-radius: 4px;
     padding: 2px 6px;
     cursor: grab;
     user-select: none;
     align-self: flex-start;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.mult-badge:hover {
+    color: var(--accent-active);
+    border-color: var(--accent-active);
 }
 
 .mult-badge:active {
@@ -3349,7 +3379,6 @@ body.part-b-active {
     --accent-active: var(--accent-orange);
 }
 
-body.part-b-active .synth-card-header,
 body.part-b-active .card-title-group:not(.static):hover .card-drag-handle {
     color: var(--accent-orange);
 }
@@ -3372,12 +3401,11 @@ body.part-b-active .btn-env-tab.active {
     border-color: rgba(245, 138, 51, 0.4);
 }
 
-body.part-b-active .lfo-badge,
-body.part-b-active .mult-badge,
-body.part-b-active .matrix-slot-badge {
+body.part-b-active .lfo-badge:hover,
+body.part-b-active .mult-badge:hover,
+body.part-b-active .matrix-slot-badge:hover {
     color: var(--accent-orange);
-    background: rgba(245, 138, 51, 0.12);
-    border-color: rgba(245, 138, 51, 0.35);
+    border-color: var(--accent-orange);
 }
 
 body.part-b-active .btn-param-toggle.active {

@@ -55,10 +55,18 @@ function createVisualizerBox(className, title, viewBox, dataAttr) {
 function createSvgGradient(id, topOpacity, botOpacity) {
     const defs = svgEl('defs');
     const grad = svgEl('linearGradient', { id, x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
-    grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': 'var(--accent-cyan)', 'stop-opacity': topOpacity }));
-    grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': 'var(--accent-cyan)', 'stop-opacity': botOpacity }));
+    grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': 'var(--accent-active)', 'stop-opacity': topOpacity }));
+    grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': 'var(--accent-active)', 'stop-opacity': botOpacity }));
     defs.appendChild(grad);
     return defs;
+}
+
+function createVisualizerGrid(lines) {
+    const group = svgEl('g', { class: 'visualizer-grid', 'aria-hidden': 'true' });
+    for (const [x1, y1, x2, y2] of lines) {
+        group.appendChild(svgEl('line', { x1, y1, x2, y2 }));
+    }
+    return group;
 }
 
 function withChangeGroup(onChangeCallback, label, fn) {
@@ -627,7 +635,7 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
     ctx.arc(cx, cy, discR, 0, Math.PI * 2);
     ctx.fillStyle = discFill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -661,12 +669,22 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
         ctx.stroke();
     }
 
-    // 4. Highlight Dot on Colored Ring at Current Value
+    // 4. Machined Encoder Pointer Notch + Ring Dot at Current Value
+    const notchOuterR = Math.max(2, discR - 1.5);
+    const notchInnerR = Math.max(1, discR - (isLarge ? 7 : 5));
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(curRad) * notchInnerR, cy + Math.sin(curRad) * notchInnerR);
+    ctx.lineTo(cx + Math.cos(curRad) * notchOuterR, cy + Math.sin(curRad) * notchOuterR);
+    ctx.strokeStyle = gaugeColor;
+    ctx.lineWidth = isLarge ? 2.2 : 1.8;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
     const dotX = cx + Math.cos(curRad) * r;
     const dotY = cy + Math.sin(curRad) * r;
     const dotR = isActive
-        ? (isLarge ? 5.5 : (isSmall ? 4.2 : 4.8))
-        : (isLarge ? 4.5 : (isSmall ? 3.5 : 4.0));
+        ? (isLarge ? 5.2 : (isSmall ? 4.0 : 4.6))
+        : (isLarge ? 4.2 : (isSmall ? 3.2 : 3.8));
 
     if (ctx.save) ctx.save();
     ctx.beginPath();
@@ -1271,7 +1289,13 @@ function createADSRVisualizer(envNumber, program) {
     );
 
     const gradId = `adsr-grad-${envNumber}-${Math.random().toString(36).substring(2, 6)}`;
-    svg.appendChild(createSvgGradient(gradId, '0.4', '0.02'));
+    svg.appendChild(createSvgGradient(gradId, '0.20', '0.0'));
+    svg.appendChild(createVisualizerGrid([
+        [6, 27, 154, 27],
+        [6, 48, 154, 48],
+        [6, 69, 154, 69],
+        [6, 90, 154, 90]
+    ]));
 
     const pathBg = svgEl('path', { class: 'adsr-fill', fill: `url(#${gradId})` });
     const pathLine = svgEl('path', { class: 'adsr-stroke' });
@@ -1511,7 +1535,15 @@ function createFilterCurveVisualizer(program, onChange) {
         `0 0 ${FILTER_VIEW_W} ${FILTER_VIEW_H}`
     );
 
-    svg.appendChild(createSvgGradient('filter-curve-grad', '0.35', '0.0'));
+    svg.appendChild(createSvgGradient('filter-curve-grad', '0.20', '0.0'));
+    svg.appendChild(createVisualizerGrid([
+        [FILTER_X0, 30, FILTER_X1, 30],
+        [FILTER_X0, 54, FILTER_X1, 54],
+        [FILTER_X0, FILTER_Y_BOT, FILTER_X1, FILTER_Y_BOT],
+        [53, FILTER_Y_TOP, 53, FILTER_Y_BOT],
+        [100, FILTER_Y_TOP, 100, FILTER_Y_BOT],
+        [147, FILTER_Y_TOP, 147, FILTER_Y_BOT]
+    ]));
 
     const pathBg = svgEl('path', { class: 'filter-fill', fill: 'url(#filter-curve-grad)' });
     const pathStopband = svgEl('path', { class: 'filter-stroke-stopband' });
@@ -1674,6 +1706,13 @@ function createLFOWaveformPreview(lfoNumber, program) {
         '0 0 100 36',
         ['data-lfo', lfoNumber]
     );
+
+    svg.appendChild(createVisualizerGrid([
+        [6, LFO_MID, 94, LFO_MID],
+        [28, 5, 28, 25],
+        [50, 5, 50, 25],
+        [72, 5, 72, 25]
+    ]));
 
     const pathLine = svgEl('path', { class: 'lfo-stroke' });
     const nameText = svgEl('text', { x: '5', y: '32', class: 'lfo-text' });

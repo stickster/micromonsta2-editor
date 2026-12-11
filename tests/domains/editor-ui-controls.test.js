@@ -1248,7 +1248,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             lfoProg.setValue('LFO1_WAVE', wave);
             lfoProg.setValue('LFO1_SPEED', speed);
             const preview = createLFOWaveformPreview(1, () => lfoProg);
-            const d = preview.children[0].children[0].getAttribute('d');
+            const d = preview.querySelector('path').getAttribute('d');
             return d.split(/[ML]/).map(s => s.trim()).filter(Boolean).map(s => parseFloat(s.split(/\s+/)[1]));
         };
         const countTurns = (ys) => {
