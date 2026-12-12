@@ -1741,4 +1741,78 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [75] Oscillator 3 Solo/Unsolo & Mixer Level Restoration Tests (Issue #41) ---', async () => {
+        const soloApp = new App();
+        if (soloApp.tabSync) {
+            soloApp.tabSync.destroy();
+            soloApp.tabSync = null;
+        }
+        soloApp.setTimbralMode('bitimbral');
+        soloApp.activeTimbre.setValue('MIX_OSC1', 127);
+        soloApp.activeTimbre.setValue('MIX_OSC2', 60);
+        soloApp.activeTimbre.setValue('MIX_OSC3', 0);
+        soloApp.activeTimbre.setValue('MIX_NOISE', 20);
+
+        const oscPanel = soloApp.createOscillatorPanel(() => soloApp.activeTimbre, soloApp.createOnChange());
+        const soloMuteGroups = oscPanel.querySelectorAll('.solo-mute-group');
+        const osc1SoloBtn = soloMuteGroups[0].querySelector('.btn-solo');
+        const osc3SoloBtn = soloMuteGroups[2].querySelector('.btn-solo');
+        const osc1MuteBtn = soloMuteGroups[0].querySelector('.btn-mute');
+
+        // 1. Prior solo/unsolo cycle clears savedMixerLevels so subsequent MIX_OSC3 edit is not clobbered
+        osc1SoloBtn.click();
+        assert(soloApp.savedMixerLevels !== null, 'savedMixerLevels captured on solo');
+        osc1SoloBtn.click();
+        assertEqual(soloApp.savedMixerLevels, null, 'savedMixerLevels cleared when all solo/mute states return to false');
+
+        soloApp.onParameterChanged('MIX_OSC3', 100);
+        osc3SoloBtn.click();
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 100, 'Osc 3 keeps its adjusted volume (100) when soloed');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC1'), 0, 'Osc 1 muted while Osc 3 is soloed');
+        osc3SoloBtn.click();
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 100, 'Osc 3 volume (100) restores after unsoloing');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC1'), 127, 'Osc 1 volume (127) restores after unsoloing Osc 3');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC2'), 60, 'Osc 2 volume (60) restores after unsoloing Osc 3');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_NOISE'), 20, 'Noise volume (20) restores after unsoloing Osc 3');
+        assertEqual(soloApp.savedMixerLevels, null, 'savedMixerLevels cleared again after unsoloing Osc 3');
+
+        // 2. Manual mixer edit while soloed updates non-suppressed channel but preserves suppressed channel snapshot
+        osc3SoloBtn.click();
+        soloApp.onParameterChanged('MIX_OSC3', 85);
+        soloApp.onParameterChanged('MIX_OSC2', 15); // Suppressed while Osc 3 is soloed
+        osc3SoloBtn.click();
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 85, 'Unsoloing Osc 3 retains live edit made while soloed');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC2'), 60, 'Unsoloing Osc 3 restores pre-solo level for suppressed Osc 2');
+
+        // 3. Manual mixer edit on non-suppressed channel while another channel is muted
+        osc1MuteBtn.click();
+        soloApp.onParameterChanged('MIX_OSC3', 110);
+        osc1MuteBtn.click();
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 110, 'Unmuting Osc 1 retains Osc 3 edit made while Osc 1 was muted');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC1'), 127, 'Unmuting Osc 1 restores Osc 1 level');
+
+        // 4. Switching Part A -> Part B restores Part A levels and resets solo/mute state
+        osc3SoloBtn.click();
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC1'), 0, 'Part A Osc 1 muted while Osc 3 soloed');
+        soloApp.selectPart(1);
+        assertEqual(soloApp.activeSlot, 1, 'Switched to Part B');
+        assertEqual(soloApp.soloState.osc3, false, 'Part switch resets soloState.osc3');
+        assertEqual(soloApp.savedMixerLevels, null, 'Part switch clears savedMixerLevels');
+        assertEqual(soloApp.timbreA.getValue('MIX_OSC1'), 127, 'Part switch restores Part A Osc 1 level');
+        assertEqual(soloApp.timbreA.getValue('MIX_OSC3'), 110, 'Part switch restores Part A Osc 3 level');
+
+        // 5. Patch replacement / Init / hardware fetch resets solo/mute state without overwriting new patch levels
+        soloApp.selectPart(0);
+        osc3SoloBtn.click();
+        const freshProg = new MM2Program();
+        freshProg.setValue('MIX_OSC1', 90);
+        freshProg.setValue('MIX_OSC3', 45);
+        soloApp.replacePartWithRawData(0, freshProg.rawData, 'Load Test Patch');
+        assertEqual(soloApp.soloState.osc3, false, 'Patch load resets soloState.osc3');
+        assertEqual(soloApp.muteState.osc1, false, 'Patch load resets muteState.osc1');
+        assertEqual(soloApp.savedMixerLevels, null, 'Patch load clears savedMixerLevels');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC1'), 90, 'Patch load preserves new patch MIX_OSC1');
+        assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 45, 'Patch load preserves new patch MIX_OSC3');
+    });
+
 });

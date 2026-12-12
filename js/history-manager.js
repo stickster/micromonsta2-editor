@@ -351,6 +351,9 @@ class HistoryManager {
         if (this.app.midi && this.app.midi.liveSync && this.app.midi.outPort) {
             this.app.midi.sendProgram(targetTimbre, slot);
         }
+        if (slot === this.app.activeSlot) {
+            this.app.resetSoloMute();
+        }
         this.app.refreshEditorControls();
         this.updateUndoRedoUI();
         this.app.updateSyncStatus('modified');
@@ -404,6 +407,9 @@ class HistoryManager {
         }
         if (sendToHardware && this.app.midi && this.app.midi.liveSync && this.app.midi.outPort) {
             this.app.midi.sendProgram(targetTimbre, targetSlot);
+        }
+        if (targetSlot === this.app.activeSlot) {
+            this.app.resetSoloMute();
         }
         this.app.refreshEditorControls();
         this.updateUndoRedoUI();

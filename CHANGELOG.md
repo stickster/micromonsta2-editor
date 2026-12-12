@@ -7,8 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **UI:** Add MicroMonsta 2 hardware insect icon favicon (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
+### Fixed
+- **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.
 
 ---
 
