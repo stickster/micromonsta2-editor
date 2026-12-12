@@ -254,6 +254,7 @@ class EditorPanelBuilder {
 
         footer.appendChild(noiseGroup);
         footer.appendChild(createSelect('OSC_PHASE_RESET', timbre, onChange));
+        footer.refresh = syncNoiseBadges;
         return footer;
     }
 
@@ -347,12 +348,14 @@ class EditorPanelBuilder {
             panes.push(pane);
         }
 
-        body.appendChild(this._createOscNoiseFooter(timbre, onChange));
+        const noiseFooter = this._createOscNoiseFooter(timbre, onChange);
+        body.appendChild(noiseFooter);
 
         card.refresh = () => {
             this.app._refreshSectionNode(card);
             [1, 2, 3].forEach(updateOscShapeState);
             updateOscSelection();
+            if (noiseFooter.refresh) noiseFooter.refresh();
         };
 
         [1, 2, 3].forEach(updateOscShapeState);

@@ -756,6 +756,9 @@ class App {
             this.showNotification('MM2 is in Monotimbral Mode. Switch to Bitimbral or Combi mode on MM2 hardware to edit Part B.', 'info');
             return;
         }
+        if (slot !== this.activeSlot) {
+            this.resetSoloMute({ restore: true });
+        }
         this.activeSlot = slot;
         this.midi.activeSlot = slot;
         if (this.auditionKeyboard && typeof this.auditionKeyboard.setActivePart === 'function') {
@@ -815,6 +818,7 @@ class App {
             this.recordUndo(key, prevVal, val, meta.label);
         }
         this.activeTimbre.setValue(key, val);
+        this._updateSavedMixerLevel(key, val);
         if (key === 'ARP_OFF_ON' || (key === 'ARP_LATCH' && !val) || key === 'VCE_UNISON' || key === 'VCE_MODE') {
             this.resetAuditionLatch(this.activeSlot);
         }
@@ -1417,6 +1421,39 @@ class App {
         this.midi.fetchProgram(1);
     }
 
+    _updateSavedMixerLevel(key, val) {
+        if (!this.savedMixerLevels || !(key in this.savedMixerLevels)) return;
+        const src = key === 'MIX_NOISE' ? 'noise' : key.slice(4).toLowerCase();
+        const sources = ['osc1', 'osc2', 'osc3', 'noise'];
+        const anySolo = sources.some(s => this.soloState[s]);
+        const isSuppressed = anySolo ? !this.soloState[src] : !!this.muteState[src];
+        if (!isSuppressed) {
+            this.savedMixerLevels[key] = val;
+        }
+    }
+
+    resetSoloMute({ restore = false } = {}) {
+        if (restore && this.savedMixerLevels) {
+            const timbre = this.activeTimbre;
+            for (const [paramKey, orig] of Object.entries(this.savedMixerLevels)) {
+                if (orig === undefined) continue;
+                timbre.setValue(paramKey, orig);
+                if (this.midi && this.midi.liveSync) {
+                    this.midi.sendParameter(paramKey, orig);
+                }
+            }
+        }
+        this.soloState = { osc1: false, osc2: false, osc3: false, noise: false };
+        this.muteState = { osc1: false, osc2: false, osc3: false, noise: false };
+        this.savedMixerLevels = null;
+        if (typeof document !== 'undefined') {
+            const oscCard = document.querySelector('.osc-unified-card');
+            if (oscCard && oscCard.refresh) {
+                oscCard.refresh();
+            }
+        }
+    }
+
     /**
      * Toggles solo or mute on a single oscillator/noise source; enabling one cancels the other.
      */
@@ -1443,6 +1480,7 @@ class App {
 
         const sources = ['osc1', 'osc2', 'osc3', 'noise'];
         const anySolo = sources.some(s => this.soloState[s]);
+        const anyMute = sources.some(s => this.muteState[s]);
 
         sources.forEach(src => {
             const paramKey = src === 'noise' ? 'MIX_NOISE' : `MIX_${src.toUpperCase()}`;
@@ -1460,6 +1498,10 @@ class App {
                 this.midi.sendParameter(paramKey, targetVal);
             }
         });
+
+        if (!anySolo && !anyMute) {
+            this.savedMixerLevels = null;
+        }
 
         document.querySelectorAll('.editor-grid [data-param^="MIX_"]').forEach(el => {
             if (el.refresh) el.refresh();
@@ -2521,6 +2563,8 @@ class App {
 
         if (slot !== this.activeSlot) return;
 
+        this._updateSavedMixerLevel(paramKey, value);
+
         if (paramKey === 'ARP_OFF_ON' && value) {
             this.resetAuditionLatch(slot);
         }
@@ -2587,6 +2631,7 @@ class App {
         this._setOriginalSnapshot(slot, targetTimbre);
 
         if (slot === this.activeSlot) {
+            this.resetSoloMute();
             this.undoStack = [];
             this.redoStack = [];
             this.updateUndoRedoUI();
@@ -2671,6 +2716,7 @@ class App {
             this.midi.saveSettings();
         }
         this._hasDetectedMM2Once = true;
+        this.resetSoloMute();
         this.undoStack = [];
         this.redoStack = [];
         this.updateUndoRedoUI();
