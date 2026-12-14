@@ -80,31 +80,30 @@ header.app-header {
     color: var(--accent-cyan);
 }
 
-.brand-badge {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    padding: 2px 8px;
+.header-github-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
     border-radius: 4px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-}
-
-.brand-badge.app-version-badge {
-    color: var(--accent-cyan);
-    border-color: rgba(0, 210, 255, 0.25);
-    background: rgba(0, 210, 255, 0.05);
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
     text-decoration: none;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-a.brand-badge.app-version-badge[href] {
-    cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
+.header-github-link:hover {
+    color: var(--text-bright);
+    background: var(--bg-card);
+    border-color: var(--border-highlight);
 }
 
-a.brand-badge.app-version-badge[href]:hover {
-    background: rgba(0, 210, 255, 0.15);
-    border-color: rgba(0, 210, 255, 0.55);
+.header-github-link:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+    color: var(--text-bright);
 }
 
 .header-center {

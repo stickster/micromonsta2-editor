@@ -2628,9 +2628,9 @@ class App {
             settingsVer.textContent = `v${App.VERSION}`;
         }
 
-        const headerVer = document.getElementById('app-version-badge');
-        if (headerVer) {
-            headerVer.textContent = `v${App.VERSION} - View on GitHub`;
+        const headerGithub = document.getElementById('header-github-link');
+        if (headerGithub) {
+            headerGithub.title = `MicroMonsta 2 Editor v${App.VERSION} on GitHub`;
         }
 
         this.updateSettingsTelemetry();

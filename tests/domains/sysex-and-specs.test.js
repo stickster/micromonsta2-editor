@@ -128,18 +128,21 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         mockSettingsVer.id = 'settings-app-version';
         document.registerMockElement('settings-app-version', mockSettingsVer);
 
-        const mockHeaderVer = document.createElement('span');
-        mockHeaderVer.id = 'app-version-badge';
-        document.registerMockElement('app-version-badge', mockHeaderVer);
+        const mockHeaderGithub = document.createElement('a');
+        mockHeaderGithub.id = 'header-github-link';
+        document.registerMockElement('header-github-link', mockHeaderGithub);
 
         const appInstance = new App();
         appInstance.buildSettingsUI();
         assertEqual(mockSettingsVer.textContent, `v${App.VERSION}`, 'Settings panel displays current version');
-        assertEqual(mockHeaderVer.textContent, `v${App.VERSION} - View on GitHub`, 'Header badge displays current version');
+        assertEqual(mockHeaderGithub.title, `MicroMonsta 2 Editor v${App.VERSION} on GitHub`, 'Header GitHub link title includes current version');
+
+        document.registerMockElement('settings-app-version', null);
+        document.registerMockElement('header-github-link', null);
 
         if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
             const repoUrl = 'https://github.com/stickster/micromonsta2-editor';
-            for (const badgeId of ['app-version-badge', 'settings-app-version']) {
+            for (const badgeId of ['header-github-link', 'settings-app-version']) {
                 const match = globalThis.INDEX_HTML.match(new RegExp(`<a\\b[^>]*id="${badgeId}"[^>]*>`, 'i'));
                 assert(!!match, `${badgeId} is rendered as an <a> link in index.html`);
                 if (match) {
@@ -148,6 +151,8 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
                     assert(match[0].includes('rel="noopener noreferrer"'), `${badgeId} includes rel="noopener noreferrer"`);
                 }
             }
+            const headerGithubBlock = globalThis.INDEX_HTML.match(/<a\b[^>]*id="header-github-link"[^>]*>[\s\S]*?<\/a>/i);
+            assert(!!headerGithubBlock && headerGithubBlock[0].includes('aria-label=') && headerGithubBlock[0].includes('<svg'), 'Header GitHub link has accessible label and inline SVG icon');
 
             assert(
                 globalThis.INDEX_HTML.includes(`href="css/style.css?v=${App.VERSION}"`),
