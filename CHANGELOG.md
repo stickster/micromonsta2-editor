@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings:** Add option to map computer keyboard keys A-K to active scale degrees.
 
 ### Changed
+- **UI:** Remove dismiss-key hint text from keyboard shortcuts popup footer.
 - **Keyboard:** Flash Oct - and Oct + buttons when adjusted via Z and X keys.
 - **UI:** Replace header version badge with a GitHub repository icon link.
 - **Settings:** Increase MIDI action button contrast and highlight Test Connection when ports lack a verified link.

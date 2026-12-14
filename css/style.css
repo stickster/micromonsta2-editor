@@ -1454,14 +1454,9 @@ main.app-main {
 .shortcuts-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 12px;
     margin-top: 4px;
-}
-
-.shortcuts-dismiss-hint {
-    font-size: 11px;
-    color: var(--text-muted);
 }
 
 .synth-card {
