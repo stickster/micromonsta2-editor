@@ -115,6 +115,7 @@ class App {
 
         this.currentView = 'editor'; // 'editor' | 'librarian' | 'settings'
         this.synthTimbralMode = this._readStorage('mm2_timbral_mode') || 'monotimbral';
+        this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') === 'true';
 
         // Live Editing, History & Compare State
         this.historyManager = new HistoryManager(this);
@@ -2623,6 +2624,12 @@ class App {
             );
         }
 
+        this._bindSettingsToggle(
+            'settings-kbd-scale-degree',
+            this.keyboardScaleDegreeMode,
+            (checked) => this.setKeyboardScaleDegreeMode(checked)
+        );
+
         const settingsVer = document.getElementById('settings-app-version');
         if (settingsVer) {
             settingsVer.textContent = `v${App.VERSION}`;
@@ -2838,6 +2845,14 @@ class App {
         }
     }
 
+    setKeyboardScaleDegreeMode(enabled) {
+        this.keyboardScaleDegreeMode = !!enabled;
+        this._writeStorage('mm2_kbd_scale_degree', this.keyboardScaleDegreeMode ? 'true' : 'false');
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.setScaleDegreeMode === 'function') {
+            this.auditionKeyboard.setScaleDegreeMode(this.keyboardScaleDegreeMode);
+        }
+    }
+
     buildAuditionUI() {
         if (typeof document === 'undefined') return;
         const container = document.getElementById('audition-toolbar-container');
@@ -2846,7 +2861,8 @@ class App {
         this.auditionKeyboard = createKeyboard(
             this.midi,
             (slot) => (slot === 1 ? this.timbreB : (slot === 0 ? this.timbreA : this.activeTimbre)),
-            () => (this.synthTimbralMode === 'monotimbral' ? 12 : 6)
+            () => (this.synthTimbralMode === 'monotimbral' ? 12 : 6),
+            { scaleDegreeMode: this.keyboardScaleDegreeMode }
         );
         if (typeof this.auditionKeyboard.setActivePart === 'function') {
             this.auditionKeyboard.setActivePart(this.activeSlot);

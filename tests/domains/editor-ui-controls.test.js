@@ -971,6 +971,142 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assert(!panicBtnMod.classList.contains('panic-flash'), 'destroy() clears active panic-flash state');
         }
 
+        // Regression test: Optional scale-degree QWERTY mapping follows active KBD_KEY and KBD_SCALE
+        {
+            const scaleMidi = {
+                sentNotes: [],
+                sendNote(note, vel, on) { this.sentNotes.push({ note, vel, on }); },
+                outPort: null,
+                targetChannel: 14
+            };
+            const progA = new MM2Program();
+            progA.setValue('KBD_KEY', 2);   // D
+            progA.setValue('KBD_SCALE', 0); // Ionian (Major): D E F# G A B C# D
+            const progB = new MM2Program();
+            progB.setValue('KBD_KEY', 7);   // G
+            progB.setValue('KBD_SCALE', 0); // Ionian (Major)
+
+            const scaleKbd = createKeyboard(
+                scaleMidi,
+                (slot) => (slot === 1 ? progB : progA),
+                () => 6
+            );
+            scaleKbd.setOctave(3);
+
+            const sendScaleKey = (type, code) => {
+                if (typeof KeyboardEvent !== 'undefined') {
+                    const ev = new KeyboardEvent(type, { code, cancelable: true });
+                    window.dispatchEvent(ev);
+                    return ev.defaultPrevented;
+                }
+                let prevented = false;
+                window.dispatchEvent({
+                    type,
+                    code,
+                    key: '',
+                    preventDefault: () => { prevented = true; }
+                });
+                return prevented;
+            };
+
+            const hintEl = scaleKbd.querySelector('.audition-hint');
+            const hintTextEl = hintEl ? hintEl.querySelector('span') : null;
+            assertEqual(scaleKbd.isScaleDegreeMode(), false, 'Scale-degree mode defaults to false');
+            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Keys: A-K', 'Default hint label reads Keys: A-K');
+
+            // Default chromatic mode ignores KBD_KEY=D
+            scaleMidi.sentNotes = [];
+            assertEqual(sendScaleKey('keydown', 'KeyA'), true, 'Chromatic mode handles KeyA');
+            assertEqual(scaleMidi.sentNotes[0].note, 48, 'Chromatic mode KeyA in Oct 3 plays C3 (48)');
+            sendScaleKey('keyup', 'KeyA');
+            scaleMidi.sentNotes = [];
+            assertEqual(sendScaleKey('keydown', 'KeyW'), true, 'Chromatic mode handles KeyW');
+            assertEqual(scaleMidi.sentNotes[0].note, 49, 'Chromatic mode KeyW in Oct 3 plays C#3 (49)');
+            sendScaleKey('keyup', 'KeyW');
+
+            // Enable scale-degree mode
+            scaleKbd.setScaleDegreeMode(true);
+            assertEqual(scaleKbd.isScaleDegreeMode(), true, 'setScaleDegreeMode(true) enables scale-degree mode');
+            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Scale: A-K', 'Scale-degree hint label reads Scale: A-K');
+
+            // D Major in Oct 3: A=D3(50), S=E3(52), D=F#3(54), F=G3(55), G=A3(57), H=B3(59), J=C#4(61), K=D4(62)
+            const dMajorExpected = [
+                ['KeyA', 50, '14'],
+                ['KeyS', 52, '16'],
+                ['KeyD', 54, '18'],
+                ['KeyF', 55, '19'],
+                ['KeyG', 57, '21'],
+                ['KeyH', 59, '23'],
+                ['KeyJ', 61, '25'],
+                ['KeyK', 62, '26']
+            ];
+            for (const [code, expectedNote, expectedOffset] of dMajorExpected) {
+                scaleMidi.sentNotes = [];
+                assertEqual(sendScaleKey('keydown', code), true, `Scale mode handles ${code}`);
+                assertEqual(scaleMidi.sentNotes[0].note, expectedNote, `D Major ${code} plays MIDI ${expectedNote}`);
+                assertEqual(scaleMidi.sentNotes[0].on, true, `D Major ${code} sends noteOn`);
+                assert(scaleKbd.querySelector(`[data-offset="${expectedOffset}"]`).classList.contains('pressed'), `D Major ${code} highlights key offset ${expectedOffset}`);
+                sendScaleKey('keyup', code);
+            }
+
+            // Sharp/black QWERTY row keys do not trigger chromatic notes in scale-degree mode
+            for (const unusedCode of ['KeyW', 'KeyE', 'KeyT', 'KeyY', 'KeyU']) {
+                scaleMidi.sentNotes = [];
+                assertEqual(
+                    resolveQwertyNote(unusedCode, 3, { scaleDegreeMode: true, program: progA }),
+                    null,
+                    `resolveQwertyNote returns null for ${unusedCode} in scale mode`
+                );
+                sendScaleKey('keydown', unusedCode);
+                assertEqual(scaleMidi.sentNotes.length, 0, `Scale mode ${unusedCode} sends no MIDI noteOn`);
+                assertEqual(scaleKbd.getActiveNotes().length, 0, `Scale mode ${unusedCode} activates no piano notes`);
+                sendScaleKey('keyup', unusedCode);
+            }
+
+            // Switching scale to Aeolian (Minor) updates degrees cleanly (D Minor: F3=53, Bb3=58, C4=60)
+            progA.setValue('KBD_SCALE', 5);
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyD');
+            assertEqual(scaleMidi.sentNotes[0].note, 53, 'D Aeolian KeyD plays F3 (53)');
+            sendScaleKey('keyup', 'KeyD');
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyH');
+            assertEqual(scaleMidi.sentNotes[0].note, 58, 'D Aeolian KeyH plays Bb3 (58)');
+            sendScaleKey('keyup', 'KeyH');
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyJ');
+            assertEqual(scaleMidi.sentNotes[0].note, 60, 'D Aeolian KeyJ plays C4 (60)');
+            sendScaleKey('keyup', 'KeyJ');
+
+            // Part B follows Part B KBD_KEY / KBD_SCALE
+            scaleKbd.setActivePart(1);
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyA');
+            assertEqual(scaleMidi.sentNotes[0].note, 55, 'Part B with KBD_KEY=G plays G3 (55) on KeyA');
+            sendScaleKey('keyup', 'KeyA');
+            scaleKbd.setActivePart(0);
+
+            // Releasing a held key after changing KBD_KEY or disabling scale mode sends noteOff for the original note (50)
+            progA.setValue('KBD_SCALE', 0);
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyA');
+            assertEqual(scaleMidi.sentNotes[0].note, 50, 'KeyA held on D3 (50)');
+            progA.setValue('KBD_KEY', 7);
+            scaleKbd.setScaleDegreeMode(false);
+            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Keys: A-K', 'Disabling scale-degree mode restores Keys: A-K hint');
+            sendScaleKey('keyup', 'KeyA');
+            assertEqual(scaleMidi.sentNotes[1].note, 50, 'KeyA release sends noteOff for original D3 (50) without stuck note');
+            assertEqual(scaleMidi.sentNotes[1].on, false, 'KeyA release sends noteOff event');
+
+            // Back in chromatic mode KeyA returns to C3 (48)
+            scaleMidi.sentNotes = [];
+            sendScaleKey('keydown', 'KeyA');
+            assertEqual(scaleMidi.sentNotes[0].note, 48, 'Chromatic mode restored: KeyA plays C3 (48)');
+            sendScaleKey('keyup', 'KeyA');
+
+            scaleKbd.destroy();
+        }
+
         // Noise Mute & Solo Badges & Right-of-Knob Placement
         const testApp = new App();
         const oscPanel = testApp.createOscillatorPanel(testApp.activeTimbre, () => { });

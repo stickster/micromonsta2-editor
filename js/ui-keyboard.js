@@ -95,6 +95,26 @@ const QWERTY_NOTE_MAP = {
     KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9,
     KeyU: 10, KeyJ: 11, KeyK: 12
 };
+const QWERTY_SCALE_DEGREE_MAP = {
+    KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3,
+    KeyG: 4, KeyH: 5, KeyJ: 6, KeyK: 7
+};
+
+function resolveQwertyNote(code, currentOctave, { scaleDegreeMode = false, program = null } = {}) {
+    if (!scaleDegreeMode) {
+        if (QWERTY_NOTE_MAP[code] === undefined) return null;
+        return (currentOctave + 1) * 12 + QWERTY_NOTE_MAP[code];
+    }
+    if (QWERTY_SCALE_DEGREE_MAP[code] === undefined) return null;
+    const prog = resolveProgram(program);
+    const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
+    const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
+    const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
+    const degree = QWERTY_SCALE_DEGREE_MAP[code];
+    const octOffset = Math.floor(degree / 7);
+    const scaleInterval = intervals[degree % 7];
+    return (currentOctave + 1 + octOffset) * 12 + root + scaleInterval;
+}
 
 function sendChannelMsg(midiManager, statusBase, d1, d2) {
     if (!midiManager || !midiManager.outPort) return;
@@ -305,6 +325,7 @@ function createKeyboardVoiceController({ midiManager, getActiveProgram, getVoice
             return activeSlot;
         },
         getMaxActiveKeys,
+        getProgramForSlot,
         enforceVoiceLimit,
         isAnyLatchActive,
         noteOn,
@@ -399,7 +420,7 @@ function wireKeyboardControls({ controls, container, voiceCtrl, midiManager, get
     return { octDown, octUp, latchBtn, panicBtn };
 }
 
-function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, panicBtn, getCurrentOctave }) {
+function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, panicBtn, getCurrentOctave, isScaleDegreeMode = () => false }) {
     if (typeof window === 'undefined') return () => {};
     const activeQwertyNotes = new Map();
     const flashTimers = new Map();
@@ -446,11 +467,16 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
                 panicBtn.click();
                 flashButton(panicBtn, 'panic-flash');
             }
-        } else if (QWERTY_NOTE_MAP[e.code] !== undefined && !activeQwertyNotes.has(e.code)) {
-            if (e.preventDefault) e.preventDefault();
-            const note = (getCurrentOctave() + 1) * 12 + QWERTY_NOTE_MAP[e.code];
-            activeQwertyNotes.set(e.code, { note, slot: voiceCtrl.getActiveSlot() });
-            voiceCtrl.noteOn(note);
+        } else if (!activeQwertyNotes.has(e.code)) {
+            const note = resolveQwertyNote(e.code, getCurrentOctave(), {
+                scaleDegreeMode: isScaleDegreeMode(),
+                program: typeof voiceCtrl.getProgramForSlot === 'function' ? voiceCtrl.getProgramForSlot() : null
+            });
+            if (note !== null) {
+                if (e.preventDefault) e.preventDefault();
+                activeQwertyNotes.set(e.code, { note, slot: voiceCtrl.getActiveSlot() });
+                voiceCtrl.noteOn(note);
+            }
         }
     };
 
@@ -485,11 +511,12 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
 /**
  * Creates an interactive audition keyboard (Mouse, Touch, and Computer Keyboard QWERTY input)
  */
-function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12) {
+function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12, options = {}) {
     const container = document.createElement('div');
     container.className = 'audition-bar';
 
     let currentOctave = 3;
+    let scaleDegreeMode = !!(options && options.scaleDegreeMode);
     const controls = document.createElement('div');
     controls.className = 'audition-controls';
     controls.innerHTML = `
@@ -593,8 +620,16 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
     kbdArea.className = 'audition-keyboard-area';
     const hint = document.createElement('div');
     hint.className = 'audition-hint';
-    hint.title = 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic';
-    hint.innerHTML = '<svg class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"></rect><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"></path></svg><span>Keys: A-K</span>';
+    hint.innerHTML = '<svg class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"></rect><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"></path></svg>';
+    const hintLabel = document.createElement('span');
+    hint.appendChild(hintLabel);
+    const updateHintText = () => {
+        hintLabel.textContent = scaleDegreeMode ? 'Scale: A-K' : 'Keys: A-K';
+        hint.title = scaleDegreeMode
+            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale), Z/X for octave, Space/L for Latch, Esc for Panic'
+            : 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic';
+    };
+    updateHintText();
     kbdArea.appendChild(hint);
     kbdArea.appendChild(kbdWrapper);
 
@@ -635,10 +670,16 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
         octUp,
         latchBtn,
         panicBtn,
-        getCurrentOctave: () => currentOctave
+        getCurrentOctave: () => currentOctave,
+        isScaleDegreeMode: () => scaleDegreeMode
     });
 
     container.getCurrentOctave = () => currentOctave;
+    container.setScaleDegreeMode = (enabled) => {
+        scaleDegreeMode = !!enabled;
+        updateHintText();
+    };
+    container.isScaleDegreeMode = () => scaleDegreeMode;
     container.setOctave = (oct) => {
         currentOctave = Math.max(0, Math.min(7, oct));
         if (octDisplay) octDisplay.textContent = `Oct ${currentOctave}`;
@@ -671,5 +712,6 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
 
 if (typeof globalThis !== 'undefined') {
     globalThis.computeChorderNotes = computeChorderNotes;
+    globalThis.resolveQwertyNote = resolveQwertyNote;
     globalThis.createKeyboard = createKeyboard;
 }

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Keyboard:** Add L key shortcut to toggle audition piano Latch.
+- **Settings:** Add option to map computer keyboard keys A-K to active scale degrees.
 
 ### Changed
 - **Keyboard:** Flash Oct - and Oct + buttons when adjusted via Z and X keys.

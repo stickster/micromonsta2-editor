@@ -1557,6 +1557,8 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         chkPeriodic.id = 'settings-periodic-check';
         const chkTabSync = document.createElement('input');
         chkTabSync.id = 'settings-tab-sync';
+        const chkScaleDegree = document.createElement('input');
+        chkScaleDegree.id = 'settings-kbd-scale-degree';
         const linkDot = document.createElement('span');
         linkDot.id = 'settings-link-dot';
         const linkState = document.createElement('span');
@@ -1581,6 +1583,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const regIds = [
             ['settings-periodic-check', chkPeriodic],
             ['settings-tab-sync', chkTabSync],
+            ['settings-kbd-scale-degree', chkScaleDegree],
             ['settings-link-dot', linkDot],
             ['settings-link-state', linkState],
             ['settings-fw-value', fwVal],
@@ -1614,6 +1617,23 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(tabSyncCalls.length, 2, 'Tab sync toggle calls setEnabled twice');
             assertEqual(tabSyncCalls[0], false, 'Tab sync disabled');
             assertEqual(tabSyncCalls[1], true, 'Tab sync enabled');
+            const scaleDegreeCalls = [];
+            sApp.auditionKeyboard = { setScaleDegreeMode: (val) => scaleDegreeCalls.push(val) };
+            assertEqual(chkScaleDegree.checked, false, 'Scale-degree keyboard toggle initializes unchecked');
+            chkScaleDegree.checked = true;
+            chkScaleDegree.onchange();
+            assertEqual(sApp.keyboardScaleDegreeMode, true, 'Scale-degree toggle updates app state to true');
+            assertEqual(scaleDegreeCalls[0], true, 'Scale-degree toggle updates auditionKeyboard mode');
+            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'true', 'Scale-degree preference persists in localStorage');
+
+            const restoredApp = new App();
+            assertEqual(restoredApp.keyboardScaleDegreeMode, true, 'New App instance restores scale-degree preference from localStorage');
+
+            chkScaleDegree.checked = false;
+            chkScaleDegree.onchange();
+            assertEqual(sApp.keyboardScaleDegreeMode, false, 'Scale-degree toggle updates app state back to false');
+            assertEqual(scaleDegreeCalls[1], false, 'Scale-degree toggle clears auditionKeyboard mode');
+            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'false', 'Cleared scale-degree preference persists in localStorage');
             assertEqual(notifications.length, 0, 'Toggling Settings checkboxes emits no popup notifications');
 
             // 2. Telemetry and header badge hide firmware info when hardware is inaccessible
@@ -1680,6 +1700,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                     assertEqual(inlineStyles.length, 1, 'Only #midi-permission-banner uses inline style="display: none;" in Settings');
                     const strippedEntities = settingsHtml.replace(/&(?:copy|middot|amp);/g, '');
                     assert(!strippedEntities.includes('&'), 'Settings view contains no unescaped ampersands');
+                    assert(settingsHtml.includes('id="settings-kbd-scale-degree"'), 'Settings includes #settings-kbd-scale-degree checkbox');
                     assert(settingsHtml.includes('open-source'), 'Settings About notes open-source status');
                     assert(
                         settingsHtml.includes('href="https://github.com/stickster/micromonsta2-editor"') && settingsHtml.includes('Source on GitHub'),
