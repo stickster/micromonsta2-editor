@@ -59,8 +59,12 @@ All commit messages MUST follow the [Conventional Commits](https://www.conventio
   - To change or bump the version, edit the `APP_VERSION` string in `js/version.js` and nowhere else.
   - The UI (Settings panel and header badge) loads `App.VERSION` dynamically from `js/version.js`.
   - The `.githooks/pre-commit` hook automatically keeps `package.json` synchronized with `js/version.js`.
-- **Pre-Commit and Pre-Push Gates**:
+- **Git Hooks Configuration (Mandatory)**:
+  - Before creating any commit or pushing, verify that repository hooks are enabled by checking `git config --get core.hooksPath`.
+  - If `core.hooksPath` is not set to `.githooks`, run `git config core.hooksPath .githooks` before committing or pushing. Never bypass hooks with `--no-verify`.
+- **Git Hook Gates (`.githooks/`)**:
   - `.githooks/pre-commit` blocks direct non-merge commits to `release`, keeps `package.json` synced with `js/version.js`, and runs `node tests/cli-runner.js`.
+  - `.githooks/commit-msg` enforces Conventional Commits formatting and subject length limits.
   - `.githooks/pre-push` verifies `package.json` and `js/version.js` are in sync when pushing `main`, and on `release` (and `v*` release tags) requires a version bump relative to `origin/release`, a freshly updated `assets/screenshot.png` relative to `origin/release`, and a matching annotated tag `v<APP_VERSION>` pointing to the pushed commit.
 
 ## 4. Branching & Release Workflow

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Docs:** Update project structure and test paths in README.
+- **Docs:** Require agents to verify and enable `.githooks` before committing or pushing.
 
 ---
 

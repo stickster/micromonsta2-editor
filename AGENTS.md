@@ -14,6 +14,7 @@ All agents working in this repository MUST follow the shared, agent-agnostic rul
 ## Essential Quick Reference
 
 - **Verify changes:** `node tests/cli-runner.js` (or `npm test`)
+- **Git hooks:** Before committing or pushing, verify `git config --get core.hooksPath` is `.githooks` (run `git config core.hooksPath .githooks` if not set).
 - **Changelog:** Add a short, single-line bullet to `## [Unreleased]` in `CHANGELOG.md` for every commit.
 - **Versioning:** Only bump `APP_VERSION` in `js/version.js`; `.githooks/pre-commit` syncs `package.json` automatically.
 - **Model-specific instructions:** See `GEMINI.md` when running as Google Gemini / Gemini CLI.
