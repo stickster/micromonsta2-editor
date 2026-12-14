@@ -99,21 +99,49 @@ const QWERTY_SCALE_DEGREE_MAP = {
     KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3,
     KeyG: 4, KeyH: 5, KeyJ: 6, KeyK: 7
 };
+const QWERTY_UPPER_PASSING_CODES = ['KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'];
+
+/**
+ * Resolves the scale-degree home row (A-K) and dynamic upper passing keys
+ * (W, E, R, T, Y, U, I across whole-step or larger gaps) for the active scale.
+ */
+function resolveScaleDegreeKeyMap(program = null) {
+    const prog = resolveProgram(program);
+    const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
+    const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
+    const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
+
+    const degreeSemitones = [];
+    for (let degree = 0; degree < 8; degree++) {
+        const octOffset = Math.floor(degree / 7);
+        degreeSemitones.push(root + octOffset * 12 + intervals[degree % 7]);
+    }
+
+    const codeToSemitone = new Map();
+    for (const [code, degree] of Object.entries(QWERTY_SCALE_DEGREE_MAP)) {
+        codeToSemitone.set(code, degreeSemitones[degree]);
+    }
+
+    const activeUpperKeys = [];
+    for (let i = 0; i < QWERTY_UPPER_PASSING_CODES.length; i++) {
+        if (degreeSemitones[i + 1] - degreeSemitones[i] >= 2) {
+            const upperCode = QWERTY_UPPER_PASSING_CODES[i];
+            codeToSemitone.set(upperCode, degreeSemitones[i] + 1);
+            activeUpperKeys.push(upperCode.replace('Key', ''));
+        }
+    }
+
+    return { root, scaleIdx, minSemi: root, maxSemi: root + 12, codeToSemitone, activeUpperKeys };
+}
 
 function resolveQwertyNote(code, currentOctave, { scaleDegreeMode = false, program = null } = {}) {
     if (!scaleDegreeMode) {
         if (QWERTY_NOTE_MAP[code] === undefined) return null;
         return (currentOctave + 1) * 12 + QWERTY_NOTE_MAP[code];
     }
-    if (QWERTY_SCALE_DEGREE_MAP[code] === undefined) return null;
-    const prog = resolveProgram(program);
-    const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
-    const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
-    const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
-    const degree = QWERTY_SCALE_DEGREE_MAP[code];
-    const octOffset = Math.floor(degree / 7);
-    const scaleInterval = intervals[degree % 7];
-    return (currentOctave + 1 + octOffset) * 12 + root + scaleInterval;
+    const { codeToSemitone } = resolveScaleDegreeKeyMap(program);
+    const semi = codeToSemitone.get(code);
+    return semi === undefined ? null : (currentOctave + 1) * 12 + semi;
 }
 
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
@@ -132,21 +160,20 @@ function buildShortcutsPianoLayout({ scaleDegreeMode = false, program = null } =
     let scaleIdx = 0;
     let minSemi = 0;
     let maxSemi = 12;
+    let activeUpperKeys = ['W', 'E', 'T', 'Y', 'U'];
 
     if (!scaleDegreeMode) {
         for (const [code, semi] of Object.entries(QWERTY_NOTE_MAP)) {
             bindingBySemitone.set(semi, code.replace('Key', ''));
         }
     } else {
-        const prog = resolveProgram(program);
-        root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
-        scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
-        const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
-        minSemi = root;
-        maxSemi = root + 12;
-        for (const [code, degree] of Object.entries(QWERTY_SCALE_DEGREE_MAP)) {
-            const octOffset = Math.floor(degree / 7);
-            const semi = root + octOffset * 12 + intervals[degree % 7];
+        const mapped = resolveScaleDegreeKeyMap(program);
+        root = mapped.root;
+        scaleIdx = mapped.scaleIdx;
+        minSemi = mapped.minSemi;
+        maxSemi = mapped.maxSemi;
+        activeUpperKeys = mapped.activeUpperKeys;
+        for (const [code, semi] of mapped.codeToSemitone.entries()) {
             bindingBySemitone.set(semi, code.replace('Key', ''));
         }
     }
@@ -169,7 +196,7 @@ function buildShortcutsPianoLayout({ scaleDegreeMode = false, program = null } =
         }
     }
 
-    return { scaleDegreeMode: !!scaleDegreeMode, root, scaleIdx, whiteKeys, blackKeys };
+    return { scaleDegreeMode: !!scaleDegreeMode, root, scaleIdx, activeUpperKeys, whiteKeys, blackKeys };
 }
 
 function sendChannelMsg(midiManager, statusBase, d1, d2) {
@@ -710,7 +737,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     const updateHintText = () => {
         hintLabel.textContent = scaleDegreeMode ? 'Scale: A-K' : 'Keys: A-K';
         hint.title = scaleDegreeMode
-            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts'
+            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale) and W-I (chromatic passing notes), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts'
             : 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts';
     };
     updateHintText();
@@ -798,6 +825,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
 
 if (typeof globalThis !== 'undefined') {
     globalThis.computeChorderNotes = computeChorderNotes;
+    globalThis.resolveScaleDegreeKeyMap = resolveScaleDegreeKeyMap;
     globalThis.resolveQwertyNote = resolveQwertyNote;
     globalThis.buildShortcutsPianoLayout = buildShortcutsPianoLayout;
     globalThis.createKeyboard = createKeyboard;

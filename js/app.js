@@ -2954,13 +2954,14 @@ class App {
         const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
         const keyName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.notes && LOOKUPS.notes[root]) || 'C';
         const scaleName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.scales && LOOKUPS.scales[scaleIdx]) || 'Ionian (Major)';
+        const layout = typeof buildShortcutsPianoLayout === 'function'
+            ? buildShortcutsPianoLayout({ scaleDegreeMode: !!this.keyboardScaleDegreeMode, program: prog })
+            : null;
+        const activeUpperKeys = (layout && layout.activeUpperKeys) ? layout.activeUpperKeys : ['W', 'E', 'T', 'Y', 'U'];
+        const upperList = activeUpperKeys.join(', ');
 
         if (diagram) {
-            if (typeof buildShortcutsPianoLayout === 'function') {
-                const layout = buildShortcutsPianoLayout({
-                    scaleDegreeMode: !!this.keyboardScaleDegreeMode,
-                    program: prog
-                });
+            if (layout) {
                 this._renderShortcutsPianoDiagram(diagram, layout);
             } else if (diagram.classList) {
                 diagram.classList.toggle('scale-mode', !!this.keyboardScaleDegreeMode);
@@ -2968,7 +2969,7 @@ class App {
             diagram.setAttribute(
                 'aria-label',
                 this.keyboardScaleDegreeMode
-                    ? `One-octave piano diagram showing ${keyName} ${scaleName} scale degrees mapped to keys A through K`
+                    ? `One-octave piano diagram showing ${keyName} ${scaleName} scale degrees mapped to keys A through K and chromatic passing keys ${upperList}`
                     : 'One-octave piano diagram showing computer keyboard bindings A through K and W, E, T, Y, U'
             );
         }
@@ -2976,8 +2977,19 @@ class App {
         const noteEl = document.getElementById('shortcuts-piano-mode-note');
         if (noteEl) {
             noteEl.textContent = this.keyboardScaleDegreeMode
-                ? `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8; W, E, T, Y, U are inactive.`
+                ? `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8; ${upperList} play chromatic passing notes.`
                 : 'Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.';
+        }
+
+        const upperKeysEl = document.getElementById('shortcuts-row-upper-keys');
+        if (upperKeysEl) {
+            upperKeysEl.innerHTML = '';
+            for (const keyLabel of activeUpperKeys) {
+                const kbd = document.createElement('kbd');
+                kbd.className = 'shortcut-kbd';
+                kbd.textContent = keyLabel;
+                upperKeysEl.appendChild(kbd);
+            }
         }
 
         const homeDesc = document.getElementById('shortcuts-row-home-desc');
@@ -2986,7 +2998,7 @@ class App {
         }
         const upperDesc = document.getElementById('shortcuts-row-upper-desc');
         if (upperDesc) {
-            upperDesc.textContent = this.keyboardScaleDegreeMode ? 'Inactive in scale-degree mode' : 'Play sharps and flats';
+            upperDesc.textContent = this.keyboardScaleDegreeMode ? 'Play non-scale chromatic notes' : 'Play sharps and flats';
         }
     }
 
@@ -3020,7 +3032,8 @@ class App {
                 return;
             }
             if (e.key === '?' || e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyL' ||
-                (typeof QWERTY_NOTE_MAP !== 'undefined' && QWERTY_NOTE_MAP[e.code] !== undefined)) {
+                (typeof QWERTY_NOTE_MAP !== 'undefined' && QWERTY_NOTE_MAP[e.code] !== undefined) ||
+                (typeof QWERTY_UPPER_PASSING_CODES !== 'undefined' && QWERTY_UPPER_PASSING_CODES.includes(e.code))) {
                 if (e.preventDefault) e.preventDefault();
                 if (e.stopImmediatePropagation) e.stopImmediatePropagation();
             }

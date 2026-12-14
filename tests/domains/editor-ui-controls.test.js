@@ -1049,21 +1049,41 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 sendScaleKey('keyup', code);
             }
 
-            // Sharp/black QWERTY row keys do not trigger chromatic notes in scale-degree mode
-            for (const unusedCode of ['KeyW', 'KeyE', 'KeyT', 'KeyY', 'KeyU']) {
+            // Chromatic passing keys W, E, R, T, Y, U, I reserve dynamically per scale gap
+            // D Major (2,2,1,2,2,2,1) activates W=D#3(51), E=F3(53), T=G#3(56), Y=A#3(58), U=C4(60); R and I are inactive
+            const dMajorPassing = [
+                ['KeyW', 51, '15'],
+                ['KeyE', 53, '17'],
+                ['KeyT', 56, '20'],
+                ['KeyY', 58, '22'],
+                ['KeyU', 60, '24']
+            ];
+            for (const [code, expectedNote, expectedOffset] of dMajorPassing) {
+                scaleMidi.sentNotes = [];
+                assertEqual(
+                    resolveQwertyNote(code, 3, { scaleDegreeMode: true, program: progA }),
+                    expectedNote,
+                    `D Major passing ${code} resolves to MIDI ${expectedNote}`
+                );
+                assertEqual(sendScaleKey('keydown', code), true, `Scale mode handles passing ${code}`);
+                assertEqual(scaleMidi.sentNotes[0].note, expectedNote, `D Major passing ${code} plays MIDI ${expectedNote}`);
+                assert(scaleKbd.querySelector(`[data-offset="${expectedOffset}"]`).classList.contains('pressed'), `D Major passing ${code} highlights key offset ${expectedOffset}`);
+                sendScaleKey('keyup', code);
+            }
+            for (const unusedCode of ['KeyR', 'KeyI']) {
                 scaleMidi.sentNotes = [];
                 assertEqual(
                     resolveQwertyNote(unusedCode, 3, { scaleDegreeMode: true, program: progA }),
                     null,
-                    `resolveQwertyNote returns null for ${unusedCode} in scale mode`
+                    `D Major leaves ${unusedCode} inactive at half-step gap`
                 );
                 sendScaleKey('keydown', unusedCode);
-                assertEqual(scaleMidi.sentNotes.length, 0, `Scale mode ${unusedCode} sends no MIDI noteOn`);
-                assertEqual(scaleKbd.getActiveNotes().length, 0, `Scale mode ${unusedCode} activates no piano notes`);
+                assertEqual(scaleMidi.sentNotes.length, 0, `D Major ${unusedCode} sends no MIDI noteOn`);
+                assertEqual(scaleKbd.getActiveNotes().length, 0, `D Major ${unusedCode} activates no piano notes`);
                 sendScaleKey('keyup', unusedCode);
             }
 
-            // Switching scale to Aeolian (Minor) updates degrees cleanly (D Minor: F3=53, Bb3=58, C4=60)
+            // Switching scale to Aeolian (Minor: 2,1,2,2,1,2,2) updates degrees and shifts passing keys to W, R, T, U, I
             progA.setValue('KBD_SCALE', 5);
             scaleMidi.sentNotes = [];
             sendScaleKey('keydown', 'KeyD');
@@ -1077,6 +1097,23 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             sendScaleKey('keydown', 'KeyJ');
             assertEqual(scaleMidi.sentNotes[0].note, 60, 'D Aeolian KeyJ plays C4 (60)');
             sendScaleKey('keyup', 'KeyJ');
+            scaleMidi.sentNotes = [];
+            assertEqual(resolveQwertyNote('KeyR', 3, { scaleDegreeMode: true, program: progA }), 54, 'D Aeolian reserves KeyR for F#3 (54)');
+            sendScaleKey('keydown', 'KeyR');
+            assertEqual(scaleMidi.sentNotes[0].note, 54, 'D Aeolian KeyR plays F#3 (54)');
+            sendScaleKey('keyup', 'KeyR');
+            scaleMidi.sentNotes = [];
+            assertEqual(resolveQwertyNote('KeyI', 3, { scaleDegreeMode: true, program: progA }), 61, 'D Aeolian reserves KeyI for C#4 (61)');
+            sendScaleKey('keydown', 'KeyI');
+            assertEqual(scaleMidi.sentNotes[0].note, 61, 'D Aeolian KeyI plays C#4 (61)');
+            sendScaleKey('keyup', 'KeyI');
+            for (const unusedCode of ['KeyE', 'KeyY']) {
+                scaleMidi.sentNotes = [];
+                assertEqual(resolveQwertyNote(unusedCode, 3, { scaleDegreeMode: true, program: progA }), null, `D Aeolian leaves ${unusedCode} inactive at half-step gap`);
+                sendScaleKey('keydown', unusedCode);
+                assertEqual(scaleMidi.sentNotes.length, 0, `D Aeolian ${unusedCode} sends no MIDI noteOn`);
+                sendScaleKey('keyup', unusedCode);
+            }
 
             // Part B follows Part B KBD_KEY / KBD_SCALE
             scaleKbd.setActivePart(1);
@@ -2065,6 +2102,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 for (const blackKey of ['W', 'E', 'T', 'Y', 'U']) {
                     assert(dialogHtml.includes(`data-key="${blackKey}"`), `Piano diagram labels black key ${blackKey}`);
                 }
+                assert(dialogHtml.includes('id="shortcuts-row-upper-keys"'), 'Shortcuts popup includes #shortcuts-row-upper-keys');
                 assert(dialogHtml.includes('data-white-count="8"'), 'Piano diagram defaults to data-white-count="8"');
                 assert(!dialogHtml.includes('shortcuts-note-name'), 'Piano diagram omits confusing note-name labels');
                 assert(!dialogHtml.includes('data-note='), 'Piano diagram omits static data-note attributes');
@@ -2096,19 +2134,32 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(chromLayout.blackKeys.length, 5, 'Chromatic layout has 5 black keys');
             assertEqual(chromLayout.blackKeys.map(b => `${b.key}@${b.pos}`).join(','), 'W@1,E@2,T@4,Y@5,U@6', 'Chromatic black keys bind W,E,T,Y,U at pos 1,2,4,5,6');
 
+            assertEqual(chromLayout.activeUpperKeys.join(','), 'W,E,T,Y,U', 'Chromatic layout lists W,E,T,Y,U as active upper keys');
+
             const dMajProg = new MM2Program();
             dMajProg.setValue('KBD_KEY', 2);   // D
             dMajProg.setValue('KBD_SCALE', 0); // Ionian
             const dMajLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: dMajProg });
             assertEqual(dMajLayout.whiteKeys.length, 8, 'D Ionian layout has 8 white keys');
             assertEqual(dMajLayout.whiteKeys.map(w => w.semitone).join(','), '2,4,5,7,9,11,12,14', 'D Ionian white semitones span D..D');
-            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 5).key, null, 'D Ionian natural F (5) is unbound');
-            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 12).key, null, 'D Ionian natural C (12) is unbound');
-            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 6).key, 'D', 'D Ionian binds D to F# (6)');
+            assertEqual(dMajLayout.activeUpperKeys.join(','), 'W,E,T,Y,U', 'D Ionian activates W,E,T,Y,U');
+            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 5).key, 'E', 'D Ionian binds passing E to natural F (5)');
+            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 12).key, 'U', 'D Ionian binds passing U to natural C (12)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 3).key, 'W', 'D Ionian binds passing W to D# (3)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 6).key, 'D', 'D Ionian binds scale degree D to F# (6)');
             assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 6).pos, 3, 'D Ionian F# sits at boundary pos 3');
-            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 13).key, 'J', 'D Ionian binds J to C# (13)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 8).key, 'T', 'D Ionian binds passing T to G# (8)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 10).key, 'Y', 'D Ionian binds passing Y to A# (10)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 13).key, 'J', 'D Ionian binds scale degree J to C# (13)');
             assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 13).pos, 7, 'D Ionian C# sits at boundary pos 7');
-            assertEqual(dMajLayout.blackKeys.filter(b => [3, 8, 10].includes(b.semitone)).every(b => b.key === null), true, 'D Ionian unbound black keys have null key');
+
+            const dMinProg = new MM2Program();
+            dMinProg.setValue('KBD_KEY', 2);   // D
+            dMinProg.setValue('KBD_SCALE', 5); // Aeolian
+            const dMinLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: dMinProg });
+            assertEqual(dMinLayout.activeUpperKeys.join(','), 'W,R,T,U,I', 'D Aeolian activates W,R,T,U,I');
+            assertEqual(dMinLayout.blackKeys.find(b => b.semitone === 6).key, 'R', 'D Aeolian binds passing R to F# (6)');
+            assertEqual(dMinLayout.blackKeys.find(b => b.semitone === 13).key, 'I', 'D Aeolian binds passing I to C# (13)');
 
             const cSharpProg = new MM2Program();
             cSharpProg.setValue('KBD_KEY', 1);   // C#
@@ -2118,12 +2169,16 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(cSharpLayout.blackKeys.length, 6, 'C# Ionian spans 6 black keys');
             assertEqual(cSharpLayout.blackKeys.find(b => b.pos === 1).key, 'A', 'C# Ionian binds A at pos 1');
             assertEqual(cSharpLayout.blackKeys.find(b => b.pos === 8).key, 'K', 'C# Ionian binds K at pos 8');
+            assertEqual(cSharpLayout.whiteKeys.find(w => w.semitone === 2).key, 'W', 'C# Ionian binds passing W to white key D (2)');
+            assertEqual(cSharpLayout.whiteKeys.find(w => w.semitone === 0).key, null, 'C# Ionian left framing white key C (0) stays unbound');
+            assertEqual(cSharpLayout.whiteKeys.find(w => w.semitone === 14).key, null, 'C# Ionian right framing white key D (14) stays unbound');
 
             const fSharpMinProg = new MM2Program();
             fSharpMinProg.setValue('KBD_KEY', 6);   // F#
             fSharpMinProg.setValue('KBD_SCALE', 5); // Aeolian
             const fSharpMinLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: fSharpMinProg });
             assertEqual(fSharpMinLayout.whiteKeys.length, 9, 'F# Aeolian frames root/octave with 9 white keys');
+            assertEqual(fSharpMinLayout.activeUpperKeys.join(','), 'W,R,T,U,I', 'F# Aeolian activates W,R,T,U,I');
             assertEqual(fSharpMinLayout.blackKeys.find(b => b.pos === 1).key, 'A', 'F# Aeolian binds A at pos 1');
             assertEqual(fSharpMinLayout.blackKeys.find(b => b.pos === 8).key, 'K', 'F# Aeolian binds K at pos 8');
 
@@ -2150,8 +2205,16 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                     const boundEntries = [];
                     lo.whiteKeys.forEach(w => { if (w.key) boundEntries.push({ key: w.key, semitone: w.semitone }); });
                     lo.blackKeys.forEach(b => { if (b.key) boundEntries.push({ key: b.key, semitone: b.semitone }); });
-                    assertEqual(boundEntries.length, 8, `Key ${k} Scale ${s} binds 8 degree keys`);
-                    assertEqual(boundEntries.map(e => e.key).sort().join(','), 'A,D,F,G,H,J,K,S', `Key ${k} Scale ${s} binds A..K once each`);
+                    const expectedTotalKeys = 8 + lo.activeUpperKeys.length;
+                    assertEqual(boundEntries.length, expectedTotalKeys, `Key ${k} Scale ${s} binds 8 degrees plus ${lo.activeUpperKeys.length} upper passing keys`);
+                    const semitonesSet = new Set(boundEntries.map(e => e.semitone));
+                    assertEqual(semitonesSet.size, boundEntries.length, `Key ${k} Scale ${s} has zero duplicate semitone bindings`);
+                    for (const homeKey of ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K']) {
+                        assert(boundEntries.some(e => e.key === homeKey), `Key ${k} Scale ${s} binds home key ${homeKey}`);
+                    }
+                    for (const upperKey of lo.activeUpperKeys) {
+                        assert(boundEntries.some(e => e.key === upperKey), `Key ${k} Scale ${s} binds active upper key ${upperKey}`);
+                    }
 
                     for (const entry of boundEntries) {
                         const expectedSemi = resolveQwertyNote(`Key${entry.key}`, 3, { scaleDegreeMode: true, program: exhaustProg }) - 48;
@@ -2204,6 +2267,8 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         pianoModeNote.id = 'shortcuts-piano-mode-note';
         const rowHomeDesc = document.createElement('span');
         rowHomeDesc.id = 'shortcuts-row-home-desc';
+        const rowUpperKeys = document.createElement('span');
+        rowUpperKeys.id = 'shortcuts-row-upper-keys';
         const rowUpperDesc = document.createElement('span');
         rowUpperDesc.id = 'shortcuts-row-upper-desc';
         const dummyInput = document.createElement('input');
@@ -2214,6 +2279,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         document.registerMockElement('shortcuts-piano-diagram', pianoDiagram);
         document.registerMockElement('shortcuts-piano-mode-note', pianoModeNote);
         document.registerMockElement('shortcuts-row-home-desc', rowHomeDesc);
+        document.registerMockElement('shortcuts-row-upper-keys', rowUpperKeys);
         document.registerMockElement('shortcuts-row-upper-desc', rowUpperDesc);
 
         const fireKey = (opts) => {
@@ -2284,6 +2350,10 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             fireKeyUp({ code: 'KeyA', key: 'a' });
             fireKey({ code: 'KeyW', key: 'w' });
             fireKeyUp({ code: 'KeyW', key: 'w' });
+            fireKey({ code: 'KeyR', key: 'r' });
+            fireKeyUp({ code: 'KeyR', key: 'r' });
+            fireKey({ code: 'KeyI', key: 'i' });
+            fireKeyUp({ code: 'KeyI', key: 'i' });
             fireKey({ code: 'KeyZ', key: 'z' });
             fireKey({ code: 'KeyX', key: 'x' });
             fireKey({ code: 'KeyL', key: 'l' });
@@ -2354,11 +2424,12 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(pianoDiagram.getAttribute('data-white-count'), '8', 'D Dorian diagram uses 8 white keys');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-white').length, 8, 'D Dorian diagram renders 8 white keys');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-black').length, 5, 'D Dorian diagram renders 5 black keys');
-            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 8, 'D Dorian diagram renders 8 scale-degree keycaps');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 13, 'D Dorian diagram renders all 13 chromatic/scale keycaps');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'D Dorian diagram renders 0 note-name spans');
-            assert(pianoModeNote.textContent.includes('D Dorian'), 'Piano mode note displays active Key and Scale');
+            assert(pianoModeNote.textContent.includes('D Dorian') && pianoModeNote.textContent.includes('W, R, T, Y, I'), 'Piano mode note displays active Key, Scale, and dynamic upper passing keys');
+            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,R,T,Y,I', 'Scale-degree mode updates #shortcuts-row-upper-keys to W,R,T,Y,I for D Dorian');
             assertEqual(rowHomeDesc.textContent, 'Play scale degrees 1–8', 'Scale-degree mode updates home-row description');
-            assertEqual(rowUpperDesc.textContent, 'Inactive in scale-degree mode', 'Scale-degree mode updates upper-row description');
+            assertEqual(rowUpperDesc.textContent, 'Play non-scale chromatic notes', 'Scale-degree mode updates upper-row description');
             fireKey({ key: 'Escape', code: 'Escape' });
 
             // Sharp/flat root (F# Ionian) renders framing white keys on both sides (9 white keys, 6 black keys)
@@ -2371,11 +2442,17 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(fSharpWhites.length, 9, 'F# Ionian diagram renders 9 framing white keys');
             assertEqual(fSharpWhites[0].querySelector('.shortcuts-keycap'), null, 'F# Ionian left framing white key is unbound');
             assertEqual(fSharpWhites[fSharpWhites.length - 1].querySelector('.shortcuts-keycap'), null, 'F# Ionian right framing white key is unbound');
+            assertEqual(fSharpWhites[1].getAttribute('data-key'), 'W', 'F# Ionian maps passing W to white key G (7)');
+            assertEqual(fSharpWhites[2].getAttribute('data-key'), 'E', 'F# Ionian maps passing E to white key A (9)');
+            assertEqual(fSharpWhites[4].getAttribute('data-key'), 'T', 'F# Ionian maps passing T to white key C (12)');
+            assertEqual(fSharpWhites[5].getAttribute('data-key'), 'Y', 'F# Ionian maps passing Y to white key D (14)');
+            assertEqual(fSharpWhites[6].getAttribute('data-key'), 'U', 'F# Ionian maps passing U to white key E (16)');
             assertEqual(fSharpBlacks.length, 6, 'F# Ionian diagram renders 6 black keys');
             assertEqual(fSharpBlacks.find(b => b.getAttribute('data-pos') === '1').getAttribute('data-key'), 'A', 'F# Ionian binds A at black pos 1');
             assertEqual(fSharpBlacks.find(b => b.getAttribute('data-pos') === '8').getAttribute('data-key'), 'K', 'F# Ionian binds K at black pos 8');
-            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 8, 'F# Ionian diagram renders 8 keycaps');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 13, 'F# Ionian diagram renders all 13 degree and passing keycaps');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'F# Ionian diagram renders 0 note-name spans');
+            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,E,T,Y,U', 'F# Ionian updates #shortcuts-row-upper-keys to W,E,T,Y,U');
             fireKey({ key: 'Escape', code: 'Escape' });
 
             scApp.setKeyboardScaleDegreeMode(false);
@@ -2394,6 +2471,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             document.registerMockElement('shortcuts-piano-diagram', null);
             document.registerMockElement('shortcuts-piano-mode-note', null);
             document.registerMockElement('shortcuts-row-home-desc', null);
+            document.registerMockElement('shortcuts-row-upper-keys', null);
             document.registerMockElement('shortcuts-row-upper-desc', null);
         }
     });
