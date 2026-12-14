@@ -115,7 +115,8 @@ class App {
 
         this.currentView = 'editor'; // 'editor' | 'librarian' | 'settings'
         this.synthTimbralMode = this._readStorage('mm2_timbral_mode') || 'monotimbral';
-        this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') === 'true';
+        this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') !== 'false';
+        this.keyboardKeymapVisible = this._readStorage('mm2_kbd_keymap') === 'true';
 
         // Live Editing, History & Compare State
         this.historyManager = new HistoryManager(this);
@@ -919,6 +920,10 @@ class App {
         if (key === 'ARP_OFF_ON' || (key === 'ARP_LATCH' && !val) || key === 'VCE_UNISON' || key === 'VCE_MODE') {
             this.resetAuditionLatch(this.activeSlot);
         }
+        if ((key === 'KBD_KEY' || key === 'KBD_SCALE') &&
+            this.auditionKeyboard && typeof this.auditionKeyboard.updateKeymapLabels === 'function') {
+            this.auditionKeyboard.updateKeymapLabels();
+        }
         this.refreshVisualizerFor(key);
         if (this.tabSync) {
             this.tabSync.broadcast('PARAM_CHANGE', {
@@ -1671,6 +1676,9 @@ class App {
 
         this.updateTimbralModeUI();
         this.updateUndoRedoUI();
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.updateKeymapLabels === 'function') {
+            this.auditionKeyboard.updateKeymapLabels();
+        }
     }
 
     /**
@@ -2722,6 +2730,10 @@ class App {
                 const chordCard = document.querySelector('.chord-scaler-card');
                 if (chordCard && chordCard.refresh) chordCard.refresh();
             }
+            if ((paramKey === 'KBD_KEY' || paramKey === 'KBD_SCALE') &&
+                this.auditionKeyboard && typeof this.auditionKeyboard.updateKeymapLabels === 'function') {
+                this.auditionKeyboard.updateKeymapLabels();
+            }
 
             const el = (this._paramControlMap && this._paramControlMap.get(paramKey)) ||
                 document.querySelector(`.editor-grid [data-param="${paramKey}"], #prog-tempo-container [data-param="${paramKey}"]`);
@@ -2898,6 +2910,14 @@ class App {
         }
         if (this._shortcutsDialogOpen) {
             this._updateShortcutsPianoModeUI();
+        }
+    }
+
+    setKeyboardKeymapVisible(visible) {
+        this.keyboardKeymapVisible = !!visible;
+        this._writeStorage('mm2_kbd_keymap', this.keyboardKeymapVisible ? 'true' : 'false');
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.setKeymapVisible === 'function') {
+            this.auditionKeyboard.setKeymapVisible(this.keyboardKeymapVisible);
         }
     }
 
@@ -3120,7 +3140,11 @@ class App {
             this.midi,
             (slot) => (slot === 1 ? this.timbreB : (slot === 0 ? this.timbreA : this.activeTimbre)),
             () => (this.synthTimbralMode === 'monotimbral' ? 12 : 6),
-            { scaleDegreeMode: this.keyboardScaleDegreeMode }
+            {
+                scaleDegreeMode: this.keyboardScaleDegreeMode,
+                keymapVisible: this.keyboardKeymapVisible,
+                onKeymapChange: (visible) => this.setKeyboardKeymapVisible(visible)
+            }
         );
         if (typeof this.auditionKeyboard.setActivePart === 'function') {
             this.auditionKeyboard.setActivePart(this.activeSlot);

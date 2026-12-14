@@ -357,9 +357,11 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         const kbd = createKeyboard(mockMidi, () => chorderProg);
         const kbdArea = kbd.querySelector('.audition-keyboard-area');
         assert(kbdArea !== null, 'Keyboard area wrapper exists');
-        assert(kbdArea.children[0].classList.contains('audition-hint'), 'Keys legend is placed immediately to the left of the keyboard');
-        assert(kbdArea.children[1].classList.contains('keyboard-wrapper'), 'Keyboard wrapper follows Keys legend inside keyboard area');
-        assertEqual(kbd.querySelector('.audition-controls').querySelector('.audition-hint'), null, 'Keys legend is not inside audition-controls');
+        assertEqual(kbd.querySelector('.audition-hint'), null, 'Static Scale/Keys pill is removed from audition keyboard');
+        assertEqual(kbdArea.children[0].id, 'kbd-keymap', 'Keymap button is placed immediately to the left of the keyboard');
+        assert(kbdArea.children[0].classList.contains('btn-keymap-toggle'), 'Keymap button uses .btn-keymap-toggle class');
+        assert(kbdArea.children[1].classList.contains('keyboard-wrapper'), 'Keyboard wrapper follows Keymap button inside keyboard area');
+        assertEqual(kbd.querySelector('.audition-controls').querySelector('#kbd-keymap'), null, 'Keymap button is not inside audition-controls');
 
         const panicBtn = kbd.querySelector('#kbd-panic');
         assert(panicBtn !== null, 'MIDI Panic button exists in audition controls');
@@ -1009,12 +1011,19 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 return prevented;
             };
 
-            const hintEl = scaleKbd.querySelector('.audition-hint');
-            const hintTextEl = hintEl ? hintEl.querySelector('span') : null;
-            assertEqual(scaleKbd.isScaleDegreeMode(), false, 'Scale-degree mode defaults to false');
-            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Keys: A-K', 'Default hint label reads Keys: A-K');
+            const keymapBtn = scaleKbd.querySelector('#kbd-keymap');
+            const keymapBadge = keymapBtn ? keymapBtn.querySelector('.toggle-state-badge') : null;
+            assertEqual(scaleKbd.querySelector('.audition-hint'), null, 'Static audition-hint pill is not rendered');
+            assertEqual(scaleKbd.isScaleDegreeMode(), true, 'Scale-degree mode defaults to true');
+            assertEqual(scaleKbd.isKeymapVisible(), false, 'Interactive piano Keymap overlay defaults to false');
+            assert(keymapBtn !== null && keymapBadge !== null, 'Keymap toggle button and ON/OFF badge exist');
+            assertEqual(keymapBtn.getAttribute('aria-pressed'), 'false', 'Keymap button aria-pressed starts false');
+            assertEqual(keymapBadge.textContent, 'OFF', 'Keymap badge starts OFF');
+            assertEqual(scaleKbd.querySelectorAll('.piano-keymap-label').length, 0, 'Piano renders no keycap labels while Keymap is OFF');
 
-            // Default chromatic mode ignores KBD_KEY=D
+            // Disabling scale-degree mode uses chromatic C3..C4 ignoring KBD_KEY=D
+            scaleKbd.setScaleDegreeMode(false);
+            assertEqual(scaleKbd.isScaleDegreeMode(), false, 'setScaleDegreeMode(false) disables scale-degree mode');
             scaleMidi.sentNotes = [];
             assertEqual(sendScaleKey('keydown', 'KeyA'), true, 'Chromatic mode handles KeyA');
             assertEqual(scaleMidi.sentNotes[0].note, 48, 'Chromatic mode KeyA in Oct 3 plays C3 (48)');
@@ -1024,10 +1033,9 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(scaleMidi.sentNotes[0].note, 49, 'Chromatic mode KeyW in Oct 3 plays C#3 (49)');
             sendScaleKey('keyup', 'KeyW');
 
-            // Enable scale-degree mode
+            // Re-enable scale-degree mode
             scaleKbd.setScaleDegreeMode(true);
             assertEqual(scaleKbd.isScaleDegreeMode(), true, 'setScaleDegreeMode(true) enables scale-degree mode');
-            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Scale: A-K', 'Scale-degree hint label reads Scale: A-K');
 
             // D Major in Oct 3: A=D3(50), S=E3(52), D=F#3(54), F=G3(55), G=A3(57), H=B3(59), J=C#4(61), K=D4(62)
             const dMajorExpected = [
@@ -1115,8 +1123,24 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 sendScaleKey('keyup', unusedCode);
             }
 
-            // Part B follows Part B KBD_KEY / KBD_SCALE
+            // Keymap toggle button shows/hides discernible key mappings on interactive piano keys
+            keymapBtn.click();
+            assertEqual(scaleKbd.isKeymapVisible(), true, 'Clicking Keymap toggles interactive keycap overlay ON');
+            assertEqual(keymapBtn.getAttribute('aria-pressed'), 'true', 'Keymap aria-pressed updates to true');
+            assertEqual(keymapBadge.textContent, 'ON', 'Keymap badge updates to ON');
+            assert(scaleKbd.classList.contains('keymap-visible'), 'Keyboard container gains .keymap-visible class');
+            // Currently progA is D Aeolian (2,1,2,2,1,2,2): A@14, W@15, S@16, D@17, R@18, F@19, T@20, G@21, H@22, U@23, J@24, I@25, K@26
+            assertEqual(scaleKbd.querySelectorAll('.piano-keymap-label').length, 13, 'D Aeolian Keymap ON renders 13 piano key labels');
+            assertEqual(scaleKbd.querySelector('[data-offset="14"]').getAttribute('data-keymap'), 'A', 'D Aeolian Keymap maps A to offset 14 (D)');
+            assertEqual(scaleKbd.querySelector('[data-offset="18"]').getAttribute('data-keymap'), 'R', 'D Aeolian Keymap maps R to black key offset 18 (F#)');
+            assertEqual(scaleKbd.querySelector('[data-offset="24"]').getAttribute('data-keymap'), 'J', 'D Aeolian Keymap maps J to white key offset 24 (C)');
+            assertEqual(scaleKbd.querySelector('[data-offset="25"]').getAttribute('data-keymap'), 'I', 'D Aeolian Keymap maps I to black key offset 25 (C#)');
+            assertEqual(scaleKbd.querySelector('[data-offset="26"]').getAttribute('data-keymap'), 'K', 'D Aeolian Keymap maps K to white key offset 26 (D)');
+
+            // Part B follows Part B KBD_KEY / KBD_SCALE and updates interactive Keymap labels
             scaleKbd.setActivePart(1);
+            assertEqual(scaleKbd.querySelector('[data-offset="19"]').getAttribute('data-keymap'), 'A', 'Part B G Ionian Keymap moves A to offset 19 (G)');
+            assertEqual(scaleKbd.querySelector('[data-offset="30"]').getAttribute('data-keymap'), 'J', 'Part B G Ionian Keymap moves J to black key offset 30 (F#)');
             scaleMidi.sentNotes = [];
             sendScaleKey('keydown', 'KeyA');
             assertEqual(scaleMidi.sentNotes[0].note, 55, 'Part B with KBD_KEY=G plays G3 (55) on KeyA');
@@ -1130,7 +1154,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(scaleMidi.sentNotes[0].note, 50, 'KeyA held on D3 (50)');
             progA.setValue('KBD_KEY', 7);
             scaleKbd.setScaleDegreeMode(false);
-            assertEqual(hintTextEl ? hintTextEl.textContent : '', 'Keys: A-K', 'Disabling scale-degree mode restores Keys: A-K hint');
+            assertEqual(scaleKbd.querySelector('[data-offset="12"]').getAttribute('data-keymap'), 'A', 'Chromatic Keymap moves A to middle C (12)');
+            assertEqual(scaleKbd.querySelector('[data-offset="13"]').getAttribute('data-keymap'), 'W', 'Chromatic Keymap moves W to C# (13)');
+            assertEqual(scaleKbd.querySelector('[data-offset="25"]').querySelector('.piano-keymap-label'), null, 'Chromatic Keymap clears upper-octave offsets beyond C4');
+            keymapBtn.click();
+            assertEqual(scaleKbd.isKeymapVisible(), false, 'Second click turns Keymap OFF');
+            assertEqual(keymapBadge.textContent, 'OFF', 'Keymap badge returns to OFF');
+            assertEqual(scaleKbd.querySelectorAll('.piano-keymap-label').length, 0, 'Keymap OFF removes all piano key labels');
             sendScaleKey('keyup', 'KeyA');
             assertEqual(scaleMidi.sentNotes[1].note, 50, 'KeyA release sends noteOff for original D3 (50) without stuck note');
             assertEqual(scaleMidi.sentNotes[1].on, false, 'KeyA release sends noteOff event');
@@ -2321,6 +2351,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         };
 
         try {
+            scApp.setKeyboardScaleDegreeMode(false);
             scApp.setupKeyboardShortcuts();
             assertEqual(scKbd.isQwertyEnabled(), true, 'QWERTY keyboard starts enabled');
             assertEqual(scApp.isShortcutsDialogOpen(), false, 'Shortcuts dialog starts closed');
@@ -2456,7 +2487,11 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             fireKey({ key: 'Escape', code: 'Escape' });
 
             scApp.setKeyboardScaleDegreeMode(false);
-            window.localStorage.setItem('mm2_kbd_scale_degree', 'false');
+            if (typeof window.localStorage.removeItem === 'function') {
+                window.localStorage.removeItem('mm2_kbd_scale_degree');
+            } else {
+                window.localStorage.setItem('mm2_kbd_scale_degree', 'true');
+            }
 
             // Typing '?' inside an INPUT must not open the popup
             document.activeElement = dummyInput;

@@ -627,7 +627,9 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     container.className = 'audition-bar';
 
     let currentOctave = 3;
-    let scaleDegreeMode = !!(options && options.scaleDegreeMode);
+    let scaleDegreeMode = (options && options.scaleDegreeMode !== undefined) ? !!options.scaleDegreeMode : true;
+    let keymapVisible = !!(options && options.keymapVisible);
+    const onKeymapChange = (options && typeof options.onKeymapChange === 'function') ? options.onKeymapChange : null;
     const controls = document.createElement('div');
     controls.className = 'audition-controls';
     controls.innerHTML = `
@@ -729,19 +731,67 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
 
     const kbdArea = document.createElement('div');
     kbdArea.className = 'audition-keyboard-area';
-    const hint = document.createElement('div');
-    hint.className = 'audition-hint';
-    hint.innerHTML = '<svg class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"></rect><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"></path></svg>';
-    const hintLabel = document.createElement('span');
-    hint.appendChild(hintLabel);
-    const updateHintText = () => {
-        hintLabel.textContent = scaleDegreeMode ? 'Scale: A-K' : 'Keys: A-K';
-        hint.title = scaleDegreeMode
-            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale) and W-I (chromatic passing notes), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts'
-            : 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts';
+    const { button: keymapBtn, setOn: setKeymapBtnState } = createToggleButtonElement({
+        label: 'Keymap',
+        title: 'Show or hide computer keyboard key mappings on the audition piano (? for shortcuts)',
+        className: 'btn-param-toggle btn-keymap-toggle',
+        id: 'kbd-keymap',
+        showStateBadge: true,
+        initialOn: keymapVisible
+    });
+
+    const updateKeymapLabels = () => {
+        container.classList.toggle('keymap-visible', keymapVisible);
+        keyElements.forEach((keyEl) => {
+            if (typeof keyEl.removeAttribute === 'function') {
+                keyEl.removeAttribute('data-keymap');
+            } else if (keyEl.attributes && typeof keyEl.attributes.delete === 'function') {
+                keyEl.attributes.delete('data-keymap');
+            }
+            keyEl.innerHTML = '';
+        });
+
+        if (!keymapVisible) return;
+
+        const program = typeof voiceCtrl.getProgramForSlot === 'function' ? voiceCtrl.getProgramForSlot() : null;
+        let entries;
+        if (scaleDegreeMode) {
+            entries = resolveScaleDegreeKeyMap(program).codeToSemitone.entries();
+        } else {
+            entries = Object.entries(QWERTY_NOTE_MAP);
+        }
+
+        for (const [code, semi] of entries) {
+            const offset = 12 + semi;
+            const keyEl = keyElements.get(offset);
+            if (!keyEl) continue;
+            const keyLabel = code.replace('Key', '');
+            keyEl.setAttribute('data-keymap', keyLabel);
+            const labelEl = document.createElement('span');
+            labelEl.className = 'piano-keymap-label';
+            labelEl.setAttribute('aria-hidden', 'true');
+            labelEl.textContent = keyLabel;
+            keyEl.appendChild(labelEl);
+        }
     };
-    updateHintText();
-    kbdArea.appendChild(hint);
+
+    keymapBtn.addEventListener('click', (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        setKeymapVisible(!keymapVisible, { notify: true });
+        if (typeof keymapBtn.blur === 'function') keymapBtn.blur();
+    });
+
+    function setKeymapVisible(visible, { notify = false } = {}) {
+        keymapVisible = !!visible;
+        setKeymapBtnState(keymapVisible);
+        updateKeymapLabels();
+        if (notify && onKeymapChange) {
+            onKeymapChange(keymapVisible);
+        }
+    }
+
+    updateKeymapLabels();
+    kbdArea.appendChild(keymapBtn);
     kbdArea.appendChild(kbdWrapper);
 
     container.appendChild(controls);
@@ -788,9 +838,12 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     container.getCurrentOctave = () => currentOctave;
     container.setScaleDegreeMode = (enabled) => {
         scaleDegreeMode = !!enabled;
-        updateHintText();
+        updateKeymapLabels();
     };
     container.isScaleDegreeMode = () => scaleDegreeMode;
+    container.setKeymapVisible = (visible) => setKeymapVisible(visible, { notify: false });
+    container.isKeymapVisible = () => keymapVisible;
+    container.updateKeymapLabels = updateKeymapLabels;
     container.setOctave = (oct) => {
         currentOctave = Math.max(0, Math.min(7, oct));
         if (octDisplay) octDisplay.textContent = `Oct ${currentOctave}`;
@@ -803,6 +856,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
             latchBtn.classList.toggle('active', voiceCtrl.getState().latchActive);
         }
         updateKeyboardHighlights();
+        updateKeymapLabels();
     };
     container.getActivePart = () => voiceCtrl.getActiveSlot();
     container.noteOn = voiceCtrl.noteOn;

@@ -1619,21 +1619,43 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(tabSyncCalls[1], true, 'Tab sync enabled');
             const scaleDegreeCalls = [];
             sApp.auditionKeyboard = { setScaleDegreeMode: (val) => scaleDegreeCalls.push(val) };
-            assertEqual(chkScaleDegree.checked, false, 'Scale-degree keyboard toggle initializes unchecked');
-            chkScaleDegree.checked = true;
-            chkScaleDegree.onchange();
-            assertEqual(sApp.keyboardScaleDegreeMode, true, 'Scale-degree toggle updates app state to true');
-            assertEqual(scaleDegreeCalls[0], true, 'Scale-degree toggle updates auditionKeyboard mode');
-            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'true', 'Scale-degree preference persists in localStorage');
-
-            const restoredApp = new App();
-            assertEqual(restoredApp.keyboardScaleDegreeMode, true, 'New App instance restores scale-degree preference from localStorage');
-
+            assertEqual(sApp.keyboardScaleDegreeMode, true, 'Scale-degree keyboard mode defaults to true');
+            assertEqual(chkScaleDegree.checked, true, 'Scale-degree keyboard toggle initializes checked by default');
             chkScaleDegree.checked = false;
             chkScaleDegree.onchange();
-            assertEqual(sApp.keyboardScaleDegreeMode, false, 'Scale-degree toggle updates app state back to false');
-            assertEqual(scaleDegreeCalls[1], false, 'Scale-degree toggle clears auditionKeyboard mode');
-            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'false', 'Cleared scale-degree preference persists in localStorage');
+            assertEqual(sApp.keyboardScaleDegreeMode, false, 'Scale-degree toggle updates app state to false');
+            assertEqual(scaleDegreeCalls[0], false, 'Scale-degree toggle updates auditionKeyboard mode to false');
+            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'false', 'Disabled scale-degree preference persists in localStorage');
+
+            const restoredOffApp = new App();
+            assertEqual(restoredOffApp.keyboardScaleDegreeMode, false, 'New App instance restores disabled scale-degree preference from localStorage');
+
+            chkScaleDegree.checked = true;
+            chkScaleDegree.onchange();
+            assertEqual(sApp.keyboardScaleDegreeMode, true, 'Scale-degree toggle updates app state back to true');
+            assertEqual(scaleDegreeCalls[1], true, 'Scale-degree toggle enables auditionKeyboard mode');
+            assertEqual(window.localStorage.getItem('mm2_kbd_scale_degree'), 'true', 'Enabled scale-degree preference persists in localStorage');
+
+            // Keymap visibility preference persists across App instances and parameter changes refresh labels
+            let keymapVisibleCalls = [];
+            let keymapRefreshCalls = 0;
+            sApp.auditionKeyboard = {
+                setScaleDegreeMode: () => {},
+                setKeymapVisible: (v) => keymapVisibleCalls.push(v),
+                updateKeymapLabels: () => { keymapRefreshCalls++; }
+            };
+            assertEqual(sApp.keyboardKeymapVisible, false, 'Interactive keyboard keymap overlay defaults to false');
+            sApp.setKeyboardKeymapVisible(true);
+            assertEqual(keymapVisibleCalls[0], true, 'setKeyboardKeymapVisible(true) updates auditionKeyboard');
+            assertEqual(window.localStorage.getItem('mm2_kbd_keymap'), 'true', 'Keymap preference persists in localStorage');
+            assertEqual(new App().keyboardKeymapVisible, true, 'New App instance restores keymap visibility from localStorage');
+            sApp.tabSync.broadcast = () => {};
+            sApp.onParameterChanged('KBD_KEY', 4);
+            assertEqual(keymapRefreshCalls, 1, 'Changing KBD_KEY refreshes interactive keyboard keymap labels');
+            sApp.applyRemoteParamChange('KBD_SCALE', 1, 0);
+            assertEqual(keymapRefreshCalls, 2, 'Applying remote KBD_SCALE refreshes interactive keyboard keymap labels');
+            sApp.setKeyboardKeymapVisible(false);
+            assertEqual(window.localStorage.getItem('mm2_kbd_keymap'), 'false', 'Cleared keymap preference persists in localStorage');
             assertEqual(notifications.length, 0, 'Toggling Settings checkboxes emits no popup notifications');
 
             // 2. Telemetry and header badge hide firmware info when hardware is inaccessible
