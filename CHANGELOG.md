@@ -7,32 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.9.0] - 2026-12-14
+
 ### Added
-- **UI:** Add keyboard shortcuts popup bound to ? with 1-octave piano diagram and modal key suspension.
-- **Keyboard:** Add L key shortcut to toggle audition piano Latch.
-- **Settings:** Add option to map computer keyboard keys A-K to active scale degrees.
+- **UI:** Add MicroMonsta 2 hardware insect favicon (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
+- **UI:** Add keyboard shortcuts popup bound to `?` with dynamic 1-octave piano diagram and modal key suspension.
+- **Keyboard:** Map `A`–`K` to active scale degrees by default (with `W`–`I` chromatic passing keys) and add a `Keymap` piano overlay toggle.
+- **Keyboard:** Add `L` key shortcut to toggle audition piano Latch.
 
 ### Changed
-- **Keyboard:** Default scale-degree mapping to On and replace the Scale: A-K pill with a Keymap toggle showing piano key overlays.
-- **UI:** Remove redundant ? keycap pill from keyboard shortcuts popup header.
-- **UI:** Remove dismiss-key hint text from keyboard shortcuts popup footer.
-- **Keyboard:** Flash Oct - and Oct + buttons when adjusted via Z and X keys.
+- **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry, quiet toggles, open-source GitHub links, and higher-contrast MIDI buttons.
 - **UI:** Replace header version badge with a GitHub repository icon link.
-- **Settings:** Increase MIDI action button contrast and highlight Test Connection when ports lack a verified link.
-- **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry and quiet checkbox toggles.
-- **Settings:** Note open-source status and add GitHub source, releases, and issue links in About.
-
-### Removed
-- **Settings:** Remove redundant MIDI port summary line from the telemetry readout.
+- **Keyboard:** Flash `Oct -` and `Oct +` buttons when adjusted via `Z` and `X` keys.
 
 ### Fixed
-- **UI:** Show W-I range for Play chromatic notes and simplify A-K label to Play scale degrees in shortcuts popup.
-- **Keyboard:** Reserve W, E, R, T, Y, U, and I dynamically for chromatic passing notes in scale-degree mode and reflect them in the shortcuts popup.
-- **UI:** Improve shortcut popup piano contrast, drop note names, and map active scale degrees with framed sharp/flat keys.
-- **Keyboard:** Remove O and L keys from audition piano note playback.
-- **Keyboard:** Move MIDI Panic shortcut to Esc with Panic button flash feedback.
-- **UI:** Hide firmware version indicators when MicroMonsta 2 hardware cannot be accessed.
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.
+- **UI:** Hide firmware version indicators when MicroMonsta 2 hardware cannot be accessed.
+- **Keyboard:** Move MIDI Panic shortcut to `Esc` with Panic button flash feedback, and remove `O` and `L` note playback.
 
 ---
 
