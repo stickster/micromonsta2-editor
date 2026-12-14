@@ -1739,4 +1739,231 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [77] Part B Fetch Monotimbral Mode Warning Dialog Tests ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            const dlgMatch = globalThis.INDEX_HTML.match(/<dialog id="part-b-monotimbral-dialog"[\s\S]*?<\/dialog>/i);
+            assert(!!dlgMatch, 'index.html includes #part-b-monotimbral-dialog');
+            if (dlgMatch) {
+                const dlgHtml = dlgMatch[0];
+                assert(dlgHtml.includes('aria-labelledby="part-b-monotimbral-title"'), 'Dialog uses aria-labelledby');
+                assert(dlgHtml.includes('id="part-b-monotimbral-desc"'), 'Dialog includes description element');
+                assert(dlgHtml.includes('value="save"'), 'Dialog includes Save .syx option');
+                assert(dlgHtml.includes('value="store"'), 'Dialog includes Store in Bank option');
+                assert(dlgHtml.includes('value="nothing"'), 'Dialog includes Do Nothing option');
+                assert(dlgHtml.includes('value="abort"'), 'Dialog includes Abort option');
+                assert(!dlgHtml.includes('&'), 'Part B monotimbral dialog contains no ampersands');
+            }
+        }
+
+        const makeMonoFetchApp = () => {
+            const testApp = new App();
+            if (testApp.tabSync) {
+                testApp.tabSync.destroy();
+                testApp.tabSync = null;
+            }
+            testApp.midi.saveSettings = () => { };
+            testApp.librarian.saveAllBanks = () => { };
+            testApp.librarian.banks = [new MM2Bank('User Bank', 0)];
+            testApp.librarian.activeBankIndex = 0;
+            testApp.modeProbeTimeoutMs = 25;
+            testApp.midi.inPort = { id: 'mm2-in', name: 'MicroMonsta 2' };
+            testApp.midi.hardwareResponsive = true;
+            testApp.setTimbralMode('bitimbral');
+            testApp.selectPart(1);
+            testApp.timbreA.name = 'PART_A';
+            testApp.timbreB.name = 'MY_PARTB';
+            testApp.timbreB.setValue('FILTER_FREQ', 142);
+            testApp.updateSyncStatus('modified');
+            return testApp;
+        };
+
+        const mockDesc = { textContent: '' };
+        let nextChoice = 'abort';
+        let modalCount = 0;
+        const listeners = {};
+        const mockDialog = {
+            open: false,
+            returnValue: '',
+            addEventListener: (ev, fn) => { listeners[ev] = fn; },
+            removeEventListener: (ev, fn) => { if (listeners[ev] === fn) delete listeners[ev]; },
+            showModal: () => {
+                modalCount++;
+                mockDialog.returnValue = nextChoice;
+                if (listeners.close) listeners.close();
+            }
+        };
+        document.registerMockElement('part-b-monotimbral-dialog', mockDialog);
+        document.registerMockElement('part-b-monotimbral-desc', mockDesc);
+
+        try {
+            // 1. Abort preserves Part B view and bitimbral mode without marking hardware offline
+            const abortApp = makeMonoFetchApp();
+            const partAPatch = new MM2Program();
+            partAPatch.name = 'HW_MONO';
+            let hwMode = 'monotimbral';
+            abortApp.midi.outPort = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41 && hwMode !== 'offline') {
+                        setTimeout(() => abortApp.midi.handleCompleteSysEx(partAPatch.toSysEx(-1)), 5);
+                    }
+                }
+            };
+            const notifications = [];
+            abortApp.showNotification = (msg, type) => notifications.push({ msg, type });
+
+            nextChoice = 'abort';
+            modalCount = 0;
+            abortApp.fetchActiveProgram();
+            await wait(90);
+            assertEqual(modalCount, 1, 'Abort case shows Part B monotimbral warning dialog');
+            assert(mockDesc.textContent.includes('MY_PARTB'), 'Dialog description includes Part B patch name');
+            assertEqual(abortApp.synthTimbralMode, 'bitimbral', 'Abort keeps app in bitimbral mode');
+            assertEqual(abortApp.activeSlot, 1, 'Abort keeps user on Part B');
+            assertEqual(abortApp.midi.hardwareResponsive, true, 'Hardware remains responsive when monotimbral Part A replies');
+            assertEqual(abortApp.syncStatus, 'modified', 'Abort restores pre-fetch syncStatus');
+            assertEqual(abortApp.timbreA.name, 'PART_A', 'Abort leaves Part A untouched');
+
+            // 2. Dismissing dialog (Esc -> null) acts as Abort
+            nextChoice = '';
+            modalCount = 0;
+            abortApp.fetchActiveProgram();
+            await wait(90);
+            assertEqual(modalCount, 1, 'Esc dismissal opens dialog once');
+            assertEqual(abortApp.synthTimbralMode, 'bitimbral', 'Esc dismissal keeps bitimbral mode');
+            assertEqual(abortApp.activeSlot, 1, 'Esc dismissal keeps Part B active');
+
+            // 3. Do Nothing switches to monotimbral mode (Part A) without saving/storing
+            const nothingApp = makeMonoFetchApp();
+            let exportedPrograms = [];
+            nothingApp.librarian.exportProgramFile = (prog) => exportedPrograms.push(prog.clone());
+            nothingApp.midi.outPort = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41) {
+                        setTimeout(() => nothingApp.midi.handleCompleteSysEx(partAPatch.toSysEx(-1)), 5);
+                    }
+                }
+            };
+            nothingApp.showNotification = () => { };
+            nextChoice = 'nothing';
+            modalCount = 0;
+            nothingApp.fetchActiveProgram();
+            await wait(90);
+            assertEqual(modalCount, 1, 'Do Nothing shows warning dialog');
+            assertEqual(nothingApp.synthTimbralMode, 'monotimbral', 'Do Nothing moves app to monotimbral mode');
+            assertEqual(nothingApp.activeSlot, 0, 'Do Nothing switches active slot to Part A');
+            assertEqual(exportedPrograms.length, 0, 'Do Nothing does not export .syx');
+            assertEqual(nothingApp.librarian.activeBank.length, 0, 'Do Nothing does not store in bank');
+            assertEqual(nothingApp.syncStatus, 'modified', 'Do Nothing restores syncStatus cleanly');
+
+            // 4. Save .syx exports Part B and switches to monotimbral mode
+            const saveApp = makeMonoFetchApp();
+            exportedPrograms = [];
+            saveApp.librarian.exportProgramFile = (prog, fileName, fwVer, fwId) => {
+                exportedPrograms.push({ prog: prog.clone(), fileName, fwVer, fwId });
+            };
+            saveApp.midi.outPort = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41) {
+                        setTimeout(() => saveApp.midi.handleCompleteSysEx(partAPatch.toSysEx(-1)), 5);
+                    }
+                }
+            };
+            saveApp.showNotification = () => { };
+            nextChoice = 'save';
+            modalCount = 0;
+            saveApp.fetchActiveProgram();
+            await wait(90);
+            assertEqual(modalCount, 1, 'Save .syx shows warning dialog');
+            assertEqual(exportedPrograms.length, 1, 'Save .syx exports one program');
+            assertEqual(exportedPrograms[0].prog.name, 'MY_PARTB', 'Save .syx exports Part B program');
+            assertEqual(exportedPrograms[0].prog.getValue('FILTER_FREQ'), 142, 'Save .syx preserves Part B parameters');
+            assertEqual(saveApp.synthTimbralMode, 'monotimbral', 'Save .syx moves app to monotimbral mode');
+            assertEqual(saveApp.activeSlot, 0, 'Save .syx switches active slot to Part A');
+
+            // 5. Store in Bank stores Part B in active bank and switches to monotimbral mode
+            const storeApp = makeMonoFetchApp();
+            storeApp.midi.outPort = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41) {
+                        setTimeout(() => storeApp.midi.handleCompleteSysEx(partAPatch.toSysEx(-1)), 5);
+                    }
+                }
+            };
+            storeApp.showNotification = () => { };
+            nextChoice = 'store';
+            modalCount = 0;
+            storeApp.fetchActiveProgram();
+            await wait(90);
+            assertEqual(modalCount, 1, 'Store in Bank shows warning dialog');
+            assertEqual(storeApp.librarian.activeBank.length, 1, 'Store in Bank adds Part B to active bank');
+            assertEqual(storeApp.librarian.activeBank.getProgram(0).name, 'MY_PARTB', 'Stored patch matches Part B name');
+            assertEqual(storeApp.librarian.activeBank.getProgram(0).getValue('FILTER_FREQ'), 142, 'Stored patch preserves Part B parameters');
+            assertEqual(storeApp.synthTimbralMode, 'monotimbral', 'Store in Bank moves app to monotimbral mode');
+            assertEqual(storeApp.activeSlot, 0, 'Store in Bank switches active slot to Part A');
+
+            // 6. Genuinely disconnected/unresponsive hardware does not show warning dialog and marks failed
+            const deadApp = makeMonoFetchApp();
+            deadApp.midi.outPort = { id: 'mm2-out', name: 'MicroMonsta 2', send: () => { } };
+            deadApp.showNotification = () => { };
+            modalCount = 0;
+            nextChoice = 'nothing';
+            deadApp.fetchActiveProgram();
+            await wait(140);
+            assertEqual(modalCount, 0, 'Unresponsive hardware does not show monotimbral Part B dialog');
+            assertEqual(deadApp.midi.hardwareResponsive, false, 'Unresponsive hardware is marked unresponsive');
+            assertEqual(deadApp.syncStatus, 'failed', 'Unresponsive hardware sets syncStatus to failed');
+            assertEqual(deadApp.synthTimbralMode, 'bitimbral', 'Unresponsive hardware leaves timbral mode unchanged');
+            assertEqual(deadApp.activeSlot, 1, 'Unresponsive hardware leaves activeSlot on Part B');
+
+            // 6b. Retries Part A once if first Part A probe attempt is missed
+            const retryApp = makeMonoFetchApp();
+            let partACount = 0;
+            retryApp.midi.outPort = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41) {
+                        partACount++;
+                        if (partACount >= 2) {
+                            setTimeout(() => retryApp.midi.handleCompleteSysEx(partAPatch.toSysEx(-1)), 5);
+                        }
+                    }
+                }
+            };
+            retryApp.showNotification = () => { };
+            modalCount = 0;
+            nextChoice = 'nothing';
+            retryApp.fetchActiveProgram();
+            await wait(120);
+            assertEqual(partACount, 2, 'Part A probe retries once before declaring hardware unresponsive');
+            assertEqual(modalCount, 1, 'Retry recovery still opens Part B monotimbral warning dialog');
+            assertEqual(retryApp.synthTimbralMode, 'monotimbral', 'Retry recovery transitions to monotimbral mode');
+            assertEqual(retryApp.midi.hardwareResponsive, true, 'Retry recovery keeps hardware responsive');
+
+            // 7. probeTimbralMode while viewing Part B also warns before switching to monotimbral
+            const probeWarnApp = makeMonoFetchApp();
+            probeWarnApp.midi.outPort = { id: 'mm2-out', name: 'MicroMonsta 2', send: () => { } };
+            probeWarnApp.showNotification = () => { };
+            modalCount = 0;
+            nextChoice = 'abort';
+            probeWarnApp.probeTimbralMode();
+            await wait(60);
+            assertEqual(modalCount, 1, 'probeTimbralMode while viewing Part B issues warning dialog');
+            assertEqual(probeWarnApp.synthTimbralMode, 'bitimbral', 'Aborting probe warning preserves bitimbral mode');
+            assertEqual(probeWarnApp.activeSlot, 1, 'Aborting probe warning preserves Part B view');
+        } finally {
+            document.registerMockElement('part-b-monotimbral-dialog', null);
+            document.registerMockElement('part-b-monotimbral-desc', null);
+        }
+    });
+
 });

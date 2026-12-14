@@ -57,7 +57,7 @@
     <link rel="icon" href="favicon.ico" sizes="32x32">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="stylesheet" href="css/style.css?v=0.9.0">
+    <link rel="stylesheet" href="css/style.css?v=0.9.1">
 </head>
 
 <body>
@@ -472,6 +472,35 @@
         </div>
     </dialog>
 
+    <!-- Part B Monotimbral Mode Warning Dialog -->
+    <dialog id="part-b-monotimbral-dialog" class="modal-dialog-native part-b-monotimbral-dialog"
+        aria-labelledby="part-b-monotimbral-title">
+        <div class="dialog-native-box">
+            <h3 id="part-b-monotimbral-title" class="dialog-title">Hardware Is in Monotimbral Mode</h3>
+            <p id="part-b-monotimbral-desc" class="dialog-desc"></p>
+            <div class="dialog-options-list">
+                <div class="dialog-option-item">
+                    <strong>Save .syx:</strong> Download Part B as a .syx file, then switch to Monotimbral mode.
+                </div>
+                <div class="dialog-option-item">
+                    <strong>Store in Bank:</strong> Save Part B to the active Librarian bank, then switch to Monotimbral mode.
+                </div>
+                <div class="dialog-option-item">
+                    <strong>Do Nothing:</strong> Switch to Monotimbral mode without saving Part B.
+                </div>
+                <div class="dialog-option-item">
+                    <strong>Abort:</strong> Cancel the fetch and keep viewing Part B.
+                </div>
+            </div>
+            <form method="dialog" class="dialog-button-bar">
+                <button type="submit" value="abort" class="btn btn-secondary" autofocus>Abort</button>
+                <button type="submit" value="nothing" class="btn btn-subtle">Do Nothing</button>
+                <button type="submit" value="store" class="btn btn-primary">Store in Bank</button>
+                <button type="submit" value="save" class="btn btn-warning">Save .syx</button>
+            </form>
+        </div>
+    </dialog>
+
     <!-- Keyboard Shortcuts Reference Dialog -->
     <dialog id="shortcuts-dialog" class="modal-dialog-native shortcuts-dialog" aria-labelledby="shortcuts-dialog-title">
         <div class="dialog-native-box">
@@ -534,19 +563,19 @@
     </dialog>
 
     <!-- Application Scripts -->
-    <script src="js/version.js?v=0.9.0"></script>
-    <script src="js/mm2-specs.js?v=0.9.0"></script>
-    <script src="js/sysex-parser.js?v=0.9.0"></script>
-    <script src="js/patch-librarian.js?v=0.9.0"></script>
-    <script src="js/tab-sync.js?v=0.9.0"></script>
-    <script src="js/midi-manager.js?v=0.9.0"></script>
-    <script src="js/ui-controls.js?v=0.9.0"></script>
-    <script src="js/ui-keyboard.js?v=0.9.0"></script>
-    <script src="js/memory-manager.js?v=0.9.0"></script>
-    <script src="js/history-manager.js?v=0.9.0"></script>
-    <script src="js/librarian-ui.js?v=0.9.0"></script>
-    <script src="js/editor-panels.js?v=0.9.0"></script>
-    <script src="js/app.js?v=0.9.0"></script>
+    <script src="js/version.js?v=0.9.1"></script>
+    <script src="js/mm2-specs.js?v=0.9.1"></script>
+    <script src="js/sysex-parser.js?v=0.9.1"></script>
+    <script src="js/patch-librarian.js?v=0.9.1"></script>
+    <script src="js/tab-sync.js?v=0.9.1"></script>
+    <script src="js/midi-manager.js?v=0.9.1"></script>
+    <script src="js/ui-controls.js?v=0.9.1"></script>
+    <script src="js/ui-keyboard.js?v=0.9.1"></script>
+    <script src="js/memory-manager.js?v=0.9.1"></script>
+    <script src="js/history-manager.js?v=0.9.1"></script>
+    <script src="js/librarian-ui.js?v=0.9.1"></script>
+    <script src="js/editor-panels.js?v=0.9.1"></script>
+    <script src="js/app.js?v=0.9.1"></script>
     <noscript>
         <section style="padding: 24px; max-width: 720px; margin: 24px auto; font-family: sans-serif;">
             <h1>MicroMonsta 2 Editor and Patch Librarian</h1>

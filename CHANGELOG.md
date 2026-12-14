@@ -9,18 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.9.1] - 2026-12-14
+
+### Added
+- **Editor:** Warn before switching to monotimbral mode when fetching Part B.
+
+### Fixed
+- **UI:** Align header firmware badge colors with the app palette.
+
+---
+
 ## [0.9.0] - 2026-12-14
 
 ### Added
-- **UI:** Add MicroMonsta 2 hardware insect favicon (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
-- **UI:** Add keyboard shortcuts popup bound to `?` with dynamic 1-octave piano diagram and modal key suspension.
-- **Keyboard:** Map `A`–`K` to active scale degrees by default (with `W`–`I` chromatic passing keys) and add a `Keymap` piano overlay toggle.
-- **Keyboard:** Add `L` key shortcut to toggle audition piano Latch.
+- **UI:** Add favicon.
+- **UI:** Add keyboard shortcuts popup bound to `?`. 
+- **Keyboard:** Improve shortcuts.
 
 ### Changed
-- **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry, quiet toggles, open-source GitHub links, and higher-contrast MIDI buttons.
+- **Settings:** Redesign Settings for less slop and more readability.
 - **UI:** Replace header version badge with a GitHub repository icon link.
-- **Keyboard:** Flash `Oct -` and `Oct +` buttons when adjusted via `Z` and `X` keys.
+- **Keyboard:** Improve user visual feedback.
 
 ### Fixed
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.

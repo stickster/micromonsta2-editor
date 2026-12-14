@@ -140,12 +140,14 @@ class App {
         this._modeProbe = null;
         this._pendingProbe = null;
         this._fetchTimeout = null;
+        this._fetchSeq = 0;
         this._modeProbeTimeout = null;
         this._syncStreamTimeout = null;
         this._toastTimeout = null;
         this._hasDetectedMM2Once = false;
         this._hadBothPortsConnected = false;
         this._isPromptingSync = false;
+        this._isPromptingPartBMono = false;
         this._enableLiveSyncOnFetch = false;
         this._syncActionRequireVerified = false;
         this._checkingLiveSync = false;
@@ -261,6 +263,7 @@ class App {
         }
         this._pendingProbe = null;
         this._modeProbe = null;
+        this._fetchSeq = (this._fetchSeq || 0) + 1;
         this._enableLiveSyncOnFetch = false;
         this._pendingPortTest = null;
     }
@@ -555,7 +558,6 @@ class App {
     }
 
     _handleProgramReceived({ program, slot, isProbe }) {
-        clearTimeout(this._fetchTimeout);
         console.log(`Captured program from MM2: "${program.name}" for slot ${slot}${isProbe ? ' (probe response)' : ''}`);
 
         // If this was a health check probe / periodic poll, do not overwrite editor or sync status
@@ -568,6 +570,8 @@ class App {
         if (this.isFollowerTab && this.syncStatus !== 'fetching' && !this._modeProbe) {
             return;
         }
+        clearTimeout(this._fetchTimeout);
+        this._fetchSeq = (this._fetchSeq || 0) + 1;
 
         let skipLoad = false;
         if (slot === 1) {
@@ -1498,11 +1502,16 @@ class App {
     }
 
     fetchActiveProgram(targetSlot = this.activeSlot, opts = {}) {
+        if (this._isPromptingPartBMono) return;
         if (!this.midi.outPort) {
             this.showNotification('No MIDI Output port selected. Open Settings to connect.', 'error');
             this.switchView('settings');
             return;
         }
+        const prevSyncStatus = (this.syncStatus && this.syncStatus !== 'fetching' && this.syncStatus !== 'failed')
+            ? this.syncStatus
+            : this.syncIdleStatus;
+        const fetchSeq = (this._fetchSeq = (this._fetchSeq || 0) + 1);
         this.resetAuditionLatch();
         this.updateSyncStatus('fetching');
         const slot = targetSlot;
@@ -1511,22 +1520,38 @@ class App {
         // ('load' also loads Part B into the editor; 'detect' only updates the mode indicator)
         this._pendingProbe = slot === 0 ? (opts.probe ?? 'detect') : null;
 
-        // Clear existing fetch timer and set a 3.0s fallback timeout
+        // Clear existing fetch timer; Part B uses modeProbeTimeoutMs before probing Part A to detect monotimbral mode
+        const timeoutMs = slot === 1 ? (this.modeProbeTimeoutMs || 1500) : 3000;
         clearTimeout(this._fetchTimeout);
-        this._fetchTimeout = setTimeout(() => {
+        this._fetchTimeout = setTimeout(async () => {
             this._pendingProbe = null;
             if (this.midi) {
                 this.midi.lastFetchedSlot = 0;
             }
-            if (this.syncStatus === 'fetching') {
-                this._enableLiveSyncOnFetch = false;
-                this.updateSyncStatus('failed');
-                this.midi.markHardwareResponsive(false);
-                this.updateConnectionStatus();
-                const portName = (this.midi.outPort && this.midi.outPort.name) ? this.midi.outPort.name : 'selected port';
-                this.showNotification(`Fetch timed out: No response from MM2 on ${portName}. Check MIDI cable connections.`, 'warning');
+            if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') {
+                return;
             }
-        }, 3000);
+            if (slot === 1 && this.midi && typeof this.midi.requestProgramDump === 'function' && this.midi.inPort && this.midi.outPort) {
+                const probeTimeoutMs = this.modeProbeTimeoutMs || 1500;
+                const partADump = await this.midi.requestProgramDump(0, {
+                    timeoutMs: probeTimeoutMs,
+                    retries: 1
+                });
+                if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') {
+                    return;
+                }
+                if (partADump) {
+                    await this._handlePartBMonotimbralDetected(prevSyncStatus);
+                    return;
+                }
+            }
+            this._enableLiveSyncOnFetch = false;
+            this.updateSyncStatus('failed');
+            this.midi.markHardwareResponsive(false);
+            this.updateConnectionStatus();
+            const portName = (this.midi.outPort && this.midi.outPort.name) ? this.midi.outPort.name : 'selected port';
+            this.showNotification(`Fetch timed out: No response from MM2 on ${portName}. Check MIDI cable connections.`, 'warning');
+        }, timeoutMs);
 
         if (this.midi && typeof this.midi.cancelProbe === 'function') {
             this.midi.cancelProbe();
@@ -1548,7 +1573,11 @@ class App {
             if (this.midi) {
                 this.midi.lastFetchedSlot = 0;
             }
-            this.setTimbralMode('monotimbral');
+            if (this.activeSlot === 1 && this.synthTimbralMode !== 'monotimbral') {
+                this._handlePartBMonotimbralDetected(this.syncStatus);
+            } else {
+                this.setTimbralMode('monotimbral');
+            }
         }, this.modeProbeTimeoutMs);
         this.midi.fetchProgram(1);
     }
@@ -2141,10 +2170,7 @@ class App {
     _setupProgramFileIO() {
         const btnSave = document.getElementById('btn-prog-save');
         if (btnSave) {
-            btnSave.onclick = () => {
-                const { fwVer, fwId } = this._getExportFirmwareInfo();
-                this.librarian.exportProgramFile(this.activeTimbre, null, fwVer, fwId);
-            };
+            btnSave.onclick = () => this.exportPartSysEx(this.activeSlot);
         }
 
         const btnLoad = document.getElementById('btn-prog-load');
@@ -2196,16 +2222,33 @@ class App {
         }
     }
 
-    addActivePartToBank() {
-        const prog = this.activeTimbre.clone();
+    exportPartSysEx(slot = this.activeSlot) {
+        const timbre = this.getTimbre(slot);
+        if (!timbre || !this.librarian) return false;
+        const { fwVer, fwId } = this._getExportFirmwareInfo();
+        this.librarian.exportProgramFile(timbre, null, fwVer, fwId);
+        return true;
+    }
+
+    addPartToBank(slot = this.activeSlot, { notify = true } = {}) {
+        const timbre = this.getTimbre(slot);
+        if (!timbre) return null;
+        const prog = timbre.clone();
         const bank = this.librarian.activeBank;
         if (!bank) {
             this.showNotification('No active bank found in Librarian.', 'error');
-            return;
+            return null;
         }
         bank.addProgram(prog);
         this.librarian.saveAllBanks();
-        this.showNotification(`Stored "${prog.name}" in bank "${bank.name}" (Slot ${bank.length})`, 'success');
+        if (notify) {
+            this.showNotification(`Stored "${prog.name}" in bank "${bank.name}" (Slot ${bank.length})`, 'success');
+        }
+        return { prog, bank };
+    }
+
+    addActivePartToBank() {
+        return this.addPartToBank(this.activeSlot);
     }
 
     copyActivePartToOther() {
@@ -2295,11 +2338,14 @@ class App {
         return new Promise((resolve) => {
             const onClose = () => {
                 dialog.removeEventListener('close', onClose);
+                const returnValue = dialog.returnValue || null;
+                dialog.returnValue = '';
                 if (cleanupFn) cleanupFn();
-                resolve(dialog.returnValue || null);
+                resolve(returnValue);
             };
             dialog.addEventListener('close', onClose);
             try {
+                dialog.returnValue = '';
                 dialog.showModal();
             } catch (e) {
                 dialog.removeEventListener('close', onClose);
@@ -2562,6 +2608,62 @@ class App {
             'delete-bank-desc': `Delete bank "${bankName}"${patchNote}? This cannot be undone.`
         });
         return result === 'confirm';
+    }
+
+    async _promptPartBMonotimbralWarning(partBName) {
+        return this._openDialog('part-b-monotimbral-dialog', null, null, {
+            'part-b-monotimbral-desc': `MicroMonsta 2 did not respond for Part B because the hardware is currently in Monotimbral mode. Switching the editor to Monotimbral mode will return to Part A and hide Part B. Choose what to do with Part B ("${partBName}"):`
+        });
+    }
+
+    async _handlePartBMonotimbralDetected(restoreSyncStatus) {
+        if (this._isPromptingPartBMono) return;
+        this._enableLiveSyncOnFetch = false;
+        const safeSyncStatus = (restoreSyncStatus && restoreSyncStatus !== 'fetching' && restoreSyncStatus !== 'failed')
+            ? restoreSyncStatus
+            : this.syncIdleStatus;
+
+        if (this.activeSlot !== 1 || this.synthTimbralMode === 'monotimbral') {
+            this.setTimbralMode('monotimbral');
+            this.updateSyncStatus(safeSyncStatus);
+            return;
+        }
+
+        this._isPromptingPartBMono = true;
+        try {
+            const partBName = this.timbreB ? this.timbreB.name : 'INIT';
+            const choice = await this._promptPartBMonotimbralWarning(partBName);
+
+            if (choice === 'save') {
+                if (this.isComparing) this.toggleCompare(false);
+                this.resetSoloMute({ restore: true });
+                this.exportPartSysEx(1);
+                this.setTimbralMode('monotimbral');
+                this.updateSyncStatus(safeSyncStatus);
+                this.showNotification(`Saved Part B "${partBName}" as .syx and switched to Monotimbral mode.`, 'success');
+            } else if (choice === 'store') {
+                if (this.isComparing) this.toggleCompare(false);
+                this.resetSoloMute({ restore: true });
+                const stored = this.addPartToBank(1, { notify: false });
+                if (!stored) {
+                    this.updateSyncStatus(safeSyncStatus);
+                    return;
+                }
+                this.setTimbralMode('monotimbral');
+                this.updateSyncStatus(safeSyncStatus);
+                this.showNotification(`Stored Part B "${stored.prog.name}" in bank "${stored.bank.name}" (Slot ${stored.bank.length}) and switched to Monotimbral mode.`, 'success');
+            } else if (choice === 'nothing') {
+                if (this.isComparing) this.toggleCompare(false);
+                this.setTimbralMode('monotimbral');
+                this.updateSyncStatus(safeSyncStatus);
+                this.showNotification('Hardware is in Monotimbral mode. Switched editor to Part A.', 'info');
+            } else {
+                this.updateSyncStatus(safeSyncStatus);
+                this.showNotification('Fetch aborted. Remaining on Part B.', 'info');
+            }
+        } finally {
+            this._isPromptingPartBMono = false;
+        }
     }
 
     renderLibrarianBank() { return this.librarianUI.renderLibrarianBank(); }

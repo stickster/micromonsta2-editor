@@ -260,9 +260,9 @@ header.app-header {
 }
 
 .fw-badge.fw-v2 {
-    border-color: #f59e0b;
-    color: #fbbf24;
-    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 138, 51, 0.55);
+    color: var(--accent-amber);
+    background: rgba(245, 138, 51, 0.12);
 }
 
 .fw-badge.fw-v2[href] {
@@ -270,13 +270,14 @@ header.app-header {
 }
 
 .fw-badge.fw-v2[href]:hover {
-    background: rgba(245, 158, 11, 0.22);
-    border-color: #fbbf24;
+    background: rgba(245, 138, 51, 0.22);
+    border-color: var(--accent-amber);
 }
 
 .fw-badge.fw-v3 {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: #7dd3fc;
+    border-color: rgba(0, 210, 255, 0.45);
+    color: var(--accent-cyan);
+    background: rgba(0, 210, 255, 0.12);
 }
 
 .fw-badge-hidden {
@@ -1198,8 +1199,18 @@ main.app-main {
     width: 90%;
 }
 
+.modal-dialog-native:modal {
+    overscroll-behavior: contain;
+}
+
 .modal-dialog-native::backdrop {
     background: rgba(10, 11, 14, 0.78);
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.part-b-monotimbral-dialog {
+    max-width: 540px;
 }
 
 .dialog-native-box {
@@ -1265,6 +1276,7 @@ main.app-main {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 10px;
     margin-top: 6px;
 }
