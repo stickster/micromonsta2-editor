@@ -2997,28 +2997,24 @@ class App {
         const noteEl = document.getElementById('shortcuts-piano-mode-note');
         if (noteEl) {
             noteEl.textContent = this.keyboardScaleDegreeMode
-                ? `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8; ${upperList} play chromatic passing notes.`
+                ? `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees; ${upperList} play chromatic notes.`
                 : 'Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.';
         }
 
         const upperKeysEl = document.getElementById('shortcuts-row-upper-keys');
         if (upperKeysEl) {
-            upperKeysEl.innerHTML = '';
-            for (const keyLabel of activeUpperKeys) {
-                const kbd = document.createElement('kbd');
-                kbd.className = 'shortcut-kbd';
-                kbd.textContent = keyLabel;
-                upperKeysEl.appendChild(kbd);
-            }
+            upperKeysEl.innerHTML = this.keyboardScaleDegreeMode
+                ? '<kbd class="shortcut-kbd">W</kbd>–<kbd class="shortcut-kbd">I</kbd>'
+                : '<kbd class="shortcut-kbd">W</kbd> <kbd class="shortcut-kbd">E</kbd> <kbd class="shortcut-kbd">T</kbd> <kbd class="shortcut-kbd">Y</kbd> <kbd class="shortcut-kbd">U</kbd>';
         }
 
         const homeDesc = document.getElementById('shortcuts-row-home-desc');
         if (homeDesc) {
-            homeDesc.textContent = this.keyboardScaleDegreeMode ? 'Play scale degrees 1–8' : 'Play notes (white keys)';
+            homeDesc.textContent = this.keyboardScaleDegreeMode ? 'Play scale degrees' : 'Play notes (white keys)';
         }
         const upperDesc = document.getElementById('shortcuts-row-upper-desc');
         if (upperDesc) {
-            upperDesc.textContent = this.keyboardScaleDegreeMode ? 'Play non-scale chromatic notes' : 'Play sharps and flats';
+            upperDesc.textContent = this.keyboardScaleDegreeMode ? 'Play chromatic notes' : 'Play sharps and flats';
         }
     }
 

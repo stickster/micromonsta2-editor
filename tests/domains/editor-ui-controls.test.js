@@ -2458,9 +2458,10 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 13, 'D Dorian diagram renders all 13 chromatic/scale keycaps');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'D Dorian diagram renders 0 note-name spans');
             assert(pianoModeNote.textContent.includes('D Dorian') && pianoModeNote.textContent.includes('W, R, T, Y, I'), 'Piano mode note displays active Key, Scale, and dynamic upper passing keys');
-            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,R,T,Y,I', 'Scale-degree mode updates #shortcuts-row-upper-keys to W,R,T,Y,I for D Dorian');
-            assertEqual(rowHomeDesc.textContent, 'Play scale degrees 1–8', 'Scale-degree mode updates home-row description');
-            assertEqual(rowUpperDesc.textContent, 'Play non-scale chromatic notes', 'Scale-degree mode updates upper-row description');
+            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,I', 'Scale-degree mode updates #shortcuts-row-upper-keys to W–I range');
+            assert(rowUpperKeys.innerHTML.includes('–<kbd'), 'Scale-degree mode separates W and I with an en-dash');
+            assertEqual(rowHomeDesc.textContent, 'Play scale degrees', 'Scale-degree mode updates home-row description to Play scale degrees');
+            assertEqual(rowUpperDesc.textContent, 'Play chromatic notes', 'Scale-degree mode updates upper-row description to Play chromatic notes');
             fireKey({ key: 'Escape', code: 'Escape' });
 
             // Sharp/flat root (F# Ionian) renders framing white keys on both sides (9 white keys, 6 black keys)
@@ -2483,7 +2484,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(fSharpBlacks.find(b => b.getAttribute('data-pos') === '8').getAttribute('data-key'), 'K', 'F# Ionian binds K at black pos 8');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 13, 'F# Ionian diagram renders all 13 degree and passing keycaps');
             assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'F# Ionian diagram renders 0 note-name spans');
-            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,E,T,Y,U', 'F# Ionian updates #shortcuts-row-upper-keys to W,E,T,Y,U');
+            assertEqual(rowUpperKeys.querySelectorAll('.shortcut-kbd').map(el => el.textContent).join(','), 'W,I', 'F# Ionian keeps #shortcuts-row-upper-keys as W–I range in scale-degree mode');
             fireKey({ key: 'Escape', code: 'Escape' });
 
             scApp.setKeyboardScaleDegreeMode(false);
