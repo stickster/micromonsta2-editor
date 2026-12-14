@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings:** Remove redundant MIDI port summary line from the telemetry readout.
 
 ### Fixed
+- **Keyboard:** Remove O and L keys from audition piano note playback.
 - **Keyboard:** Move MIDI Panic shortcut to Esc with Panic button flash feedback.
 - **UI:** Hide firmware version indicators when MicroMonsta 2 hardware cannot be accessed.
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.

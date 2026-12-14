@@ -93,7 +93,7 @@ const AUDITION_MAX_OFFSET = 36;
 const QWERTY_NOTE_MAP = {
     KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4,
     KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9,
-    KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14
+    KeyU: 10, KeyJ: 11, KeyK: 12
 };
 
 function sendChannelMsg(midiManager, statusBase, d1, d2) {

@@ -899,12 +899,20 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(modMidi.sentNotes.length, 0, 'Cmd+L does not trigger MIDI noteOn');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyL', ctrlKey: true }), false, 'Ctrl+L is not preventDefaulted by QWERTY keyboard');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyL', altKey: true }), false, 'Alt+L is not preventDefaulted by QWERTY keyboard');
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyK', metaKey: true }), false, 'Cmd+K is not preventDefaulted by QWERTY keyboard');
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyK', ctrlKey: true }), false, 'Ctrl+K is not preventDefaulted by QWERTY keyboard');
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyK', altKey: true }), false, 'Alt+K is not preventDefaulted by QWERTY keyboard');
+            assertEqual(modMidi.sentNotes.length, 0, 'Modifier combinations do not trigger MIDI noteOn');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyZ', metaKey: true }), false, 'Cmd+Z is not preventDefaulted by QWERTY keyboard');
             assertEqual(modKbd.getCurrentOctave(), 3, 'Cmd+Z does not decrement keyboard octave');
 
-            assertEqual(dispatchWinKey('keydown', { code: 'KeyL' }), true, 'Unmodified KeyL is handled and preventDefaulted by QWERTY keyboard');
-            assertEqual(modMidi.sentNotes.length, 1, 'Unmodified KeyL triggers MIDI noteOn');
-            dispatchWinKey('keyup', { code: 'KeyL' });
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyO' }), false, 'Unmodified KeyO is no longer bound to audition piano');
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyL' }), false, 'Unmodified KeyL is no longer bound to audition piano note');
+            assertEqual(modMidi.sentNotes.length, 0, 'KeyO and KeyL do not trigger MIDI noteOn');
+
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyK' }), true, 'Unmodified KeyK is handled and preventDefaulted by QWERTY keyboard');
+            assertEqual(modMidi.sentNotes.length, 1, 'Unmodified KeyK triggers MIDI noteOn');
+            dispatchWinKey('keyup', { code: 'KeyK' });
 
             // Z / X keys adjust octave and flash Oct - / Oct + buttons
             const octDownBtn = modKbd.querySelector('#oct-down');
