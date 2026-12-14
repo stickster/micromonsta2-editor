@@ -432,9 +432,9 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
             if (e.preventDefault) e.preventDefault();
             container.setOctave(getCurrentOctave() + 1);
             flashButton(octUp);
-        } else if (e.code === 'Space') {
+        } else if (e.code === 'Space' || e.code === 'KeyL') {
             if (e.preventDefault) e.preventDefault();
-            if (latchBtn) latchBtn.click();
+            if (!e.repeat && latchBtn) latchBtn.click();
         } else if (e.code === 'Escape' || e.key === 'Escape') {
             if (e.defaultPrevented) return;
             const hasOpenModal = typeof document !== 'undefined' &&
@@ -497,7 +497,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
             <button class="btn btn-sm" id="oct-down" title="Octave Down (Z key)">Oct -</button>
             <span class="octave-label" id="oct-display">Oct 3</span>
             <button class="btn btn-sm" id="oct-up" title="Octave Up (X key)">Oct +</button>
-            <button class="btn btn-sm btn-subtle" id="kbd-latch" title="Hold / Latch Audition Notes (Spacebar)">Latch</button>
+            <button class="btn btn-sm btn-subtle" id="kbd-latch" title="Hold / Latch Audition Notes (Spacebar or L key)">Latch</button>
         </div>
         <div class="audition-wheels">
             <div class="wheel-box" title="Pitch Bend Wheel">
@@ -593,7 +593,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
     kbdArea.className = 'audition-keyboard-area';
     const hint = document.createElement('div');
     hint.className = 'audition-hint';
-    hint.title = 'Playable via computer keys A-K (middle octave), Z/X for octave';
+    hint.title = 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic';
     hint.innerHTML = '<svg class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"></rect><path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4.5 9.5h7"></path></svg><span>Keys: A-K</span>';
     kbdArea.appendChild(hint);
     kbdArea.appendChild(kbdWrapper);

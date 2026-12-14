@@ -895,10 +895,15 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 return prevented;
             };
 
+            const modLatchBtn = modKbd.querySelector('#kbd-latch');
+            assert(modLatchBtn && modLatchBtn.title.includes('Spacebar or L key'), 'Latch button tooltip mentions Spacebar or L key');
+
             assertEqual(dispatchWinKey('keydown', { code: 'KeyL', metaKey: true }), false, 'Cmd+L is not preventDefaulted by QWERTY keyboard');
             assertEqual(modMidi.sentNotes.length, 0, 'Cmd+L does not trigger MIDI noteOn');
+            assert(!modLatchBtn.classList.contains('active'), 'Cmd+L does not toggle Latch');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyL', ctrlKey: true }), false, 'Ctrl+L is not preventDefaulted by QWERTY keyboard');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyL', altKey: true }), false, 'Alt+L is not preventDefaulted by QWERTY keyboard');
+            assert(!modLatchBtn.classList.contains('active'), 'Ctrl+L / Alt+L do not toggle Latch');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyK', metaKey: true }), false, 'Cmd+K is not preventDefaulted by QWERTY keyboard');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyK', ctrlKey: true }), false, 'Ctrl+K is not preventDefaulted by QWERTY keyboard');
             assertEqual(dispatchWinKey('keydown', { code: 'KeyK', altKey: true }), false, 'Alt+K is not preventDefaulted by QWERTY keyboard');
@@ -907,12 +912,29 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(modKbd.getCurrentOctave(), 3, 'Cmd+Z does not decrement keyboard octave');
 
             assertEqual(dispatchWinKey('keydown', { code: 'KeyO' }), false, 'Unmodified KeyO is no longer bound to audition piano');
-            assertEqual(dispatchWinKey('keydown', { code: 'KeyL' }), false, 'Unmodified KeyL is no longer bound to audition piano note');
-            assertEqual(modMidi.sentNotes.length, 0, 'KeyO and KeyL do not trigger MIDI noteOn');
+            assert(!modLatchBtn.classList.contains('active'), 'Unmodified KeyO does not toggle Latch');
+            assertEqual(modMidi.sentNotes.length, 0, 'KeyO does not trigger MIDI noteOn');
+
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyL' }), true, 'Unmodified KeyL is handled and preventDefaulted for Latch');
+            assertEqual(modMidi.sentNotes.length, 0, 'Unmodified KeyL does not trigger MIDI noteOn');
+            assert(modLatchBtn.classList.contains('active'), 'Unmodified KeyL toggles Latch active ON');
+
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyL', repeat: true }), true, 'Repeated KeyL is preventDefaulted');
+            assert(modLatchBtn.classList.contains('active'), 'Repeated KeyL does not flicker or deactivate Latch');
 
             assertEqual(dispatchWinKey('keydown', { code: 'KeyK' }), true, 'Unmodified KeyK is handled and preventDefaulted by QWERTY keyboard');
             assertEqual(modMidi.sentNotes.length, 1, 'Unmodified KeyK triggers MIDI noteOn');
             dispatchWinKey('keyup', { code: 'KeyK' });
+            assertEqual(modKbd.getActiveNotes().join(','), '60', 'Latched note 60 remains held after KeyK release');
+
+            assertEqual(dispatchWinKey('keydown', { code: 'KeyL' }), true, 'Second KeyL toggles Latch OFF');
+            assert(!modLatchBtn.classList.contains('active'), 'Second KeyL deactivates Latch');
+            assertEqual(modKbd.getActiveNotes().length, 0, 'Deactivating Latch via KeyL releases held notes');
+
+            assertEqual(dispatchWinKey('keydown', { code: 'Space' }), true, 'Spacebar still toggles Latch ON');
+            assert(modLatchBtn.classList.contains('active'), 'Spacebar activates Latch');
+            assertEqual(dispatchWinKey('keydown', { code: 'Space' }), true, 'Second Spacebar toggles Latch OFF');
+            assert(!modLatchBtn.classList.contains('active'), 'Second Spacebar deactivates Latch');
 
             // Z / X keys adjust octave and flash Oct - / Oct + buttons
             const octDownBtn = modKbd.querySelector('#oct-down');

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Keyboard:** Add L key shortcut to toggle audition piano Latch.
+
 ### Changed
 - **Keyboard:** Flash Oct - and Oct + buttons when adjusted via Z and X keys.
 - **UI:** Replace header version badge with a GitHub repository icon link.
