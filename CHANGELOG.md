@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Keyboard:** Flash Oct - and Oct + buttons when adjusted via Z and X keys.
 - **UI:** Replace header version badge with a GitHub repository icon link.
 - **Settings:** Increase MIDI action button contrast and highlight Test Connection when ports lack a verified link.
 - **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry and quiet checkbox toggles.

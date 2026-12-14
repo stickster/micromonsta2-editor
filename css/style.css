@@ -3584,6 +3584,17 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     background: var(--accent-orange);
 }
 
+.audition-octave .btn.oct-flash {
+    background: var(--accent-cyan);
+    color: #000;
+    border-color: var(--accent-cyan);
+}
+
+.audition-bar.part-b .audition-octave .btn.oct-flash {
+    background: var(--accent-orange);
+    border-color: var(--accent-orange);
+}
+
 .audition-bar.part-b .octave-label {
     color: var(--accent-orange);
 }

@@ -396,12 +396,25 @@ function wireKeyboardControls({ controls, container, voiceCtrl, midiManager, get
         });
     }
 
-    return { latchBtn, panicBtn };
+    return { octDown, octUp, latchBtn, panicBtn };
 }
 
-function wireQwertyPlayback({ container, voiceCtrl, latchBtn, panicBtn, getCurrentOctave }) {
+function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, panicBtn, getCurrentOctave }) {
     if (typeof window === 'undefined') return () => {};
     const activeQwertyNotes = new Map();
+    const flashTimers = new Map();
+
+    const flashButton = (btn) => {
+        if (!btn || !btn.classList) return;
+        const prevTimer = flashTimers.get(btn);
+        if (prevTimer) clearTimeout(prevTimer);
+        btn.classList.add('oct-flash');
+        const timer = setTimeout(() => {
+            btn.classList.remove('oct-flash');
+            flashTimers.delete(btn);
+        }, 150);
+        flashTimers.set(btn, timer);
+    };
 
     const onKeyDown = (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -411,9 +424,11 @@ function wireQwertyPlayback({ container, voiceCtrl, latchBtn, panicBtn, getCurre
         if (e.code === 'KeyZ') {
             if (e.preventDefault) e.preventDefault();
             container.setOctave(getCurrentOctave() - 1);
+            flashButton(octDown);
         } else if (e.code === 'KeyX') {
             if (e.preventDefault) e.preventDefault();
             container.setOctave(getCurrentOctave() + 1);
+            flashButton(octUp);
         } else if (e.code === 'Space') {
             if (e.preventDefault) e.preventDefault();
             if (latchBtn) latchBtn.click();
@@ -447,6 +462,11 @@ function wireQwertyPlayback({ container, voiceCtrl, latchBtn, panicBtn, getCurre
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener('keyup', onKeyUp);
         }
+        for (const [btn, timer] of flashTimers.entries()) {
+            clearTimeout(timer);
+            if (btn && btn.classList) btn.classList.remove('oct-flash');
+        }
+        flashTimers.clear();
         activeQwertyNotes.clear();
     };
 }
@@ -587,7 +607,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
         resetLatchAndNotes(1);
     }
 
-    const { latchBtn, panicBtn } = wireKeyboardControls({
+    const { octDown, octUp, latchBtn, panicBtn } = wireKeyboardControls({
         controls,
         container,
         voiceCtrl,
@@ -600,6 +620,8 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
     const cleanupQwerty = wireQwertyPlayback({
         container,
         voiceCtrl,
+        octDown,
+        octUp,
         latchBtn,
         panicBtn,
         getCurrentOctave: () => currentOctave
