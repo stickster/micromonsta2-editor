@@ -1,0 +1,35 @@
+name: Feature Request
+description: Propose a new feature or improvement for the MicroMonsta 2 Editor or Patch Librarian
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing a feature:
+        - Review the **Hardware Limitations** section in `README.md` (combi definitions, global system settings, and mode switching are hardware-only on the MicroMonsta 2).
+        - Keep in mind this project uses pure vanilla HTML5, CSS3, and JavaScript with zero build tooling or external dependencies.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What workflow issue, limitation, or use case does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Behavior
+      description: Describe how the feature should work from a user or MIDI protocol perspective.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Scope and Acceptance Criteria (Optional)
+      description: List affected areas, non-goals, or expected test coverage.
+    validations:
+      required: false

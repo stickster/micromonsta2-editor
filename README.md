@@ -131,6 +131,14 @@ Contributions are welcome.
 5. Keep the stack simple: vanilla JS, HTML, and CSS, with no frameworks or build tooling.
 6. Open a pull request against `main` branch, describing the change.
 
+### Reporting Bugs and Feature Requests
+
+Please open an issue on [GitHub Issues](https://github.com/stickster/micromonsta2-editor/issues/new/choose) using the **Bug Report** or **Feature Request** template.
+
+- Check existing issues and the Hardware Limitations section above before filing.
+- For bug reports, include your MicroMonsta 2 firmware version, app version, browser and OS, MIDI setup (USB or DIN/TRS and timbral mode), clear reproduction steps, and expected vs. actual behavior.
+- Newly opened issues are evaluated by automated triage, so complete reproduction and firmware details help move bugs straight toward a fix.
+
 ## License
 
 [MIT](LICENSE)

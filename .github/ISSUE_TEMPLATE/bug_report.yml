@@ -1,0 +1,106 @@
+name: Bug Report
+description: Report a reproducible bug in the MicroMonsta 2 Editor or Patch Librarian
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing a bug report:
+        - Search existing issues to avoid duplicates.
+        - Review the **Hardware Limitations** section in `README.md` (combi definitions, global system settings, and mode switching are hardware-only on the MicroMonsta 2 and cannot be controlled over MIDI).
+        - Complete firmware and reproduction details help automated triage route your report directly to a fix.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Describe what you expected to happen and what actually happened.
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Provide minimal numbered steps starting from a clean state or init patch.
+      placeholder: |
+        1. Open the Editor and connect to MicroMonsta 2 over USB.
+        2. ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: MicroMonsta 2 Firmware Version
+      options:
+        - "v3.x"
+        - "v2.x"
+        - "No hardware connected / Offline"
+        - "Other (specify in details)"
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version or Commit SHA
+      description: Found in Settings, or indicate whether you are using the live GitHub Pages site or a local git commit.
+      placeholder: "e.g., 0.9.1 (live site) or commit abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: browser_os
+    attributes:
+      label: Browser and Operating System
+      description: Or Node.js version if reporting a CLI test failure.
+      placeholder: "e.g., Chrome 132 on macOS 15"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: midi_setup
+    attributes:
+      label: MIDI Connection and Timbral Mode
+      options:
+        - "USB MIDI - Monotimbral"
+        - "USB MIDI - Bitimbral"
+        - "USB MIDI - Combi"
+        - "DIN / TRS MIDI - Monotimbral"
+        - "DIN / TRS MIDI - Bitimbral"
+        - "DIN / TRS MIDI - Combi"
+        - "Not applicable / Offline"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: runtime_flags
+    attributes:
+      label: Active Editor Modes
+      options:
+        - label: Live Sync enabled
+        - label: Multiple browser windows open
+    validations:
+      required: false
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, SysEx / MIDI Data, or Code References
+      description: Paste any browser console errors, SysEx hex bytes, NRPN/CC logs, failing test output, affected file paths, or screenshots.
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria (Optional)
+      description: Describe what a complete fix should achieve or verify.
+    validations:
+      required: false

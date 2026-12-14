@@ -10,11 +10,13 @@ All agents working in this repository MUST follow the shared, agent-agnostic rul
 - **Hardware & MIDI Protocol:** [`.agents/rules/mm2-protocol.md`](.agents/rules/mm2-protocol.md) — 216-byte single-layer SysEx dumps, 7-bit/14-bit NRPN control, display-only timbral mode detection, and hardware-only combi/system limitations.
 - **Testing & Verification:** [`.agents/rules/testing.md`](.agents/rules/testing.md) — Run `node tests/cli-runner.js` (0 failures required) and add regression tests to `tests/test-suite.js`.
 - **Git & Versioning Hygiene:** [`.agents/rules/git-hygiene.md`](.agents/rules/git-hygiene.md) — Atomic commits, Conventional Commits format, minimal diffs, a short `CHANGELOG.md` (`[Unreleased]`) entry on every commit, and `js/version.js` as the single source of truth for Semantic Versioning.
+- **Issues and Bug Reporting:** [`.agents/rules/issues.md`](.agents/rules/issues.md) — Actionable bug and feature report structure, duplicate and hardware-limitation checks, and automated triage alignment.
 
 ## Essential Quick Reference
 
 - **Verify changes:** `node tests/cli-runner.js` (or `npm test`)
 - **Git hooks:** Before committing or pushing, verify `git config --get core.hooksPath` is `.githooks` (run `git config core.hooksPath .githooks` if not set).
 - **Changelog:** Add a short, single-line bullet to `## [Unreleased]` in `CHANGELOG.md` for every commit.
+- **Filing issues:** Follow `.agents/rules/issues.md` and `.github/ISSUE_TEMPLATE/` (check duplicates and hardware limits first; omit `triage:*` labels).
 - **Versioning:** Only bump `APP_VERSION` in `js/version.js`; `.githooks/pre-commit` syncs `package.json` automatically.
 - **Model-specific instructions:** See `GEMINI.md` when running as Google Gemini / Gemini CLI.
