@@ -2502,6 +2502,29 @@ footer.audition-footer {
     color: var(--text-secondary);
 }
 
+.settings-about-links {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.settings-about-link {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-decoration-color: rgba(154, 164, 178, 0.45);
+    text-underline-offset: 3px;
+    transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.settings-about-link:hover,
+.settings-about-link:focus-visible {
+    color: var(--accent-cyan);
+    text-decoration-color: var(--accent-cyan);
+}
+
 .settings-about-meta {
     display: flex;
     align-items: center;

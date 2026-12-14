@@ -1646,6 +1646,15 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                     assertEqual(inlineStyles.length, 1, 'Only #midi-permission-banner uses inline style="display: none;" in Settings');
                     const strippedEntities = settingsHtml.replace(/&(?:copy|middot|amp);/g, '');
                     assert(!strippedEntities.includes('&'), 'Settings view contains no unescaped ampersands');
+                    assert(settingsHtml.includes('open-source'), 'Settings About notes open-source status');
+                    assert(
+                        settingsHtml.includes('href="https://github.com/stickster/micromonsta2-editor"') && settingsHtml.includes('Source on GitHub'),
+                        'Settings About provides GitHub source link'
+                    );
+                    assert(
+                        settingsHtml.includes('href="https://github.com/stickster/micromonsta2-editor/issues"') && settingsHtml.includes('Report an Issue'),
+                        'Settings About provides GitHub issues link'
+                    );
                 }
             }
         } finally {
