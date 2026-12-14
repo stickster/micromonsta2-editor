@@ -404,16 +404,19 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
     const activeQwertyNotes = new Map();
     const flashTimers = new Map();
 
-    const flashButton = (btn) => {
+    const flashButton = (btn, className = 'oct-flash') => {
         if (!btn || !btn.classList) return;
-        const prevTimer = flashTimers.get(btn);
-        if (prevTimer) clearTimeout(prevTimer);
-        btn.classList.add('oct-flash');
+        const prev = flashTimers.get(btn);
+        if (prev) {
+            clearTimeout(prev.timer);
+            btn.classList.remove(prev.className);
+        }
+        btn.classList.add(className);
         const timer = setTimeout(() => {
-            btn.classList.remove('oct-flash');
+            btn.classList.remove(className);
             flashTimers.delete(btn);
         }, 150);
-        flashTimers.set(btn, timer);
+        flashTimers.set(btn, { timer, className });
     };
 
     const onKeyDown = (e) => {
@@ -432,9 +435,17 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
         } else if (e.code === 'Space') {
             if (e.preventDefault) e.preventDefault();
             if (latchBtn) latchBtn.click();
-        } else if (e.key === '!') {
+        } else if (e.code === 'Escape' || e.key === 'Escape') {
+            if (e.defaultPrevented) return;
+            const hasOpenModal = typeof document !== 'undefined' &&
+                typeof document.querySelector === 'function' &&
+                document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+            if (hasOpenModal) return;
             if (e.preventDefault) e.preventDefault();
-            if (panicBtn) panicBtn.click();
+            if (panicBtn) {
+                panicBtn.click();
+                flashButton(panicBtn, 'panic-flash');
+            }
         } else if (QWERTY_NOTE_MAP[e.code] !== undefined && !activeQwertyNotes.has(e.code)) {
             if (e.preventDefault) e.preventDefault();
             const note = (getCurrentOctave() + 1) * 12 + QWERTY_NOTE_MAP[e.code];
@@ -462,9 +473,9 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener('keyup', onKeyUp);
         }
-        for (const [btn, timer] of flashTimers.entries()) {
-            clearTimeout(timer);
-            if (btn && btn.classList) btn.classList.remove('oct-flash');
+        for (const [btn, entry] of flashTimers.entries()) {
+            clearTimeout(entry.timer);
+            if (btn && btn.classList) btn.classList.remove(entry.className);
         }
         flashTimers.clear();
         activeQwertyNotes.clear();
@@ -498,7 +509,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12)
                 <input type="range" class="wheel-slider" id="mod-wheel" min="0" max="127" value="0">
             </div>
         </div>
-        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic: All Notes Off (CC 123, ! key)">Panic</button>
+        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic: All Notes Off (CC 123, Esc key)">Panic</button>
     `;
 
     const kbdWrapper = document.createElement('div');

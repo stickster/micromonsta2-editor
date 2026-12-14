@@ -486,7 +486,8 @@ main.app-main {
     color: var(--accent-red);
 }
 
-.btn-panic:active {
+.btn-panic:active,
+.btn-panic.panic-flash {
     background: var(--accent-red);
     border-color: var(--accent-red);
     color: #fff;

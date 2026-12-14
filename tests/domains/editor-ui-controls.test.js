@@ -389,13 +389,49 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assert(!kbd.querySelector('[data-offset="0"]').classList.contains('pressed'), 'Panic releases held/latched keys');
         assertEqual(kbdAllNotesOffCalled, 1, 'Panic calls midiManager.sendAllNotesOff()');
 
-        // Verify '!' key triggers Panic
+        // Verify '!' key no longer triggers Panic, and Esc key triggers Panic with flash
         latchBtnEl.click();
-        assert(latchBtnEl.classList.contains('active'), 'Latch button re-activates before ! key test');
+        assert(latchBtnEl.classList.contains('active'), 'Latch button re-activates before Esc key test');
         kbd.noteOn(60);
         window.dispatchEvent({ type: 'keydown', key: '!', code: 'Digit1', shiftKey: true, preventDefault: () => {} });
-        assert(!latchBtnEl.classList.contains('active'), '! key triggers Panic and deactivates Latch');
-        assertEqual(kbdAllNotesOffCalled, 2, '! key triggers midiManager.sendAllNotesOff()');
+        assert(latchBtnEl.classList.contains('active'), '! key does not trigger Panic');
+        assertEqual(kbdAllNotesOffCalled, 1, '! key does not call midiManager.sendAllNotesOff()');
+
+        let escPrevented = false;
+        window.dispatchEvent({ type: 'keydown', key: 'Escape', code: 'Escape', preventDefault: () => { escPrevented = true; } });
+        assertEqual(escPrevented, true, 'Esc key is preventDefaulted when triggering Panic');
+        assert(!latchBtnEl.classList.contains('active'), 'Esc key triggers Panic and deactivates Latch');
+        assertEqual(kbdAllNotesOffCalled, 2, 'Esc key triggers midiManager.sendAllNotesOff()');
+        assert(panicBtn.classList.contains('panic-flash'), 'Esc key adds panic-flash class to Panic button');
+
+        await new Promise(r => setTimeout(r, 180));
+        assert(!panicBtn.classList.contains('panic-flash'), 'Panic button panic-flash clears after timeout');
+
+        // Verify Esc is ignored when already defaultPrevented or when a modal/menu is open
+        latchBtnEl.click();
+        window.dispatchEvent({ type: 'keydown', key: 'Escape', code: 'Escape', defaultPrevented: true, preventDefault: () => {} });
+        assert(latchBtnEl.classList.contains('active'), 'defaultPrevented Esc does not trigger Panic');
+        assertEqual(kbdAllNotesOffCalled, 2, 'defaultPrevented Esc does not call sendAllNotesOff()');
+
+        const origDocQuerySelector = document.querySelector;
+        document.querySelector = (sel) => (sel.includes('dialog[open]') ? {} : origDocQuerySelector(sel));
+        try {
+            window.dispatchEvent({ type: 'keydown', key: 'Escape', code: 'Escape', preventDefault: () => {} });
+            assert(latchBtnEl.classList.contains('active'), 'Esc does not trigger Panic while a modal is open');
+            assertEqual(kbdAllNotesOffCalled, 2, 'Esc while modal open does not call sendAllNotesOff()');
+        } finally {
+            document.querySelector = origDocQuerySelector;
+        }
+        panicBtn.click();
+        assertEqual(kbdAllNotesOffCalled, 3, 'Manual Panic resets state after modal test');
+
+        assert(panicBtn.title.includes('Esc key'), 'Panic button tooltip mentions Esc key');
+        if (typeof require !== 'undefined') {
+            const fs = require('fs');
+            const path = require('path');
+            const cssText = fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'style.css'), 'utf8');
+            assert(cssText.includes('.btn-panic.panic-flash'), 'CSS defines .btn-panic.panic-flash rule');
+        }
 
         // Verify resetLatchAndNotes() clears global latch and note selections
         latchBtnEl.click();
@@ -897,8 +933,12 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(modKbd.getCurrentOctave(), 7, 'Repeated KeyX clamps octave at 7');
             assert(octUpBtn.classList.contains('oct-flash'), 'Oct + button still flashes on clamp press');
 
+            const panicBtnMod = modKbd.querySelector('#kbd-panic');
+            dispatchWinKey('keydown', { key: 'Escape', code: 'Escape' });
+            assert(panicBtnMod && panicBtnMod.classList.contains('panic-flash'), 'Esc adds panic-flash before destroy()');
             modKbd.destroy();
             assert(!octUpBtn.classList.contains('oct-flash'), 'destroy() clears active oct-flash state');
+            assert(!panicBtnMod.classList.contains('panic-flash'), 'destroy() clears active panic-flash state');
         }
 
         // Noise Mute & Solo Badges & Right-of-Knob Placement
