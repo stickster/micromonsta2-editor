@@ -1280,13 +1280,6 @@ main.app-main {
     margin-bottom: 0;
 }
 
-.shortcuts-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
 .shortcuts-section-label {
     font-size: 10px;
     font-weight: 700;

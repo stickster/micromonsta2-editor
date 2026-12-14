@@ -2066,6 +2066,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                     assert(dialogHtml.includes(`data-key="${blackKey}"`), `Piano diagram labels black key ${blackKey}`);
                 }
                 assert(!dialogHtml.includes('shortcuts-dismiss-hint') && !dialogHtml.includes('to close'), 'Shortcuts dialog omits dismiss-key hint text');
+                assert(!dialogHtml.includes('shortcuts-header'), 'Shortcuts dialog omits redundant header ? keycap pill');
                 assert(!/\bstyle="/i.test(dialogHtml), 'Shortcuts dialog contains no inline style attributes');
                 const strippedEntities = dialogHtml.replace(/&(?:copy|middot|amp|mdash|ndash);/g, '');
                 assert(!strippedEntities.includes('&'), 'Shortcuts dialog contains no unescaped ampersands');
