@@ -306,6 +306,14 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
 
         // 5. UI badge and v3-only element adaptation
         if (typeof app !== 'undefined' && app && typeof document !== 'undefined') {
+            const origIn = app.midi.inPort;
+            const origOut = app.midi.outPort;
+            const origResp = app.midi.hardwareResponsive;
+            const origPermErr = app.midi.permissionError;
+            app.midi.inPort = { id: 'test-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = { id: 'test-out', name: 'MicroMonsta 2' };
+            app.midi.hardwareResponsive = true;
+            app.midi.permissionError = null;
             app.midi.setDetectedFirmware(2, 0x10);
             const badge = document.getElementById('fw-version-badge');
             assertEqual(badge && badge.textContent, 'FW v2.x', 'Header badge shows FW v2.x when v2 detected');
@@ -317,6 +325,11 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
             assertEqual(badge && badge.textContent, 'FW v3.x', 'Header badge reverts to FW v3.x when detection resets');
             assert(badge && !badge.hasAttribute('href'), 'FW v3.x badge is not clickable (no href)');
             assert(Array.from(v3Els).every(el => !el.classList.contains('fw-v3-only-hidden')), 'v3-only UI elements are visible again in v3.x mode');
+            app.midi.inPort = origIn;
+            app.midi.outPort = origOut;
+            app.midi.hardwareResponsive = origResp;
+            app.midi.permissionError = origPermErr;
+            app.updateConnectionStatus();
         }
     });
 

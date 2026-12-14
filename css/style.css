@@ -280,6 +280,10 @@ a.brand-badge.app-version-badge[href]:hover {
     color: #7dd3fc;
 }
 
+.fw-badge-hidden {
+    display: none;
+}
+
 .fw-v3-only-hidden {
     display: none !important;
 }
@@ -2413,6 +2417,10 @@ footer.audition-footer {
 
 .settings-fw-v2 {
     color: var(--accent-amber);
+}
+
+.settings-fw-unknown {
+    color: var(--text-muted);
 }
 
 .settings-action-bar {

@@ -1563,6 +1563,8 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         linkState.id = 'settings-link-state';
         const fwVal = document.createElement('span');
         fwVal.id = 'settings-fw-value';
+        const fwBadge = document.createElement('a');
+        fwBadge.id = 'fw-version-badge';
         const chA = document.createElement('span');
         chA.id = 'settings-ch-a';
         const chB = document.createElement('span');
@@ -1579,6 +1581,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             ['settings-link-dot', linkDot],
             ['settings-link-state', linkState],
             ['settings-fw-value', fwVal],
+            ['fw-version-badge', fwBadge],
             ['settings-ch-a', chA],
             ['settings-ch-b', chB],
             ['btn-reconnect-midi', btnReconnect],
@@ -1609,31 +1612,49 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(tabSyncCalls[1], true, 'Tab sync enabled');
             assertEqual(notifications.length, 0, 'Toggling Settings checkboxes emits no popup notifications');
 
-            // 2. Telemetry reflects disconnected state and channel mapping
+            // 2. Telemetry and header badge hide firmware info when hardware is inaccessible
             assertEqual(linkState.textContent, 'Disconnected', 'Telemetry shows Disconnected without ports');
             assertEqual(linkDot.className, 'status-dot disconnected', 'Telemetry dot class is disconnected');
-            assertEqual(fwVal.textContent, 'FW v3.x', 'Telemetry shows FW v3.x by default');
+            assertEqual(fwVal.textContent, '—', 'Telemetry hides firmware info when disconnected');
+            assert(fwVal.classList.contains('settings-fw-unknown'), 'Telemetry marks firmware unknown when disconnected');
+            assert(fwBadge.classList.contains('fw-badge-hidden'), 'Header firmware badge is hidden when disconnected');
+            assertEqual(fwBadge.textContent, '', 'Header firmware badge text is empty when disconnected');
             assertEqual(chA.textContent, 'A: Ch 5', 'Telemetry formats Part A channel');
             assertEqual(chB.textContent, 'B: Ch 6', 'Telemetry formats Part B channel');
             assert(btnReconnect.classList.contains('btn-primary'), 'Scan MIDI keeps btn-primary when disconnected');
 
-            // 3. Telemetry updates when connected, v2 firmware, and base channel changes
+            // 3. Telemetry and header badge show detected firmware once hardware is verified
             sApp.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
             sApp.midi.inPort = { id: 'in-1', name: 'MicroMonsta 2' };
             sApp.midi.outPort = { id: 'out-1', name: 'MicroMonsta 2' };
             sApp.midi.hardwareResponsive = true;
-            sApp.midi.detectedFirmwareVersion = 2;
+            sApp.midi.detectedFirmwareVersion = 3;
             sApp.midi.baseChannel = 9;
             sApp.updateConnectionStatus();
             sApp.updateFirmwareUI();
 
             assertEqual(linkState.textContent, 'Connected', 'Telemetry shows Connected when verified');
             assertEqual(linkDot.className, 'status-dot connected', 'Telemetry dot class is connected');
-            assertEqual(fwVal.textContent, 'FW v2.x', 'Telemetry reflects v2 firmware');
-            assert(fwVal.classList.contains('settings-fw-v2'), 'Telemetry flags v2 firmware class');
+            assertEqual(fwVal.textContent, 'FW v3.x', 'Telemetry shows FW v3.x when verified');
+            assert(!fwVal.classList.contains('settings-fw-unknown'), 'Telemetry clears unknown class when verified');
+            assert(!fwBadge.classList.contains('fw-badge-hidden'), 'Header firmware badge is visible when verified');
+            assertEqual(fwBadge.textContent, 'FW v3.x', 'Header firmware badge shows FW v3.x when verified');
             assertEqual(chA.textContent, 'A: Ch 10', 'Telemetry updates Part A channel');
             assertEqual(chB.textContent, 'B: Ch 11', 'Telemetry updates Part B channel');
             assert(!btnReconnect.classList.contains('btn-primary'), 'Scan MIDI drops btn-primary once connected');
+
+            sApp.midi.detectedFirmwareVersion = 2;
+            sApp.updateFirmwareUI();
+            assertEqual(fwVal.textContent, 'FW v2.x', 'Telemetry reflects v2 firmware when verified');
+            assert(fwVal.classList.contains('settings-fw-v2'), 'Telemetry flags v2 firmware class');
+            assertEqual(fwBadge.textContent, 'FW v2.x', 'Header firmware badge shows FW v2.x when verified');
+
+            // Dropping hardware responsiveness hides firmware info again
+            sApp.midi.hardwareResponsive = false;
+            sApp.updateConnectionStatus();
+            assertEqual(fwVal.textContent, '—', 'Telemetry hides firmware info when hardware becomes unresponsive');
+            assert(fwBadge.classList.contains('fw-badge-hidden'), 'Header firmware badge hides when hardware becomes unresponsive');
+            assertEqual(fwBadge.textContent, '', 'Header firmware badge clears text when hardware becomes unresponsive');
 
             // 4. Settings markup in index.html has no leftover button SVGs, inline styles, or ampersands
             if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {

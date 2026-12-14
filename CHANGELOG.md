@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings:** Remove redundant MIDI port summary line from the telemetry readout.
 
 ### Fixed
+- **UI:** Hide firmware version indicators when MicroMonsta 2 hardware cannot be accessed.
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.
 
 ---

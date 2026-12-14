@@ -588,6 +588,7 @@ class App {
             this.updateSyncStatus(this.midi && this.midi.hardwareResponsive === false ? 'failed' : 'offline');
         }
         if (typeof document === 'undefined') return;
+        this._updateFirmwareBadge();
         this.updateSettingsTelemetry();
 
         const dot = document.getElementById('midi-status-dot');
@@ -690,8 +691,20 @@ class App {
 
         const fwEl = document.getElementById('settings-fw-value');
         if (fwEl) {
-            fwEl.textContent = this.isFirmwareV2 ? 'FW v2.x' : 'FW v3.x';
-            if (fwEl.classList) fwEl.classList.toggle('settings-fw-v2', !!this.isFirmwareV2);
+            const hasHardware = this.isConnectionGood;
+            if (!hasHardware) {
+                fwEl.textContent = '—';
+                if (fwEl.classList) {
+                    fwEl.classList.toggle('settings-fw-v2', false);
+                    fwEl.classList.toggle('settings-fw-unknown', true);
+                }
+            } else {
+                fwEl.textContent = this.isFirmwareV2 ? 'FW v2.x' : 'FW v3.x';
+                if (fwEl.classList) {
+                    fwEl.classList.toggle('settings-fw-v2', !!this.isFirmwareV2);
+                    fwEl.classList.toggle('settings-fw-unknown', false);
+                }
+            }
         }
 
         const baseCh = Number(this.midi.baseChannel) || 0;
@@ -1261,27 +1274,56 @@ class App {
         });
     }
 
+    _updateFirmwareBadge() {
+        if (typeof document === 'undefined') return;
+        const badge = document.getElementById('fw-version-badge');
+        if (!badge) return;
+
+        const hasHardware = this.isConnectionGood;
+        if (badge.classList) {
+            badge.classList.toggle('fw-badge-hidden', !hasHardware);
+        }
+
+        if (!hasHardware) {
+            badge.textContent = '';
+            if (badge.classList) {
+                badge.classList.remove('fw-v2', 'fw-v3');
+            }
+            if (typeof badge.removeAttribute === 'function') {
+                badge.removeAttribute('href');
+                badge.removeAttribute('target');
+                badge.removeAttribute('rel');
+            }
+            badge.title = 'MicroMonsta 2 firmware version (detected from connected hardware)';
+            return;
+        }
+
+        const isV2 = this.isFirmwareV2;
+        badge.textContent = isV2 ? 'FW v2.x' : 'FW v3.x';
+        if (badge.classList) {
+            badge.classList.toggle('fw-v2', isV2);
+            badge.classList.toggle('fw-v3', !isV2);
+        }
+        if (isV2) {
+            badge.setAttribute('href', 'https://www.audiothingies.com/tools/micromonsta2_updater/');
+            badge.setAttribute('target', '_blank');
+            badge.setAttribute('rel', 'noopener noreferrer');
+            badge.title = 'Update firmware';
+        } else {
+            if (typeof badge.removeAttribute === 'function') {
+                badge.removeAttribute('href');
+                badge.removeAttribute('target');
+                badge.removeAttribute('rel');
+            }
+            badge.title = 'MicroMonsta 2 firmware v3.x mode (216-byte SysEx and v3 NRPNs)';
+        }
+    }
+
     updateFirmwareUI() {
         if (typeof document === 'undefined') return;
         const isV2 = this.isFirmwareV2;
 
-        const badge = document.getElementById('fw-version-badge');
-        if (badge) {
-            badge.textContent = isV2 ? 'FW v2.x' : 'FW v3.x';
-            badge.classList.toggle('fw-v2', isV2);
-            badge.classList.toggle('fw-v3', !isV2);
-            if (isV2) {
-                badge.setAttribute('href', 'https://www.audiothingies.com/tools/micromonsta2_updater/');
-                badge.setAttribute('target', '_blank');
-                badge.setAttribute('rel', 'noopener noreferrer');
-                badge.title = 'Update firmware';
-            } else {
-                badge.removeAttribute('href');
-                badge.removeAttribute('target');
-                badge.removeAttribute('rel');
-                badge.title = 'MicroMonsta 2 firmware v3.x mode (216-byte SysEx & v3 NRPNs)';
-            }
-        }
+        this._updateFirmwareBadge();
 
         document.querySelectorAll('[data-fw-v3-only="true"]').forEach(el => {
             el.classList.toggle('fw-v3-only-hidden', isV2);
@@ -2585,6 +2627,7 @@ class App {
         }
 
         this.updateSettingsTelemetry();
+        this._updateFirmwareBadge();
     }
 
     _applyIncomingParamToUI(paramKey, value, slot = 0, { autoSwitchTab = false, updateSync = false } = {}) {
