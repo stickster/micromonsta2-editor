@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **UI:** Add keyboard shortcuts popup bound to ? with 1-octave piano diagram and modal key suspension.
 - **Keyboard:** Add L key shortcut to toggle audition piano Latch.
 - **Settings:** Add option to map computer keyboard keys A-K to active scale degrees.
 

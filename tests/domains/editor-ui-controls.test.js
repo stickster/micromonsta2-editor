@@ -2051,4 +2051,222 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assertEqual(soloApp.activeTimbre.getValue('MIX_OSC3'), 45, 'Patch load preserves new patch MIX_OSC3');
     });
 
+    await runSection('\n--- [76] Keyboard Shortcuts Popup & Key Suppression Tests ---', async () => {
+        // 1. Static HTML & CSS assertions
+        if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            const dialogMatch = globalThis.INDEX_HTML.match(/<dialog id="shortcuts-dialog"[\s\S]*?<\/dialog>/i);
+            assert(!!dialogMatch, 'index.html includes #shortcuts-dialog modal');
+            if (dialogMatch) {
+                const dialogHtml = dialogMatch[0];
+                assert(dialogHtml.includes('id="shortcuts-piano-diagram"'), 'Shortcuts popup includes 1-octave #shortcuts-piano-diagram');
+                for (const whiteKey of ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K']) {
+                    assert(dialogHtml.includes(`data-key="${whiteKey}"`), `Piano diagram labels white key ${whiteKey}`);
+                }
+                for (const blackKey of ['W', 'E', 'T', 'Y', 'U']) {
+                    assert(dialogHtml.includes(`data-key="${blackKey}"`), `Piano diagram labels black key ${blackKey}`);
+                }
+                assert(!/\bstyle="/i.test(dialogHtml), 'Shortcuts dialog contains no inline style attributes');
+                const strippedEntities = dialogHtml.replace(/&(?:copy|middot|amp|mdash|ndash);/g, '');
+                assert(!strippedEntities.includes('&'), 'Shortcuts dialog contains no unescaped ampersands');
+            }
+        }
+        if (typeof require !== 'undefined') {
+            const fs = require('fs');
+            const path = require('path');
+            const cssText = fs.readFileSync(path.join(__dirname, '../../css/style.css'), 'utf8');
+            assert(cssText.includes('.shortcuts-dialog'), 'CSS defines .shortcuts-dialog');
+            assert(cssText.includes('.shortcuts-piano'), 'CSS defines .shortcuts-piano');
+        }
+
+        // 2. Runtime '?' open, full key suppression while open, and Esc/Enter/Space dismissal restoration
+        const scApp = new App();
+        if (scApp.tabSync) {
+            scApp.tabSync.destroy();
+            scApp.tabSync = null;
+        }
+        let undoCalls = 0;
+        let redoCalls = 0;
+        scApp.undo = () => { undoCalls++; };
+        scApp.redo = () => { redoCalls++; };
+
+        let panicCalls = 0;
+        const scMidi = {
+            sentNotes: [],
+            sendNote(note, vel, on) { this.sentNotes.push({ note, vel, on }); },
+            sendAllNotesOff() { panicCalls++; },
+            outPort: null,
+            targetChannel: 14
+        };
+        const scKbd = createKeyboard(scMidi, () => scApp.activeTimbre, () => 12, { scaleDegreeMode: false });
+        scKbd.setOctave(3);
+        scApp.auditionKeyboard = scKbd;
+
+        const shortcutsDialog = document.createElement('dialog');
+        shortcutsDialog.id = 'shortcuts-dialog';
+        shortcutsDialog.open = false;
+        shortcutsDialog.showModal = () => { shortcutsDialog.open = true; };
+        shortcutsDialog.close = () => {
+            shortcutsDialog.open = false;
+            shortcutsDialog.dispatchEvent(new Event('close'));
+        };
+        const pianoDiagram = document.createElement('div');
+        pianoDiagram.id = 'shortcuts-piano-diagram';
+        const pianoModeNote = document.createElement('p');
+        pianoModeNote.id = 'shortcuts-piano-mode-note';
+        const dummyInput = document.createElement('input');
+        dummyInput.tagName = 'INPUT';
+
+        const prevActiveElement = document.activeElement;
+        document.registerMockElement('shortcuts-dialog', shortcutsDialog);
+        document.registerMockElement('shortcuts-piano-diagram', pianoDiagram);
+        document.registerMockElement('shortcuts-piano-mode-note', pianoModeNote);
+
+        const fireKey = (opts) => {
+            if (typeof KeyboardEvent !== 'undefined') {
+                const ev = new KeyboardEvent('keydown', { cancelable: true, ...opts });
+                window.dispatchEvent(ev);
+                return ev;
+            }
+            let prevented = false;
+            const ev = {
+                type: 'keydown',
+                key: '',
+                code: '',
+                ctrlKey: false,
+                metaKey: false,
+                altKey: false,
+                shiftKey: false,
+                repeat: false,
+                ...opts,
+                preventDefault: () => { prevented = true; },
+                stopPropagation: () => { },
+                stopImmediatePropagation: () => { }
+            };
+            window.dispatchEvent(ev);
+            return { defaultPrevented: prevented };
+        };
+        const fireKeyUp = (opts) => {
+            if (typeof KeyboardEvent !== 'undefined') {
+                window.dispatchEvent(new KeyboardEvent('keyup', { cancelable: true, ...opts }));
+                return;
+            }
+            window.dispatchEvent({
+                type: 'keyup',
+                key: '',
+                code: '',
+                preventDefault: () => { },
+                ...opts
+            });
+        };
+
+        try {
+            scApp.setupKeyboardShortcuts();
+            assertEqual(scKbd.isQwertyEnabled(), true, 'QWERTY keyboard starts enabled');
+            assertEqual(scApp.isShortcutsDialogOpen(), false, 'Shortcuts dialog starts closed');
+
+            // Holding an unlatched note when pressing '?' must release it without a stuck note
+            fireKey({ code: 'KeyA', key: 'a' });
+            assertEqual(scKbd.getActiveNotes().join(','), '48', 'KeyA starts holding note 48 before ?');
+
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(scApp.isShortcutsDialogOpen(), true, 'Pressing ? opens shortcuts dialog');
+            assertEqual(shortcutsDialog.open, true, '#shortcuts-dialog is open');
+            assertEqual(scKbd.isQwertyEnabled(), false, 'QWERTY keyboard listeners are unbound while popup is open');
+            assertEqual(scKbd.getActiveNotes().length, 0, 'Opening shortcuts dialog releases held unlatched note');
+
+            // While popup is open, piano keys, octave keys, Latch, Undo/Redo, and ? must all be unbound
+            scMidi.sentNotes = [];
+            const latchBtn = scKbd.querySelector('#kbd-latch');
+            assert(!latchBtn.classList.contains('active'), 'Latch starts off before popup checks');
+            fireKey({ code: 'KeyA', key: 'a' });
+            fireKeyUp({ code: 'KeyA', key: 'a' });
+            fireKey({ code: 'KeyW', key: 'w' });
+            fireKeyUp({ code: 'KeyW', key: 'w' });
+            fireKey({ code: 'KeyZ', key: 'z' });
+            fireKey({ code: 'KeyX', key: 'x' });
+            fireKey({ code: 'KeyL', key: 'l' });
+            fireKey({ key: 'z', code: 'KeyZ', ctrlKey: true });
+            fireKey({ key: 'y', code: 'KeyY', ctrlKey: true });
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(scMidi.sentNotes.length, 0, 'Piano keys send no MIDI notes while popup is open');
+            assertEqual(scKbd.getCurrentOctave(), 3, 'Z/X do not change octave while popup is open');
+            assert(!latchBtn.classList.contains('active'), 'L key does not toggle Latch while popup is open');
+            assertEqual(undoCalls, 0, 'Ctrl+Z does not trigger Undo while popup is open');
+            assertEqual(redoCalls, 0, 'Ctrl+Y does not trigger Redo while popup is open');
+
+            // Dismiss via Esc -> closes popup without triggering Panic, and restores bindings
+            fireKey({ key: 'Escape', code: 'Escape' });
+            assertEqual(scApp.isShortcutsDialogOpen(), false, 'Escape dismisses shortcuts dialog');
+            assertEqual(shortcutsDialog.open, false, '#shortcuts-dialog closed after Escape');
+            assertEqual(panicCalls, 0, 'Escape dismiss does not trigger MIDI Panic');
+            assertEqual(scKbd.isQwertyEnabled(), true, 'QWERTY keyboard rebinds after Escape dismiss');
+
+            // Verify restored bindings work
+            scMidi.sentNotes = [];
+            fireKey({ code: 'KeyA', key: 'a' });
+            assertEqual(scMidi.sentNotes[0].note, 48, 'Restored KeyA plays note 48');
+            fireKeyUp({ code: 'KeyA', key: 'a' });
+            fireKey({ code: 'KeyZ', key: 'z' });
+            assertEqual(scKbd.getCurrentOctave(), 2, 'Restored KeyZ decrements octave to 2');
+            fireKey({ code: 'KeyX', key: 'x' });
+            assertEqual(scKbd.getCurrentOctave(), 3, 'Restored KeyX increments octave back to 3');
+            fireKey({ key: 'z', code: 'KeyZ', ctrlKey: true });
+            assertEqual(undoCalls, 1, 'Restored Ctrl+Z triggers Undo');
+
+            // Dismiss via Enter
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(scApp.isShortcutsDialogOpen(), true, 'Shortcuts dialog re-opens for Enter test');
+            fireKey({ key: 'Enter', code: 'Enter' });
+            assertEqual(scApp.isShortcutsDialogOpen(), false, 'Enter dismisses shortcuts dialog');
+            assertEqual(shortcutsDialog.open, false, '#shortcuts-dialog closed after Enter');
+            assertEqual(scKbd.isQwertyEnabled(), true, 'QWERTY keyboard rebinds after Enter dismiss');
+
+            // Latched notes stay held across popup open, and Space dismiss closes popup without toggling Latch
+            fireKey({ code: 'KeyL', key: 'l' });
+            assert(latchBtn.classList.contains('active'), 'KeyL activates Latch before Spacebar dismiss test');
+            fireKey({ code: 'KeyA', key: 'a' });
+            fireKeyUp({ code: 'KeyA', key: 'a' });
+            assertEqual(scKbd.getActiveNotes().join(','), '48', 'Note 48 stays latched');
+
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(scApp.isShortcutsDialogOpen(), true, 'Shortcuts dialog opens for Spacebar dismiss test');
+            assertEqual(scKbd.getActiveNotes().join(','), '48', 'Latched note 48 remains sounding while popup opens');
+            fireKey({ key: ' ', code: 'Space' });
+            assertEqual(scApp.isShortcutsDialogOpen(), false, 'Spacebar dismisses shortcuts dialog');
+            assertEqual(shortcutsDialog.open, false, '#shortcuts-dialog closed after Spacebar');
+            assert(latchBtn.classList.contains('active'), 'Spacebar dismiss does not double-toggle Latch off');
+            assertEqual(scKbd.isQwertyEnabled(), true, 'QWERTY keyboard rebinds after Spacebar dismiss');
+
+            // Next Spacebar press toggles Latch off via restored binding
+            fireKey({ key: ' ', code: 'Space' });
+            assert(!latchBtn.classList.contains('active'), 'Subsequent Spacebar toggles Latch off after popup closes');
+            fireKey({ key: 'Escape', code: 'Escape' });
+            assertEqual(panicCalls, 1, 'Restored Escape triggers MIDI Panic normally');
+
+            // Scale-degree mode updates #shortcuts-piano-diagram and #shortcuts-piano-mode-note
+            scApp.activeTimbre.setValue('KBD_KEY', 2);   // D
+            scApp.activeTimbre.setValue('KBD_SCALE', 1); // Dorian
+            scApp.setKeyboardScaleDegreeMode(true);
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assert(pianoDiagram.classList.contains('scale-mode'), 'Piano diagram applies .scale-mode class when enabled');
+            assert(pianoModeNote.textContent.includes('D Dorian'), 'Piano mode note displays active Key and Scale');
+            fireKey({ key: 'Escape', code: 'Escape' });
+            scApp.setKeyboardScaleDegreeMode(false);
+            window.localStorage.setItem('mm2_kbd_scale_degree', 'false');
+
+            // Typing '?' inside an INPUT must not open the popup
+            document.activeElement = dummyInput;
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(scApp.isShortcutsDialogOpen(), false, 'Pressing ? inside INPUT does not open shortcuts dialog');
+        } finally {
+            scApp.closeShortcutsDialog();
+            scApp._setGlobalShortcutsEnabled(false);
+            scKbd.destroy();
+            document.activeElement = prevActiveElement;
+            document.registerMockElement('shortcuts-dialog', null);
+            document.registerMockElement('shortcuts-piano-diagram', null);
+            document.registerMockElement('shortcuts-piano-mode-note', null);
+        }
+    });
+
 });

@@ -150,6 +150,12 @@ class App {
         this._checkingLiveSync = false;
         this._pendingPortTest = null;
         this._paramControlMap = new Map();
+        this._shortcutsDialogOpen = false;
+        this._globalShortcutsAttached = false;
+        this._onGlobalShortcutKeyDown = null;
+        this._shortcutsPopupKeyHandler = null;
+        this._shortcutsDialogCloseHandler = null;
+        this._shortcutsDialogClickHandler = null;
 
         this.bindEvents();
     }
@@ -306,11 +312,41 @@ class App {
         this.switchView('settings');
     }
 
+    _setGlobalShortcutsEnabled(enabled) {
+        if (typeof window === 'undefined' || !this._onGlobalShortcutKeyDown) return;
+        const next = !!enabled;
+        if (next) {
+            if (window._mm2GlobalShortcutHandler && window._mm2GlobalShortcutHandler !== this._onGlobalShortcutKeyDown &&
+                typeof window.removeEventListener === 'function') {
+                window.removeEventListener('keydown', window._mm2GlobalShortcutHandler);
+            }
+            if (!this._globalShortcutsAttached) {
+                window.addEventListener('keydown', this._onGlobalShortcutKeyDown);
+                this._globalShortcutsAttached = true;
+            }
+            window._mm2GlobalShortcutHandler = this._onGlobalShortcutKeyDown;
+        } else {
+            if (this._globalShortcutsAttached && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('keydown', this._onGlobalShortcutKeyDown);
+            }
+            this._globalShortcutsAttached = false;
+            if (window._mm2GlobalShortcutHandler === this._onGlobalShortcutKeyDown) {
+                window._mm2GlobalShortcutHandler = null;
+            }
+        }
+    }
+
     setupKeyboardShortcuts() {
         if (typeof window === 'undefined') return;
-        window.addEventListener('keydown', (e) => {
-            const activeTag = document.activeElement ? document.activeElement.tagName : '';
-            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+        if (this._onGlobalShortcutKeyDown) {
+            this._setGlobalShortcutsEnabled(false);
+        }
+        this._onGlobalShortcutKeyDown = (e) => {
+            const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+            const activeTag = activeEl ? activeEl.tagName : '';
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (activeEl && activeEl.isContentEditable)) {
+                return;
+            }
 
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
@@ -322,8 +358,17 @@ class App {
             } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
                 e.preventDefault();
                 this.redo();
+            } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
+                if (e.repeat || this._shortcutsDialogOpen) return;
+                const hasOpenModal = typeof document !== 'undefined' &&
+                    typeof document.querySelector === 'function' &&
+                    document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+                if (hasOpenModal) return;
+                if (e.preventDefault) e.preventDefault();
+                this.openShortcutsDialog();
             }
-        });
+        };
+        this._setGlobalShortcutsEnabled(true);
     }
 
     /**
@@ -2850,6 +2895,141 @@ class App {
         this._writeStorage('mm2_kbd_scale_degree', this.keyboardScaleDegreeMode ? 'true' : 'false');
         if (this.auditionKeyboard && typeof this.auditionKeyboard.setScaleDegreeMode === 'function') {
             this.auditionKeyboard.setScaleDegreeMode(this.keyboardScaleDegreeMode);
+        }
+        if (this._shortcutsDialogOpen) {
+            this._updateShortcutsPianoModeUI();
+        }
+    }
+
+    isShortcutsDialogOpen() {
+        return this._shortcutsDialogOpen;
+    }
+
+    _updateShortcutsPianoModeUI() {
+        if (typeof document === 'undefined') return;
+        const diagram = document.getElementById('shortcuts-piano-diagram');
+        if (diagram && diagram.classList) {
+            diagram.classList.toggle('scale-mode', !!this.keyboardScaleDegreeMode);
+        }
+        const noteEl = document.getElementById('shortcuts-piano-mode-note');
+        if (!noteEl) return;
+        if (this.keyboardScaleDegreeMode) {
+            const prog = this.activeTimbre;
+            const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
+            const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
+            const keyName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.notes && LOOKUPS.notes[root]) || 'C';
+            const scaleName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.scales && LOOKUPS.scales[scaleIdx]) || 'Ionian (Major)';
+            noteEl.textContent = `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8 and black-row keys are inactive.`;
+        } else {
+            noteEl.textContent = 'Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.';
+        }
+    }
+
+    openShortcutsDialog() {
+        if (typeof document === 'undefined' || this._shortcutsDialogOpen) return false;
+        const dialog = document.getElementById('shortcuts-dialog');
+        if (!dialog || dialog.open) return false;
+        if (typeof document.querySelector === 'function' &&
+            document.querySelector('dialog[open], .modal-overlay.open')) {
+            return false;
+        }
+
+        this._updateShortcutsPianoModeUI();
+        this._shortcutsDialogOpen = true;
+        this._setGlobalShortcutsEnabled(false);
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
+            this.auditionKeyboard.setQwertyEnabled(false);
+        }
+
+        this._shortcutsPopupKeyHandler = (e) => {
+            const isDismissKey =
+                e.code === 'Escape' || e.key === 'Escape' ||
+                e.code === 'Enter' || e.key === 'Enter' ||
+                e.code === 'NumpadEnter' ||
+                e.code === 'Space' || e.key === ' ';
+            if (isDismissKey) {
+                if (e.preventDefault) e.preventDefault();
+                if (e.stopPropagation) e.stopPropagation();
+                if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+                this.closeShortcutsDialog();
+                return;
+            }
+            if (e.key === '?' || e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyL' ||
+                (typeof QWERTY_NOTE_MAP !== 'undefined' && QWERTY_NOTE_MAP[e.code] !== undefined)) {
+                if (e.preventDefault) e.preventDefault();
+                if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            }
+        };
+        if (typeof window !== 'undefined') {
+            window.addEventListener('keydown', this._shortcutsPopupKeyHandler);
+        }
+
+        this._shortcutsDialogCloseHandler = () => this._cleanupShortcutsDialog();
+        this._shortcutsDialogClickHandler = (e) => {
+            if (e.target === dialog) {
+                this.closeShortcutsDialog();
+            }
+        };
+        if (typeof dialog.addEventListener === 'function') {
+            dialog.addEventListener('close', this._shortcutsDialogCloseHandler);
+            dialog.addEventListener('click', this._shortcutsDialogClickHandler);
+        }
+
+        try {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.open = true;
+            }
+        } catch (err) {
+            this._cleanupShortcutsDialog();
+            return false;
+        }
+        return true;
+    }
+
+    _cleanupShortcutsDialog() {
+        if (!this._shortcutsDialogOpen) return;
+        this._shortcutsDialogOpen = false;
+
+        if (typeof window !== 'undefined' && this._shortcutsPopupKeyHandler &&
+            typeof window.removeEventListener === 'function') {
+            window.removeEventListener('keydown', this._shortcutsPopupKeyHandler);
+        }
+        this._shortcutsPopupKeyHandler = null;
+
+        const dialog = typeof document !== 'undefined' ? document.getElementById('shortcuts-dialog') : null;
+        if (dialog && typeof dialog.removeEventListener === 'function') {
+            if (this._shortcutsDialogCloseHandler) {
+                dialog.removeEventListener('close', this._shortcutsDialogCloseHandler);
+            }
+            if (this._shortcutsDialogClickHandler) {
+                dialog.removeEventListener('click', this._shortcutsDialogClickHandler);
+            }
+        }
+        this._shortcutsDialogCloseHandler = null;
+        this._shortcutsDialogClickHandler = null;
+
+        this._setGlobalShortcutsEnabled(true);
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
+            this.auditionKeyboard.setQwertyEnabled(true);
+        }
+        if (typeof document !== 'undefined' && document.activeElement &&
+            typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+    }
+
+    closeShortcutsDialog() {
+        const dialog = typeof document !== 'undefined' ? document.getElementById('shortcuts-dialog') : null;
+        this._cleanupShortcutsDialog();
+        if (!dialog) return;
+        if (dialog.open) {
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.open = false;
+            }
         }
     }
 

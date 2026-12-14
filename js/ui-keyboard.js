@@ -492,19 +492,47 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
         }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-        if (typeof window.removeEventListener === 'function') {
-            window.removeEventListener('keydown', onKeyDown);
-            window.removeEventListener('keyup', onKeyUp);
+    let isAttached = false;
+
+    const releaseHeldQwertyNotes = () => {
+        for (const entry of activeQwertyNotes.values()) {
+            voiceCtrl.noteOff(entry.note, entry.slot);
         }
+        activeQwertyNotes.clear();
+    };
+
+    const setEnabled = (enabled) => {
+        const next = !!enabled;
+        if (next === isAttached) return;
+        if (next) {
+            window.addEventListener('keydown', onKeyDown);
+            window.addEventListener('keyup', onKeyUp);
+            isAttached = true;
+        } else {
+            if (typeof window.removeEventListener === 'function') {
+                window.removeEventListener('keydown', onKeyDown);
+                window.removeEventListener('keyup', onKeyUp);
+            }
+            isAttached = false;
+            releaseHeldQwertyNotes();
+        }
+    };
+
+    const destroy = () => {
+        setEnabled(false);
         for (const [btn, entry] of flashTimers.entries()) {
             clearTimeout(entry.timer);
             if (btn && btn.classList) btn.classList.remove(entry.className);
         }
         flashTimers.clear();
         activeQwertyNotes.clear();
+    };
+
+    setEnabled(true);
+    return {
+        setEnabled,
+        isEnabled: () => isAttached,
+        destroy
     };
 }
 
@@ -626,8 +654,8 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     const updateHintText = () => {
         hintLabel.textContent = scaleDegreeMode ? 'Scale: A-K' : 'Keys: A-K';
         hint.title = scaleDegreeMode
-            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale), Z/X for octave, Space/L for Latch, Esc for Panic'
-            : 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic';
+            ? 'Playable via computer keys A-K (scale degrees 1-8 of active Key and Scale), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts'
+            : 'Playable via computer keys A-K (middle octave), Z/X for octave, Space/L for Latch, Esc for Panic, ? for shortcuts';
     };
     updateHintText();
     kbdArea.appendChild(hint);
@@ -663,7 +691,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     });
     latchBtnRef = latchBtn;
 
-    const cleanupQwerty = wireQwertyPlayback({
+    const qwertyCtrl = wireQwertyPlayback({
         container,
         voiceCtrl,
         octDown,
@@ -705,7 +733,9 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     container.updateKeyboardHighlights = updateKeyboardHighlights;
     container.resetLatchAndNotes = resetLatchAndNotes;
     container.resetAllLatchAndNotes = resetAllLatchAndNotes;
-    container.destroy = cleanupQwerty;
+    container.setQwertyEnabled = qwertyCtrl.setEnabled;
+    container.isQwertyEnabled = qwertyCtrl.isEnabled;
+    container.destroy = qwertyCtrl.destroy;
 
     return container;
 }
