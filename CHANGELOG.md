@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry and quiet checkbox toggles.
+
 ### Fixed
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.
 

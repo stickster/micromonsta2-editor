@@ -1532,4 +1532,125 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(followerMidi.hardwareResponsive, true, 'Follower disconnect preserves leader-synced hardwareResponsive');
     });
 
+    await runSection('\n--- [52] Settings Telemetry, Toggle Silence & Markup Hygiene Tests ---', async () => {
+        const sApp = new App();
+        sApp.midi.saveSettings = () => { };
+        const notifications = [];
+        sApp.showNotification = (msg, type) => { notifications.push({ msg, type }); };
+
+        let periodicCalls = [];
+        sApp.midi.setPeriodicCheck = (val) => {
+            periodicCalls.push(val);
+            sApp.midi.periodicCheck = val;
+        };
+
+        let tabSyncCalls = [];
+        sApp.tabSync = {
+            enabled: true,
+            setEnabled: (val) => {
+                tabSyncCalls.push(val);
+                sApp.tabSync.enabled = val;
+            }
+        };
+
+        const chkPeriodic = document.createElement('input');
+        chkPeriodic.id = 'settings-periodic-check';
+        const chkTabSync = document.createElement('input');
+        chkTabSync.id = 'settings-tab-sync';
+        const linkDot = document.createElement('span');
+        linkDot.id = 'settings-link-dot';
+        const linkState = document.createElement('span');
+        linkState.id = 'settings-link-state';
+        const fwVal = document.createElement('span');
+        fwVal.id = 'settings-fw-value';
+        const chA = document.createElement('span');
+        chA.id = 'settings-ch-a';
+        const chB = document.createElement('span');
+        chB.id = 'settings-ch-b';
+        const btnReconnect = document.createElement('button');
+        btnReconnect.id = 'btn-reconnect-midi';
+        btnReconnect.className = 'btn btn-sm btn-primary';
+        const selChan = document.createElement('select');
+        selChan.id = 'settings-base-channel';
+
+        const regIds = [
+            ['settings-periodic-check', chkPeriodic],
+            ['settings-tab-sync', chkTabSync],
+            ['settings-link-dot', linkDot],
+            ['settings-link-state', linkState],
+            ['settings-fw-value', fwVal],
+            ['settings-ch-a', chA],
+            ['settings-ch-b', chB],
+            ['btn-reconnect-midi', btnReconnect],
+            ['settings-base-channel', selChan]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            sApp.midi.baseChannel = 4;
+            sApp.buildSettingsUI();
+
+            // 1. Checkboxes toggle state silently without popup notifications
+            notifications.length = 0;
+            chkPeriodic.checked = true;
+            chkPeriodic.onchange();
+            chkPeriodic.checked = false;
+            chkPeriodic.onchange();
+            assertEqual(periodicCalls.length, 2, 'Periodic check toggle calls setPeriodicCheck twice');
+            assertEqual(periodicCalls[0], true, 'Periodic check enabled');
+            assertEqual(periodicCalls[1], false, 'Periodic check disabled');
+
+            chkTabSync.checked = false;
+            chkTabSync.onchange();
+            chkTabSync.checked = true;
+            chkTabSync.onchange();
+            assertEqual(tabSyncCalls.length, 2, 'Tab sync toggle calls setEnabled twice');
+            assertEqual(tabSyncCalls[0], false, 'Tab sync disabled');
+            assertEqual(tabSyncCalls[1], true, 'Tab sync enabled');
+            assertEqual(notifications.length, 0, 'Toggling Settings checkboxes emits no popup notifications');
+
+            // 2. Telemetry reflects disconnected state and channel mapping
+            assertEqual(linkState.textContent, 'Disconnected', 'Telemetry shows Disconnected without ports');
+            assertEqual(linkDot.className, 'status-dot disconnected', 'Telemetry dot class is disconnected');
+            assertEqual(fwVal.textContent, 'FW v3.x', 'Telemetry shows FW v3.x by default');
+            assertEqual(chA.textContent, 'A: Ch 5', 'Telemetry formats Part A channel');
+            assertEqual(chB.textContent, 'B: Ch 6', 'Telemetry formats Part B channel');
+            assert(btnReconnect.classList.contains('btn-primary'), 'Scan MIDI keeps btn-primary when disconnected');
+
+            // 3. Telemetry updates when connected, v2 firmware, and base channel changes
+            sApp.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
+            sApp.midi.inPort = { id: 'in-1', name: 'MicroMonsta 2' };
+            sApp.midi.outPort = { id: 'out-1', name: 'MicroMonsta 2' };
+            sApp.midi.hardwareResponsive = true;
+            sApp.midi.detectedFirmwareVersion = 2;
+            sApp.midi.baseChannel = 9;
+            sApp.updateConnectionStatus();
+            sApp.updateFirmwareUI();
+
+            assertEqual(linkState.textContent, 'Connected', 'Telemetry shows Connected when verified');
+            assertEqual(linkDot.className, 'status-dot connected', 'Telemetry dot class is connected');
+            assertEqual(fwVal.textContent, 'FW v2.x', 'Telemetry reflects v2 firmware');
+            assert(fwVal.classList.contains('settings-fw-v2'), 'Telemetry flags v2 firmware class');
+            assertEqual(chA.textContent, 'A: Ch 10', 'Telemetry updates Part A channel');
+            assertEqual(chB.textContent, 'B: Ch 11', 'Telemetry updates Part B channel');
+            assert(!btnReconnect.classList.contains('btn-primary'), 'Scan MIDI drops btn-primary once connected');
+
+            // 4. Settings markup in index.html has no leftover button SVGs, inline styles, or ampersands
+            if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+                const settingsMatch = globalThis.INDEX_HTML.match(/<div id="view-settings"[\s\S]*?<\/main>/i);
+                assert(!!settingsMatch, 'Found #view-settings section in index.html');
+                if (settingsMatch) {
+                    const settingsHtml = settingsMatch[0];
+                    assert(!settingsHtml.includes('<svg'), 'Settings view contains no inline SVG icons on buttons');
+                    const inlineStyles = settingsHtml.match(/\bstyle="/g) || [];
+                    assertEqual(inlineStyles.length, 1, 'Only #midi-permission-banner uses inline style="display: none;" in Settings');
+                    const strippedEntities = settingsHtml.replace(/&(?:copy|middot|amp);/g, '');
+                    assert(!strippedEntities.includes('&'), 'Settings view contains no unescaped ampersands');
+                }
+            }
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });

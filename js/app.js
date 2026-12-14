@@ -488,6 +488,7 @@ class App {
         this.midi.on('base-channel-changed', (ch) => {
             const selChan = document.getElementById('settings-base-channel');
             if (selChan) selChan.value = ch;
+            this.updateSettingsTelemetry();
         });
 
         this.midi.on('state-change', () => this._refreshMidiUI());
@@ -587,6 +588,7 @@ class App {
             this.updateSyncStatus(this.midi && this.midi.hardwareResponsive === false ? 'failed' : 'offline');
         }
         if (typeof document === 'undefined') return;
+        this.updateSettingsTelemetry();
 
         const dot = document.getElementById('midi-status-dot');
         const text = document.getElementById('midi-status-text');
@@ -631,48 +633,97 @@ class App {
         if (typeof document === 'undefined') return;
         const banner = document.getElementById('midi-permission-banner');
         const text = document.getElementById('midi-permission-text');
-        if (!banner && !text) return;
+        if (!banner && !text) {
+            this.updateSettingsTelemetry();
+            return;
+        }
 
         if (!this.midi.isSupported) {
             if (banner) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner';
-                banner.innerHTML = '<strong>Web MIDI Not Supported:</strong> Your browser does not support Web MIDI. Please use Google Chrome, Microsoft Edge, or Opera.';
+                banner.innerHTML = '<strong>Web MIDI Not Supported:</strong> This browser does not support Web MIDI. Use Google Chrome, Microsoft Edge, or Opera.';
             }
             if (text) text.textContent = 'Web MIDI unsupported in this browser';
-            return;
-        }
-
-        if (this.midi.permissionError) {
+        } else if (this.midi.permissionError) {
             if (banner) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner';
                 banner.innerHTML = `<strong>Web MIDI Access Blocked:</strong> ${escapeHtml(this.midi.permissionError)}.<br>` +
-                    'Google Chrome requires explicit user permission for Web MIDI & SysEx. ' +
-                    'Click <strong>Scan / Reconnect MIDI Devices</strong> below, or click the site settings icon (tune/lock) in Chrome\'s address bar and set <strong>MIDI devices</strong> to <strong>Allow</strong>.';
+                    'Your browser requires explicit user permission for Web MIDI and SysEx. ' +
+                    'Click <strong>Scan MIDI</strong> below, or click the site settings icon in your browser\'s address bar and set <strong>MIDI devices</strong> to <strong>Allow</strong>.';
             }
             if (text) text.textContent = 'Permission blocked by browser';
-            return;
-        }
-
-        if (!this.midi.midiAccess) {
+        } else if (!this.midi.midiAccess) {
             if (banner) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner info';
-                banner.innerHTML = '<strong>Web MIDI Pending:</strong> Click <strong>Scan / Reconnect MIDI Devices</strong> to request access from Chrome.';
+                banner.innerHTML = '<strong>Web MIDI Pending:</strong> Click <strong>Scan MIDI</strong> to request MIDI access.';
             }
-            if (text) text.textContent = 'Click to connect';
-            return;
+            if (text) text.textContent = 'Click Scan MIDI to connect';
+        } else {
+            // Web MIDI active
+            if (banner) {
+                banner.style.display = 'none';
+            }
+            if (text) {
+                const inName = this.midi.inPort ? this.midi.inPort.name : 'None';
+                const outName = this.midi.outPort ? this.midi.outPort.name : 'None';
+                text.textContent = `In: ${inName} / Out: ${outName}`;
+            }
         }
 
-        // Web MIDI active
-        if (banner) {
-            banner.style.display = 'none';
+        this.updateSettingsTelemetry();
+    }
+
+    /** Updates the recessed OLED telemetry strip and Scan button emphasis in Settings. */
+    updateSettingsTelemetry() {
+        if (typeof document === 'undefined') return;
+
+        let dotClass = 'status-dot disconnected';
+        let label = 'Disconnected';
+
+        if (this.midi.permissionError) {
+            dotClass = 'status-dot disconnected';
+            label = 'Blocked';
+        } else if (this.midi.inPort && this.midi.outPort) {
+            if (this.midi.hardwareResponsive === false) {
+                dotClass = 'status-dot disconnected unresponsive';
+                label = 'No Response';
+            } else if (this.midi.hardwareResponsive === true) {
+                dotClass = 'status-dot connected';
+                label = 'Connected';
+            } else {
+                dotClass = 'status-dot standby';
+                label = 'Standby';
+            }
+        } else if (this.midi.inPort || this.midi.outPort) {
+            dotClass = 'status-dot partial';
+            label = 'Partial';
         }
-        if (text) {
-            const inName = this.midi.inPort ? this.midi.inPort.name : 'None';
-            const outName = this.midi.outPort ? this.midi.outPort.name : 'None';
-            text.textContent = `Web MIDI active (In: ${inName}, Out: ${outName})`;
+
+        const linkDot = document.getElementById('settings-link-dot');
+        if (linkDot) linkDot.className = dotClass;
+
+        const linkState = document.getElementById('settings-link-state');
+        if (linkState) linkState.textContent = label;
+
+        const fwEl = document.getElementById('settings-fw-value');
+        if (fwEl) {
+            fwEl.textContent = this.isFirmwareV2 ? 'FW v2.x' : 'FW v3.x';
+            if (fwEl.classList) fwEl.classList.toggle('settings-fw-v2', !!this.isFirmwareV2);
+        }
+
+        const baseCh = Number(this.midi.baseChannel) || 0;
+        const chA = document.getElementById('settings-ch-a');
+        if (chA) chA.textContent = `A: Ch ${baseCh + 1}`;
+        const chB = document.getElementById('settings-ch-b');
+        if (chB) chB.textContent = `B: Ch ${baseCh + 2}`;
+
+        const btnReconnect = document.getElementById('btn-reconnect-midi');
+        if (btnReconnect && btnReconnect.classList) {
+            const needsConnect = !this.midi.midiAccess || !!this.midi.permissionError || (!this.midi.inPort && !this.midi.outPort);
+            btnReconnect.classList.toggle('btn-primary', needsConnect);
         }
     }
 
@@ -1280,6 +1331,7 @@ class App {
 
         const chordCard = document.querySelector('.chord-scaler-card');
         if (chordCard && chordCard.refresh) chordCard.refresh();
+        this.updateSettingsTelemetry();
     }
 
     updateLiveSyncUI() {
@@ -2456,13 +2508,12 @@ class App {
         }
     }
 
-    _bindSettingsToggle(id, initial, onToggle, msgOn, msgOff) {
+    _bindSettingsToggle(id, initial, onToggle) {
         const chk = document.getElementById(id);
         if (!chk) return;
         chk.checked = !!initial;
         chk.onchange = () => {
             onToggle(chk.checked);
-            this.showNotification(chk.checked ? msgOn : msgOff, 'info');
         };
     }
 
@@ -2495,7 +2546,7 @@ class App {
                 this._refreshMidiUI();
                 if (ok) {
                     this._probeIfNeeded();
-                    this.showNotification('Web MIDI reconnected successfully!', 'success');
+                    this.showNotification('Web MIDI reconnected.', 'success');
                 } else {
                     this.showNotification('Web MIDI connection failed. Check browser permissions.', 'error');
                 }
@@ -2513,6 +2564,7 @@ class App {
             selChan.onchange = () => {
                 this.midi.baseChannel = parseInt(selChan.value, 10);
                 this.midi.saveSettings();
+                this.updateSettingsTelemetry();
             };
         }
 
@@ -2531,18 +2583,14 @@ class App {
         this._bindSettingsToggle(
             'settings-periodic-check',
             this.midi.periodicCheck,
-            (checked) => this.midi.setPeriodicCheck(checked),
-            'Periodic connection checks enabled.',
-            'Periodic connection checks disabled.'
+            (checked) => this.midi.setPeriodicCheck(checked)
         );
 
         if (this.tabSync) {
             this._bindSettingsToggle(
                 'settings-tab-sync',
                 this.tabSync.enabled,
-                (checked) => this.tabSync.setEnabled(checked),
-                'Cross-tab synchronization enabled.',
-                'Cross-tab synchronization disabled.'
+                (checked) => this.tabSync.setEnabled(checked)
             );
         }
 
@@ -2555,6 +2603,8 @@ class App {
         if (headerVer) {
             headerVer.textContent = `v${App.VERSION} - View on GitHub`;
         }
+
+        this.updateSettingsTelemetry();
     }
 
     _applyIncomingParamToUI(paramKey, value, slot = 0, { autoSwitchTab = false, updateSync = false } = {}) {

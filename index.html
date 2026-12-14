@@ -208,119 +208,133 @@
 
         <!-- 3. SETTINGS VIEW -->
         <div id="view-settings" class="tab-content">
-            <div class="synth-card" style="max-width: 640px; margin: 0 auto;">
-                <div class="synth-card-header">Hardware and MIDI Settings</div>
-                <div class="synth-card-body" style="padding: 10px;">
-                    <div id="midi-permission-banner" class="midi-permission-banner" style="display: none;"></div>
-                    <div class="midi-reconnect-bar"
-                        style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
-                        <button class="btn btn-sm btn-primary" id="btn-reconnect-midi"
-                            title="Scan and reconnect Web MIDI devices"><svg class="icon-line" viewBox="0 0 16 16"
-                                width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"
-                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M13.5 7.5A5.5 5.5 0 0 0 4 3.8L2.5 5.3"></path>
-                                <path d="M2.5 2.5v2.8h2.8"></path>
-                                <path d="M2.5 8.5A5.5 5.5 0 0 0 12 12.2l1.5-1.5"></path>
-                                <path d="M13.5 13.5v-2.8h-2.8"></path>
-                            </svg><span>Scan / Reconnect MIDI Devices</span></button>
-                        <button class="btn btn-sm btn-secondary" id="btn-probe-hardware"
-                            title="Send SysEx query to verify MicroMonsta 2 is responsive on selected ports"><svg
-                                class="icon-line" viewBox="0 0 16 16" width="13" height="13" fill="none"
-                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-                                aria-hidden="true">
-                                <path d="M2 8h3l2-4.5 2 9 2-4.5h3"></path>
-                            </svg><span>Test MM2 Connection</span></button>
-                        <span id="midi-permission-text" class="setting-desc" style="margin: 0;"></span>
-                    </div>
+            <div class="settings-layout">
+                <div class="synth-card settings-card">
+                    <div class="synth-card-header">MIDI Hardware</div>
+                    <div class="synth-card-body settings-card-body">
+                        <div class="settings-telemetry">
+                            <div class="settings-telemetry-grid">
+                                <div class="settings-telemetry-cell">
+                                    <span class="settings-telemetry-label">Link</span>
+                                    <span class="settings-telemetry-value">
+                                        <span class="status-dot disconnected" id="settings-link-dot"></span>
+                                        <span id="settings-link-state">Disconnected</span>
+                                    </span>
+                                </div>
+                                <div class="settings-telemetry-cell">
+                                    <span class="settings-telemetry-label">Firmware</span>
+                                    <span class="settings-telemetry-value">
+                                        <span id="settings-fw-value">FW v3.x</span>
+                                    </span>
+                                </div>
+                                <div class="settings-telemetry-cell">
+                                    <span class="settings-telemetry-label">Channels</span>
+                                    <span class="settings-telemetry-value">
+                                        <span id="settings-ch-a" class="settings-ch-part-a">A: Ch 1</span>
+                                        <span class="settings-ch-sep">/</span>
+                                        <span id="settings-ch-b" class="settings-ch-part-b">B: Ch 2</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <div id="midi-permission-text" class="settings-telemetry-ports">Not connected</div>
+                        </div>
 
-                    <div class="setting-item">
-                        <label class="setting-label">MIDI Input Port (Listening for MM2 Dumps)</label>
-                        <select id="settings-midi-in" class="control-select"></select>
-                        <span class="setting-desc">Auto-selects Micromonsta 2 when connected.</span>
-                    </div>
+                        <div id="midi-permission-banner" class="midi-permission-banner" style="display: none;"></div>
 
-                    <div class="setting-item">
-                        <label class="setting-label">MIDI Output Port (Sending to MM2)</label>
-                        <select id="settings-midi-out" class="control-select"></select>
-                        <span class="setting-desc">Auto-selects Micromonsta 2 when connected.</span>
-                    </div>
+                        <div class="settings-action-bar">
+                            <button class="btn btn-sm btn-primary" id="btn-reconnect-midi"
+                                title="Scan and reconnect Web MIDI devices">Scan MIDI</button>
+                            <button class="btn btn-sm" id="btn-probe-hardware"
+                                title="Send SysEx query to verify MicroMonsta 2 is responsive on selected ports">Test
+                                Connection</button>
+                        </div>
 
-                    <div class="setting-item">
-                        <label class="setting-label">MIDI Base Channel</label>
-                        <select id="settings-base-channel" class="control-select">
-                            <option value="0">Channel 1 (Part A=Ch 1, Part B=Ch 2)</option>
-                            <option value="1">Channel 2 (Part A=Ch 2, Part B=Ch 3)</option>
-                            <option value="2">Channel 3 (Part A=Ch 3, Part B=Ch 4)</option>
-                            <option value="3">Channel 4 (Part A=Ch 4, Part B=Ch 5)</option>
-                            <option value="4">Channel 5 (Part A=Ch 5, Part B=Ch 6)</option>
-                            <option value="5">Channel 6 (Part A=Ch 6, Part B=Ch 7)</option>
-                            <option value="6">Channel 7 (Part A=Ch 7, Part B=Ch 8)</option>
-                            <option value="7">Channel 8 (Part A=Ch 8, Part B=Ch 9)</option>
-                            <option value="8">Channel 9 (Part A=Ch 9, Part B=Ch 10)</option>
-                            <option value="9">Channel 10 (Part A=Ch 10, Part B=Ch 11)</option>
-                            <option value="10">Channel 11 (Part A=Ch 11, Part B=Ch 12)</option>
-                            <option value="11">Channel 12 (Part A=Ch 12, Part B=Ch 13)</option>
-                            <option value="12">Channel 13 (Part A=Ch 13, Part B=Ch 14)</option>
-                            <option value="13">Channel 14 (Part A=Ch 14, Part B=Ch 15)</option>
-                            <option value="14">Channel 15 (Part A=Ch 15, Part B=Ch 16)</option>
-                        </select>
-                    </div>
+                        <div class="settings-fields">
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-midi-in">MIDI Input</label>
+                                <select id="settings-midi-in" class="control-select settings-control"></select>
+                            </div>
 
-                    <div class="setting-item">
-                        <label class="setting-checkbox-label"
-                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                            <input type="checkbox" id="settings-periodic-check">
-                            <span>Check hardware connection periodically</span>
-                        </label>
-                        <span class="setting-desc" style="margin-left: 24px;">Periodically pings MM2 when idle to detect
-                            disconnection behind MIDI routers or interfaces.</span>
-                    </div>
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-midi-out">MIDI Output</label>
+                                <select id="settings-midi-out" class="control-select settings-control"></select>
+                                <span class="setting-desc">MicroMonsta 2 ports are selected automatically when
+                                    detected</span>
+                            </div>
 
-                    <div class="setting-item">
-                        <label class="setting-checkbox-label"
-                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                            <input type="checkbox" id="settings-tab-sync" checked>
-                            <span>Keep browser tabs synchronized</span>
-                        </label>
-                        <span class="setting-desc" style="margin-left: 24px;">Synchronize parameter edits, patch names,
-                            and librarian contents across open browser tabs in real-time (Default: On).</span>
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-base-channel">Base Channel</label>
+                                <select id="settings-base-channel" class="control-select settings-control">
+                                    <option value="0">Ch 1 (A: 1, B: 2)</option>
+                                    <option value="1">Ch 2 (A: 2, B: 3)</option>
+                                    <option value="2">Ch 3 (A: 3, B: 4)</option>
+                                    <option value="3">Ch 4 (A: 4, B: 5)</option>
+                                    <option value="4">Ch 5 (A: 5, B: 6)</option>
+                                    <option value="5">Ch 6 (A: 6, B: 7)</option>
+                                    <option value="6">Ch 7 (A: 7, B: 8)</option>
+                                    <option value="7">Ch 8 (A: 8, B: 9)</option>
+                                    <option value="8">Ch 9 (A: 9, B: 10)</option>
+                                    <option value="9">Ch 10 (A: 10, B: 11)</option>
+                                    <option value="10">Ch 11 (A: 11, B: 12)</option>
+                                    <option value="11">Ch 12 (A: 12, B: 13)</option>
+                                    <option value="12">Ch 13 (A: 13, B: 14)</option>
+                                    <option value="13">Ch 14 (A: 14, B: 15)</option>
+                                    <option value="14">Ch 15 (A: 15, B: 16)</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
+                </div>
 
-                    <div class="setting-item">
-                        <label class="setting-label" for="settings-undo-levels">Levels of Undo</label>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <input type="number" id="settings-undo-levels" class="control-input" min="1" max="100"
-                                value="20">
-                            <span class="setting-desc" style="margin: 0;">Number of undo steps to remember (1–100,
-                                default: 20).</span>
+                <div class="settings-side-col">
+                    <div class="synth-card settings-card">
+                        <div class="synth-card-header">Editor Preferences</div>
+                        <div class="synth-card-body settings-card-body">
+                            <div class="setting-item">
+                                <label class="setting-checkbox-label">
+                                    <input type="checkbox" id="settings-periodic-check" class="settings-checkbox">
+                                    <span>Check hardware connection periodically</span>
+                                </label>
+                                <span class="setting-desc setting-desc-indented">Pings MicroMonsta 2 when idle to detect
+                                    disconnects behind MIDI routers</span>
+                            </div>
+
+                            <div class="setting-item">
+                                <label class="setting-checkbox-label">
+                                    <input type="checkbox" id="settings-tab-sync" class="settings-checkbox" checked>
+                                    <span>Keep browser tabs synchronized</span>
+                                </label>
+                                <span class="setting-desc setting-desc-indented">Syncs parameter edits, patch names, and
+                                    librarian banks across open tabs</span>
+                            </div>
+
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-undo-levels">Levels of Undo</label>
+                                <div class="settings-inline-field">
+                                    <input type="number" id="settings-undo-levels"
+                                        class="control-input settings-control" min="1" max="100" value="20">
+                                    <span class="setting-desc">1 to 100 steps (default 20)</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="setting-item"
-                        style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 12px;">
-                        <label class="setting-label">About MicroMonsta 2 Editor and Patch Librarian</label>
-                        <p class="setting-desc" style="margin: 0;">
-                            An unofficial, free, open-source Web MIDI hardware editor, SysEx patch librarian, and
-                            duplicate patch manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.x).
-                            Runs 100% locally in Chromium-based browsers on macOS, Windows, Linux, and ChromeOS with
-                            Live Sync NRPN parameter streaming, bitimbral Part A and Part B editing, interactive
-                            filter/envelope/LFO visualizers, and local .syx bank management.
-                        </p>
-                    </div>
-
-                    <div class="setting-item"
-                        style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 12px;">
-                        <label class="setting-label">Application Version</label>
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <a id="settings-app-version" class="brand-badge app-version-badge"
-                                href="https://github.com/stickster/micromonsta2-editor" target="_blank"
-                                rel="noopener noreferrer" title="View MicroMonsta 2 Editor on GitHub"
-                                style="font-size: 13px; padding: 4px 10px;">v0.1.0</a>
-                            <span class="setting-desc" style="margin: 0;">MicroMonsta 2 Editor and Librarian
-                                &copy; 2026 Paul W. Frields. Provided under <a class="license-decl"
-                                    href="https://raw.githubusercontent.com/stickster/micromonsta2-editor/refs/heads/main/LICENSE"
-                                    target="_blank" rel="noopener noreferrer" title="View license">MIT
-                                    License</a>.</span>
+                    <div class="synth-card settings-card">
+                        <div class="synth-card-header">About</div>
+                        <div class="synth-card-body settings-card-body">
+                            <p class="settings-about-text">
+                                Unofficial browser-based hardware editor and SysEx patch librarian for the Audiothingies
+                                MicroMonsta 2 (firmware v3.x). Runs locally over Web MIDI with zero install.
+                            </p>
+                            <div class="settings-about-meta">
+                                <a id="settings-app-version" class="settings-version-link"
+                                    href="https://github.com/stickster/micromonsta2-editor" target="_blank"
+                                    rel="noopener noreferrer" title="View MicroMonsta 2 Editor on GitHub">v0.1.0</a>
+                                <span class="setting-desc">&copy; 2026 Paul W. Frields &middot; <a class="license-decl"
+                                        href="https://raw.githubusercontent.com/stickster/micromonsta2-editor/refs/heads/main/LICENSE"
+                                        target="_blank" rel="noopener noreferrer" title="View license">MIT
+                                        License</a></span>
+                            </div>
                         </div>
                     </div>
                 </div>
