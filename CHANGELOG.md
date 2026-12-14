@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **UI:** Add MicroMonsta 2 hardware insect icon favicon (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
+
 ---
 
 ## [0.8.2] - 2026-12-11

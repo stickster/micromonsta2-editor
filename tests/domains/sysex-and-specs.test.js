@@ -165,6 +165,18 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
                     `index.html script ${scriptPath} includes ?v=${App.VERSION} cache-buster`
                 );
             }
+            assert(
+                globalThis.INDEX_HTML.includes('<link rel="icon" href="favicon.ico" sizes="32x32">'),
+                'index.html links favicon.ico'
+            );
+            assert(
+                globalThis.INDEX_HTML.includes('<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
+                'index.html links favicon.svg'
+            );
+            assert(
+                globalThis.INDEX_HTML.includes('<link rel="apple-touch-icon" href="apple-touch-icon.png">'),
+                'index.html links apple-touch-icon.png'
+            );
         }
     });
 
