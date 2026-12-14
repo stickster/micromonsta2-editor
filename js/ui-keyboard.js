@@ -116,6 +116,62 @@ function resolveQwertyNote(code, currentOctave, { scaleDegreeMode = false, progr
     return (currentOctave + 1 + octOffset) * 12 + root + scaleInterval;
 }
 
+const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
+
+function isBlackPitchClass(semitone) {
+    return BLACK_PITCH_CLASSES.has(((semitone % 12) + 12) % 12);
+}
+
+/**
+ * Computes the 1-octave shortcuts popup piano layout (framing white keys and
+ * interleaved black keys with any bound computer key labels).
+ */
+function buildShortcutsPianoLayout({ scaleDegreeMode = false, program = null } = {}) {
+    const bindingBySemitone = new Map();
+    let root = 0;
+    let scaleIdx = 0;
+    let minSemi = 0;
+    let maxSemi = 12;
+
+    if (!scaleDegreeMode) {
+        for (const [code, semi] of Object.entries(QWERTY_NOTE_MAP)) {
+            bindingBySemitone.set(semi, code.replace('Key', ''));
+        }
+    } else {
+        const prog = resolveProgram(program);
+        root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
+        scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
+        const intervals = SCALE_INTERVALS[scaleIdx] || SCALE_INTERVALS[0];
+        minSemi = root;
+        maxSemi = root + 12;
+        for (const [code, degree] of Object.entries(QWERTY_SCALE_DEGREE_MAP)) {
+            const octOffset = Math.floor(degree / 7);
+            const semi = root + octOffset * 12 + intervals[degree % 7];
+            bindingBySemitone.set(semi, code.replace('Key', ''));
+        }
+    }
+
+    const startWhite = isBlackPitchClass(minSemi) ? minSemi - 1 : minSemi;
+    const endWhite = isBlackPitchClass(maxSemi) ? maxSemi + 1 : maxSemi;
+
+    const whiteKeys = [];
+    for (let s = startWhite; s <= endWhite; s++) {
+        if (!isBlackPitchClass(s)) {
+            whiteKeys.push({ semitone: s, key: bindingBySemitone.get(s) || null });
+        }
+    }
+
+    const blackKeys = [];
+    for (let i = 0; i < whiteKeys.length - 1; i++) {
+        if (whiteKeys[i + 1].semitone - whiteKeys[i].semitone === 2) {
+            const bs = whiteKeys[i].semitone + 1;
+            blackKeys.push({ semitone: bs, pos: i + 1, key: bindingBySemitone.get(bs) || null });
+        }
+    }
+
+    return { scaleDegreeMode: !!scaleDegreeMode, root, scaleIdx, whiteKeys, blackKeys };
+}
+
 function sendChannelMsg(midiManager, statusBase, d1, d2) {
     if (!midiManager || !midiManager.outPort) return;
     const ch = midiManager.targetChannel;
@@ -743,5 +799,6 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
 if (typeof globalThis !== 'undefined') {
     globalThis.computeChorderNotes = computeChorderNotes;
     globalThis.resolveQwertyNote = resolveQwertyNote;
+    globalThis.buildShortcutsPianoLayout = buildShortcutsPianoLayout;
     globalThis.createKeyboard = createKeyboard;
 }

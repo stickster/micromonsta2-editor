@@ -479,24 +479,24 @@
 
             <div class="shortcuts-piano-section">
                 <div class="shortcuts-section-label">Audition Keyboard (1-Octave Layout)</div>
-                <div id="shortcuts-piano-diagram" class="shortcuts-piano" role="img"
+                <div id="shortcuts-piano-diagram" class="shortcuts-piano" data-white-count="8" role="img"
                     aria-label="One-octave piano diagram showing computer keyboard bindings A through K and W, E, T, Y, U">
                     <div class="shortcuts-piano-white-row">
-                        <div class="shortcuts-piano-white" data-key="A" data-note="C"><span class="shortcuts-note-name">C</span><kbd class="shortcuts-keycap">A</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="S" data-note="D"><span class="shortcuts-note-name">D</span><kbd class="shortcuts-keycap">S</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="D" data-note="E"><span class="shortcuts-note-name">E</span><kbd class="shortcuts-keycap">D</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="F" data-note="F"><span class="shortcuts-note-name">F</span><kbd class="shortcuts-keycap">F</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="G" data-note="G"><span class="shortcuts-note-name">G</span><kbd class="shortcuts-keycap">G</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="H" data-note="A"><span class="shortcuts-note-name">A</span><kbd class="shortcuts-keycap">H</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="J" data-note="B"><span class="shortcuts-note-name">B</span><kbd class="shortcuts-keycap">J</kbd></div>
-                        <div class="shortcuts-piano-white" data-key="K" data-note="C"><span class="shortcuts-note-name">C</span><kbd class="shortcuts-keycap">K</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="0" data-key="A"><kbd class="shortcuts-keycap">A</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="2" data-key="S"><kbd class="shortcuts-keycap">S</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="4" data-key="D"><kbd class="shortcuts-keycap">D</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="5" data-key="F"><kbd class="shortcuts-keycap">F</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="7" data-key="G"><kbd class="shortcuts-keycap">G</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="9" data-key="H"><kbd class="shortcuts-keycap">H</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="11" data-key="J"><kbd class="shortcuts-keycap">J</kbd></div>
+                        <div class="shortcuts-piano-white" data-semitone="12" data-key="K"><kbd class="shortcuts-keycap">K</kbd></div>
                     </div>
                     <div class="shortcuts-piano-black-row">
-                        <div class="shortcuts-piano-black" data-pos="0" data-key="W" data-note="C#"><kbd class="shortcuts-keycap">W</kbd></div>
-                        <div class="shortcuts-piano-black" data-pos="1" data-key="E" data-note="D#"><kbd class="shortcuts-keycap">E</kbd></div>
-                        <div class="shortcuts-piano-black" data-pos="3" data-key="T" data-note="F#"><kbd class="shortcuts-keycap">T</kbd></div>
-                        <div class="shortcuts-piano-black" data-pos="4" data-key="Y" data-note="G#"><kbd class="shortcuts-keycap">Y</kbd></div>
-                        <div class="shortcuts-piano-black" data-pos="5" data-key="U" data-note="A#"><kbd class="shortcuts-keycap">U</kbd></div>
+                        <div class="shortcuts-piano-black" data-pos="1" data-semitone="1" data-key="W"><kbd class="shortcuts-keycap">W</kbd></div>
+                        <div class="shortcuts-piano-black" data-pos="2" data-semitone="3" data-key="E"><kbd class="shortcuts-keycap">E</kbd></div>
+                        <div class="shortcuts-piano-black" data-pos="4" data-semitone="6" data-key="T"><kbd class="shortcuts-keycap">T</kbd></div>
+                        <div class="shortcuts-piano-black" data-pos="5" data-semitone="8" data-key="Y"><kbd class="shortcuts-keycap">Y</kbd></div>
+                        <div class="shortcuts-piano-black" data-pos="6" data-semitone="10" data-key="U"><kbd class="shortcuts-keycap">U</kbd></div>
                     </div>
                 </div>
                 <p id="shortcuts-piano-mode-note" class="shortcuts-piano-note">Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.</p>
@@ -506,8 +506,8 @@
                 <div class="shortcuts-group">
                     <div class="shortcuts-section-label">Audition Keyboard</div>
                     <div class="shortcuts-list">
-                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">A</kbd>–<kbd class="shortcut-kbd">K</kbd></span><span>Play notes (white keys)</span></div>
-                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">W</kbd> <kbd class="shortcut-kbd">E</kbd> <kbd class="shortcut-kbd">T</kbd> <kbd class="shortcut-kbd">Y</kbd> <kbd class="shortcut-kbd">U</kbd></span><span>Play sharps and flats</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">A</kbd>–<kbd class="shortcut-kbd">K</kbd></span><span id="shortcuts-row-home-desc">Play notes (white keys)</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">W</kbd> <kbd class="shortcut-kbd">E</kbd> <kbd class="shortcut-kbd">T</kbd> <kbd class="shortcut-kbd">Y</kbd> <kbd class="shortcut-kbd">U</kbd></span><span id="shortcuts-row-upper-desc">Play sharps and flats</span></div>
                         <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Z</kbd> / <kbd class="shortcut-kbd">X</kbd></span><span>Octave down / up</span></div>
                         <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Space</kbd> / <kbd class="shortcut-kbd">L</kbd></span><span>Toggle Latch</span></div>
                         <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Esc</kbd></span><span>MIDI Panic (All Notes Off)</span></div>

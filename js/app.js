@@ -2905,23 +2905,88 @@ class App {
         return this._shortcutsDialogOpen;
     }
 
+    _renderShortcutsPianoDiagram(diagram, layout) {
+        if (!diagram || !layout || typeof document === 'undefined') return;
+        diagram.setAttribute('data-white-count', String(layout.whiteKeys.length));
+        if (diagram.classList) {
+            diagram.classList.toggle('scale-mode', !!layout.scaleDegreeMode);
+        }
+        diagram.innerHTML = '';
+
+        const makeKeyEl = (className, semitone, keyLabel, pos = null) => {
+            const keyEl = document.createElement('div');
+            keyEl.className = className;
+            if (pos !== null) {
+                keyEl.setAttribute('data-pos', String(pos));
+            }
+            keyEl.setAttribute('data-semitone', String(semitone));
+            if (keyLabel) {
+                keyEl.setAttribute('data-key', keyLabel);
+                const kbd = document.createElement('kbd');
+                kbd.className = 'shortcuts-keycap';
+                kbd.textContent = keyLabel;
+                keyEl.appendChild(kbd);
+            }
+            return keyEl;
+        };
+
+        const whiteRow = document.createElement('div');
+        whiteRow.className = 'shortcuts-piano-white-row';
+        for (const wk of layout.whiteKeys) {
+            whiteRow.appendChild(makeKeyEl('shortcuts-piano-white', wk.semitone, wk.key));
+        }
+
+        const blackRow = document.createElement('div');
+        blackRow.className = 'shortcuts-piano-black-row';
+        for (const bk of layout.blackKeys) {
+            blackRow.appendChild(makeKeyEl('shortcuts-piano-black', bk.semitone, bk.key, bk.pos));
+        }
+
+        diagram.appendChild(whiteRow);
+        diagram.appendChild(blackRow);
+    }
+
     _updateShortcutsPianoModeUI() {
         if (typeof document === 'undefined') return;
         const diagram = document.getElementById('shortcuts-piano-diagram');
-        if (diagram && diagram.classList) {
-            diagram.classList.toggle('scale-mode', !!this.keyboardScaleDegreeMode);
+        const prog = this.activeTimbre;
+        const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
+        const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
+        const keyName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.notes && LOOKUPS.notes[root]) || 'C';
+        const scaleName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.scales && LOOKUPS.scales[scaleIdx]) || 'Ionian (Major)';
+
+        if (diagram) {
+            if (typeof buildShortcutsPianoLayout === 'function') {
+                const layout = buildShortcutsPianoLayout({
+                    scaleDegreeMode: !!this.keyboardScaleDegreeMode,
+                    program: prog
+                });
+                this._renderShortcutsPianoDiagram(diagram, layout);
+            } else if (diagram.classList) {
+                diagram.classList.toggle('scale-mode', !!this.keyboardScaleDegreeMode);
+            }
+            diagram.setAttribute(
+                'aria-label',
+                this.keyboardScaleDegreeMode
+                    ? `One-octave piano diagram showing ${keyName} ${scaleName} scale degrees mapped to keys A through K`
+                    : 'One-octave piano diagram showing computer keyboard bindings A through K and W, E, T, Y, U'
+            );
         }
+
         const noteEl = document.getElementById('shortcuts-piano-mode-note');
-        if (!noteEl) return;
-        if (this.keyboardScaleDegreeMode) {
-            const prog = this.activeTimbre;
-            const root = prog ? (prog.getValue('KBD_KEY') || 0) : 0;
-            const scaleIdx = prog ? (prog.getValue('KBD_SCALE') || 0) : 0;
-            const keyName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.notes && LOOKUPS.notes[root]) || 'C';
-            const scaleName = (typeof LOOKUPS !== 'undefined' && LOOKUPS.scales && LOOKUPS.scales[scaleIdx]) || 'Ionian (Major)';
-            noteEl.textContent = `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8 and black-row keys are inactive.`;
-        } else {
-            noteEl.textContent = 'Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.';
+        if (noteEl) {
+            noteEl.textContent = this.keyboardScaleDegreeMode
+                ? `Scale-degree mode active (${keyName} ${scaleName}): A–K play scale degrees 1–8; W, E, T, Y, U are inactive.`
+                : 'Middle octave (C to C) chromatic layout. Enable scale-degree mapping in Settings to map A–K to the active scale.';
+        }
+
+        const homeDesc = document.getElementById('shortcuts-row-home-desc');
+        if (homeDesc) {
+            homeDesc.textContent = this.keyboardScaleDegreeMode ? 'Play scale degrees 1–8' : 'Play notes (white keys)';
+        }
+        const upperDesc = document.getElementById('shortcuts-row-upper-desc');
+        if (upperDesc) {
+            upperDesc.textContent = this.keyboardScaleDegreeMode ? 'Inactive in scale-degree mode' : 'Play sharps and flats';
         }
     }
 

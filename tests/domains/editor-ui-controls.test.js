@@ -2065,6 +2065,9 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 for (const blackKey of ['W', 'E', 'T', 'Y', 'U']) {
                     assert(dialogHtml.includes(`data-key="${blackKey}"`), `Piano diagram labels black key ${blackKey}`);
                 }
+                assert(dialogHtml.includes('data-white-count="8"'), 'Piano diagram defaults to data-white-count="8"');
+                assert(!dialogHtml.includes('shortcuts-note-name'), 'Piano diagram omits confusing note-name labels');
+                assert(!dialogHtml.includes('data-note='), 'Piano diagram omits static data-note attributes');
                 assert(!dialogHtml.includes('shortcuts-dismiss-hint') && !dialogHtml.includes('to close'), 'Shortcuts dialog omits dismiss-key hint text');
                 assert(!dialogHtml.includes('shortcuts-header'), 'Shortcuts dialog omits redundant header ? keycap pill');
                 assert(!/\bstyle="/i.test(dialogHtml), 'Shortcuts dialog contains no inline style attributes');
@@ -2078,6 +2081,90 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             const cssText = fs.readFileSync(path.join(__dirname, '../../css/style.css'), 'utf8');
             assert(cssText.includes('.shortcuts-dialog'), 'CSS defines .shortcuts-dialog');
             assert(cssText.includes('.shortcuts-piano'), 'CSS defines .shortcuts-piano');
+            assert(!cssText.includes('.shortcuts-note-name'), 'CSS removes .shortcuts-note-name');
+            assert(cssText.includes('.shortcuts-piano[data-white-count="9"]'), 'CSS supports 9 framing white keys for sharp/flat roots');
+            assert(cssText.includes('.shortcuts-piano-black[data-pos="8"]'), 'CSS supports black key positioning up to pos 8');
+            const blackCapRule = cssText.match(/\.shortcuts-piano-black\s+\.shortcuts-keycap\s*\{[\s\S]*?\}/);
+            assert(!!blackCapRule && blackCapRule[0].includes('#f5f8fc') && blackCapRule[0].includes('#0b0c0f'), 'Black keycap CSS uses high-contrast #f5f8fc background and #0b0c0f ink');
+        }
+
+        // 1b. Unit tests for buildShortcutsPianoLayout
+        {
+            const chromLayout = buildShortcutsPianoLayout({ scaleDegreeMode: false });
+            assertEqual(chromLayout.whiteKeys.length, 8, 'Chromatic layout has 8 white keys');
+            assertEqual(chromLayout.whiteKeys.map(w => w.key).join(','), 'A,S,D,F,G,H,J,K', 'Chromatic white keys bind A..K');
+            assertEqual(chromLayout.blackKeys.length, 5, 'Chromatic layout has 5 black keys');
+            assertEqual(chromLayout.blackKeys.map(b => `${b.key}@${b.pos}`).join(','), 'W@1,E@2,T@4,Y@5,U@6', 'Chromatic black keys bind W,E,T,Y,U at pos 1,2,4,5,6');
+
+            const dMajProg = new MM2Program();
+            dMajProg.setValue('KBD_KEY', 2);   // D
+            dMajProg.setValue('KBD_SCALE', 0); // Ionian
+            const dMajLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: dMajProg });
+            assertEqual(dMajLayout.whiteKeys.length, 8, 'D Ionian layout has 8 white keys');
+            assertEqual(dMajLayout.whiteKeys.map(w => w.semitone).join(','), '2,4,5,7,9,11,12,14', 'D Ionian white semitones span D..D');
+            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 5).key, null, 'D Ionian natural F (5) is unbound');
+            assertEqual(dMajLayout.whiteKeys.find(w => w.semitone === 12).key, null, 'D Ionian natural C (12) is unbound');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 6).key, 'D', 'D Ionian binds D to F# (6)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 6).pos, 3, 'D Ionian F# sits at boundary pos 3');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 13).key, 'J', 'D Ionian binds J to C# (13)');
+            assertEqual(dMajLayout.blackKeys.find(b => b.semitone === 13).pos, 7, 'D Ionian C# sits at boundary pos 7');
+            assertEqual(dMajLayout.blackKeys.filter(b => [3, 8, 10].includes(b.semitone)).every(b => b.key === null), true, 'D Ionian unbound black keys have null key');
+
+            const cSharpProg = new MM2Program();
+            cSharpProg.setValue('KBD_KEY', 1);   // C#
+            cSharpProg.setValue('KBD_SCALE', 0); // Ionian
+            const cSharpLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: cSharpProg });
+            assertEqual(cSharpLayout.whiteKeys.length, 9, 'C# Ionian frames root/octave with 9 white keys');
+            assertEqual(cSharpLayout.blackKeys.length, 6, 'C# Ionian spans 6 black keys');
+            assertEqual(cSharpLayout.blackKeys.find(b => b.pos === 1).key, 'A', 'C# Ionian binds A at pos 1');
+            assertEqual(cSharpLayout.blackKeys.find(b => b.pos === 8).key, 'K', 'C# Ionian binds K at pos 8');
+
+            const fSharpMinProg = new MM2Program();
+            fSharpMinProg.setValue('KBD_KEY', 6);   // F#
+            fSharpMinProg.setValue('KBD_SCALE', 5); // Aeolian
+            const fSharpMinLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: fSharpMinProg });
+            assertEqual(fSharpMinLayout.whiteKeys.length, 9, 'F# Aeolian frames root/octave with 9 white keys');
+            assertEqual(fSharpMinLayout.blackKeys.find(b => b.pos === 1).key, 'A', 'F# Aeolian binds A at pos 1');
+            assertEqual(fSharpMinLayout.blackKeys.find(b => b.pos === 8).key, 'K', 'F# Aeolian binds K at pos 8');
+
+            const aSharpProg = new MM2Program();
+            aSharpProg.setValue('KBD_KEY', 10);  // A#
+            aSharpProg.setValue('KBD_SCALE', 0); // Ionian
+            const aSharpLayout = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: aSharpProg });
+            assertEqual(aSharpLayout.whiteKeys.length, 9, 'A# Ionian frames root/octave with 9 white keys');
+            assertEqual(aSharpLayout.blackKeys.find(b => b.pos === 1).key, 'A', 'A# Ionian binds A at pos 1');
+            assertEqual(aSharpLayout.blackKeys.find(b => b.pos === 8).key, 'K', 'A# Ionian binds K at pos 8');
+
+            const exhaustProg = new MM2Program();
+            const isBlackKeyIdx = (semi) => [1, 3, 6, 8, 10].includes(((semi % 12) + 12) % 12);
+            for (let k = 0; k < 12; k++) {
+                for (let s = 0; s < 21; s++) {
+                    exhaustProg.setValue('KBD_KEY', k);
+                    exhaustProg.setValue('KBD_SCALE', s);
+                    const lo = buildShortcutsPianoLayout({ scaleDegreeMode: true, program: exhaustProg });
+                    const expectedWhites = isBlackKeyIdx(k) ? 9 : 8;
+                    assertEqual(lo.whiteKeys.length, expectedWhites, `Key ${k} Scale ${s} whiteKeys length is ${expectedWhites}`);
+                    assertEqual(lo.whiteKeys[0].key, isBlackKeyIdx(k) ? null : 'A', `Key ${k} Scale ${s} starts with framing white key if root is black`);
+                    assertEqual(lo.whiteKeys[lo.whiteKeys.length - 1].key, isBlackKeyIdx(k) ? null : 'K', `Key ${k} Scale ${s} ends with framing white key if octave is black`);
+
+                    const boundEntries = [];
+                    lo.whiteKeys.forEach(w => { if (w.key) boundEntries.push({ key: w.key, semitone: w.semitone }); });
+                    lo.blackKeys.forEach(b => { if (b.key) boundEntries.push({ key: b.key, semitone: b.semitone }); });
+                    assertEqual(boundEntries.length, 8, `Key ${k} Scale ${s} binds 8 degree keys`);
+                    assertEqual(boundEntries.map(e => e.key).sort().join(','), 'A,D,F,G,H,J,K,S', `Key ${k} Scale ${s} binds A..K once each`);
+
+                    for (const entry of boundEntries) {
+                        const expectedSemi = resolveQwertyNote(`Key${entry.key}`, 3, { scaleDegreeMode: true, program: exhaustProg }) - 48;
+                        assertEqual(entry.semitone, expectedSemi, `Key ${k} Scale ${s} key ${entry.key} matches resolveQwertyNote`);
+                    }
+                    for (const bk of lo.blackKeys) {
+                        const leftWhite = lo.whiteKeys[bk.pos - 1];
+                        const rightWhite = lo.whiteKeys[bk.pos];
+                        assert(leftWhite && rightWhite && bk.semitone === leftWhite.semitone + 1 && bk.semitone === rightWhite.semitone - 1,
+                            `Key ${k} Scale ${s} black key at pos ${bk.pos} sits between framing white keys`);
+                    }
+                }
+            }
         }
 
         // 2. Runtime '?' open, full key suppression while open, and Esc/Enter/Space dismissal restoration
@@ -2115,6 +2202,10 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         pianoDiagram.id = 'shortcuts-piano-diagram';
         const pianoModeNote = document.createElement('p');
         pianoModeNote.id = 'shortcuts-piano-mode-note';
+        const rowHomeDesc = document.createElement('span');
+        rowHomeDesc.id = 'shortcuts-row-home-desc';
+        const rowUpperDesc = document.createElement('span');
+        rowUpperDesc.id = 'shortcuts-row-upper-desc';
         const dummyInput = document.createElement('input');
         dummyInput.tagName = 'INPUT';
 
@@ -2122,6 +2213,8 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         document.registerMockElement('shortcuts-dialog', shortcutsDialog);
         document.registerMockElement('shortcuts-piano-diagram', pianoDiagram);
         document.registerMockElement('shortcuts-piano-mode-note', pianoModeNote);
+        document.registerMockElement('shortcuts-row-home-desc', rowHomeDesc);
+        document.registerMockElement('shortcuts-row-upper-desc', rowUpperDesc);
 
         const fireKey = (opts) => {
             if (typeof KeyboardEvent !== 'undefined') {
@@ -2175,6 +2268,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(shortcutsDialog.open, true, '#shortcuts-dialog is open');
             assertEqual(scKbd.isQwertyEnabled(), false, 'QWERTY keyboard listeners are unbound while popup is open');
             assertEqual(scKbd.getActiveNotes().length, 0, 'Opening shortcuts dialog releases held unlatched note');
+            assertEqual(pianoDiagram.getAttribute('data-white-count'), '8', 'Chromatic popup sets data-white-count="8"');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-white').length, 8, 'Chromatic popup renders 8 white keys');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-black').length, 5, 'Chromatic popup renders 5 black keys');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 13, 'Chromatic popup renders 13 keycaps');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'Chromatic popup renders 0 note-name spans');
+            assertEqual(rowHomeDesc.textContent, 'Play notes (white keys)', 'Chromatic popup home-row description says white keys');
+            assertEqual(rowUpperDesc.textContent, 'Play sharps and flats', 'Chromatic popup upper-row description says sharps and flats');
 
             // While popup is open, piano keys, octave keys, Latch, Undo/Redo, and ? must all be unbound
             scMidi.sentNotes = [];
@@ -2251,8 +2351,33 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             scApp.setKeyboardScaleDegreeMode(true);
             fireKey({ key: '?', code: 'Slash', shiftKey: true });
             assert(pianoDiagram.classList.contains('scale-mode'), 'Piano diagram applies .scale-mode class when enabled');
+            assertEqual(pianoDiagram.getAttribute('data-white-count'), '8', 'D Dorian diagram uses 8 white keys');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-white').length, 8, 'D Dorian diagram renders 8 white keys');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-piano-black').length, 5, 'D Dorian diagram renders 5 black keys');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 8, 'D Dorian diagram renders 8 scale-degree keycaps');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'D Dorian diagram renders 0 note-name spans');
             assert(pianoModeNote.textContent.includes('D Dorian'), 'Piano mode note displays active Key and Scale');
+            assertEqual(rowHomeDesc.textContent, 'Play scale degrees 1–8', 'Scale-degree mode updates home-row description');
+            assertEqual(rowUpperDesc.textContent, 'Inactive in scale-degree mode', 'Scale-degree mode updates upper-row description');
             fireKey({ key: 'Escape', code: 'Escape' });
+
+            // Sharp/flat root (F# Ionian) renders framing white keys on both sides (9 white keys, 6 black keys)
+            scApp.activeTimbre.setValue('KBD_KEY', 6);   // F#
+            scApp.activeTimbre.setValue('KBD_SCALE', 0); // Ionian
+            fireKey({ key: '?', code: 'Slash', shiftKey: true });
+            assertEqual(pianoDiagram.getAttribute('data-white-count'), '9', 'F# Ionian diagram sets data-white-count="9"');
+            const fSharpWhites = pianoDiagram.querySelectorAll('.shortcuts-piano-white');
+            const fSharpBlacks = pianoDiagram.querySelectorAll('.shortcuts-piano-black');
+            assertEqual(fSharpWhites.length, 9, 'F# Ionian diagram renders 9 framing white keys');
+            assertEqual(fSharpWhites[0].querySelector('.shortcuts-keycap'), null, 'F# Ionian left framing white key is unbound');
+            assertEqual(fSharpWhites[fSharpWhites.length - 1].querySelector('.shortcuts-keycap'), null, 'F# Ionian right framing white key is unbound');
+            assertEqual(fSharpBlacks.length, 6, 'F# Ionian diagram renders 6 black keys');
+            assertEqual(fSharpBlacks.find(b => b.getAttribute('data-pos') === '1').getAttribute('data-key'), 'A', 'F# Ionian binds A at black pos 1');
+            assertEqual(fSharpBlacks.find(b => b.getAttribute('data-pos') === '8').getAttribute('data-key'), 'K', 'F# Ionian binds K at black pos 8');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-keycap').length, 8, 'F# Ionian diagram renders 8 keycaps');
+            assertEqual(pianoDiagram.querySelectorAll('.shortcuts-note-name').length, 0, 'F# Ionian diagram renders 0 note-name spans');
+            fireKey({ key: 'Escape', code: 'Escape' });
+
             scApp.setKeyboardScaleDegreeMode(false);
             window.localStorage.setItem('mm2_kbd_scale_degree', 'false');
 
@@ -2268,6 +2393,8 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             document.registerMockElement('shortcuts-dialog', null);
             document.registerMockElement('shortcuts-piano-diagram', null);
             document.registerMockElement('shortcuts-piano-mode-note', null);
+            document.registerMockElement('shortcuts-row-home-desc', null);
+            document.registerMockElement('shortcuts-row-upper-desc', null);
         }
     });
 
