@@ -439,6 +439,11 @@ main.app-main {
     color: #fff;
 }
 
+.btn:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+}
+
 .btn:disabled,
 .btn[disabled] {
     opacity: 0.35;
@@ -455,6 +460,7 @@ main.app-main {
 
 .btn-primary:hover {
     background: #2fe0ff;
+    color: #000;
 }
 
 .btn-warning {
@@ -2428,6 +2434,29 @@ footer.audition-footer {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+}
+
+.settings-action-bar .btn {
+    min-height: 32px;
+    padding: 6px 14px;
+    font-size: 12px;
+}
+
+.settings-action-bar .btn:not(.btn-primary) {
+    background: #282c34;
+    border: 1px solid #6e7684;
+    color: var(--text-bright);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.settings-action-bar .btn:not(.btn-primary):hover {
+    background: #343944;
+    border-color: #8b95a6;
+    color: #ffffff;
+}
+
+.settings-action-bar .btn:active {
+    transform: translateY(1px);
 }
 
 .settings-fields {

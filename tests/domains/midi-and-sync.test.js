@@ -1571,7 +1571,10 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         chB.id = 'settings-ch-b';
         const btnReconnect = document.createElement('button');
         btnReconnect.id = 'btn-reconnect-midi';
-        btnReconnect.className = 'btn btn-sm btn-primary';
+        btnReconnect.className = 'btn btn-primary';
+        const btnProbe = document.createElement('button');
+        btnProbe.id = 'btn-probe-hardware';
+        btnProbe.className = 'btn';
         const selChan = document.createElement('select');
         selChan.id = 'settings-base-channel';
 
@@ -1585,6 +1588,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             ['settings-ch-a', chA],
             ['settings-ch-b', chB],
             ['btn-reconnect-midi', btnReconnect],
+            ['btn-probe-hardware', btnProbe],
             ['settings-base-channel', selChan]
         ];
         for (const [id, el] of regIds) document.registerMockElement(id, el);
@@ -1622,11 +1626,18 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(chA.textContent, 'A: Ch 5', 'Telemetry formats Part A channel');
             assertEqual(chB.textContent, 'B: Ch 6', 'Telemetry formats Part B channel');
             assert(btnReconnect.classList.contains('btn-primary'), 'Scan MIDI keeps btn-primary when disconnected');
+            assert(!btnProbe.classList.contains('btn-primary'), 'Test Connection is not btn-primary without ports');
 
-            // 3. Telemetry and header badge show detected firmware once hardware is verified
+            // 2b. Ports selected without verified hardware connection escalate Test Connection
             sApp.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
             sApp.midi.inPort = { id: 'in-1', name: 'MicroMonsta 2' };
             sApp.midi.outPort = { id: 'out-1', name: 'MicroMonsta 2' };
+            sApp.midi.hardwareResponsive = null;
+            sApp.updateConnectionStatus();
+            assert(!btnReconnect.classList.contains('btn-primary'), 'Scan MIDI drops btn-primary when both ports are selected');
+            assert(btnProbe.classList.contains('btn-primary'), 'Test Connection becomes btn-primary when ports are selected without verified connection');
+
+            // 3. Telemetry and header badge show detected firmware once hardware is verified
             sApp.midi.hardwareResponsive = true;
             sApp.midi.detectedFirmwareVersion = 3;
             sApp.midi.baseChannel = 9;
@@ -1642,6 +1653,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(chA.textContent, 'A: Ch 10', 'Telemetry updates Part A channel');
             assertEqual(chB.textContent, 'B: Ch 11', 'Telemetry updates Part B channel');
             assert(!btnReconnect.classList.contains('btn-primary'), 'Scan MIDI drops btn-primary once connected');
+            assert(!btnProbe.classList.contains('btn-primary'), 'Test Connection drops btn-primary once verified');
 
             sApp.midi.detectedFirmwareVersion = 2;
             sApp.updateFirmwareUI();
@@ -1649,12 +1661,13 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assert(fwVal.classList.contains('settings-fw-v2'), 'Telemetry flags v2 firmware class');
             assertEqual(fwBadge.textContent, 'FW v2.x', 'Header firmware badge shows FW v2.x when verified');
 
-            // Dropping hardware responsiveness hides firmware info again
+            // Dropping hardware responsiveness hides firmware info and re-highlights Test Connection
             sApp.midi.hardwareResponsive = false;
             sApp.updateConnectionStatus();
             assertEqual(fwVal.textContent, '—', 'Telemetry hides firmware info when hardware becomes unresponsive');
             assert(fwBadge.classList.contains('fw-badge-hidden'), 'Header firmware badge hides when hardware becomes unresponsive');
             assertEqual(fwBadge.textContent, '', 'Header firmware badge clears text when hardware becomes unresponsive');
+            assert(btnProbe.classList.contains('btn-primary'), 'Test Connection regains btn-primary when hardware becomes unresponsive');
 
             // 4. Settings markup in index.html has no leftover button SVGs, inline styles, or ampersands
             if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {

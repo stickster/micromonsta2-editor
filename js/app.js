@@ -713,10 +713,17 @@ class App {
         const chB = document.getElementById('settings-ch-b');
         if (chB) chB.textContent = `B: Ch ${baseCh + 2}`;
 
+        const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
+        const needsScan = !this.midi.midiAccess || !!this.midi.permissionError || !hasBothPorts;
+        const needsProbe = !needsScan && !this.isConnectionGood;
+
         const btnReconnect = document.getElementById('btn-reconnect-midi');
         if (btnReconnect && btnReconnect.classList) {
-            const needsConnect = !this.midi.midiAccess || !!this.midi.permissionError || (!this.midi.inPort && !this.midi.outPort);
-            btnReconnect.classList.toggle('btn-primary', needsConnect);
+            btnReconnect.classList.toggle('btn-primary', needsScan);
+        }
+        const btnProbe = document.getElementById('btn-probe-hardware');
+        if (btnProbe && btnProbe.classList) {
+            btnProbe.classList.toggle('btn-primary', needsProbe);
         }
     }
 

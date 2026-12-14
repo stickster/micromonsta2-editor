@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Settings:** Increase MIDI action button contrast and highlight Test Connection when ports lack a verified link.
 - **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry and quiet checkbox toggles.
 - **Settings:** Note open-source status and add GitHub source, releases, and issue links in About.
 
