@@ -87,11 +87,18 @@ The live editor on GitHub Pages (see [Run It Live!](#run-it-live!)) runs off the
 index.html            App shell and UI markup
 css/style.css         Styles
 js/
+  version.js          Application version definition
   mm2-specs.js        Parameter definitions and MM2 program model
   sysex-parser.js     SysEx parsing and building
   patch-librarian.js  Patch storage, search, and duplicates
+  tab-sync.js         Cross-tab state sync and multi-window coordination
   midi-manager.js     Web MIDI I/O
-  ui-controls.js      Reusable UI controls (knobs, etc.)
+  ui-controls.js      Reusable UI controls (knobs, visualizers, etc.)
+  ui-keyboard.js      Audition keyboard, QWERTY input, and chorder engine
+  memory-manager.js   Patch (M1-M4) and arp/seq (S1-S8) memory slots
+  history-manager.js  Undo/redo history stacks and A/B compare
+  librarian-ui.js     Librarian view, bank tabs, drag-and-drop, and duplicates
+  editor-panels.js    Declarative synth rack panel builders
   app.js              Main application controller
 tests/                Automated test suite
 ```
@@ -120,7 +127,7 @@ Contributions are welcome.
    - `pre-commit` runs the test suite, and the commit is aborted if it fails.
    - `commit-msg` enforces [Conventional Commits](https://www.conventionalcommits.org/).
 3. Write commit messages as `<type>(<optional-scope>): <summary>`. Allowed types are `feat`, `fix`, `refactor`, `style`, `test`, `docs`, `chore`, `perf`, `ci`, and `build`. Example: `feat(ui): add compact voice panel`.
-4. Add or update tests in `tests/test-suite.js` for behavior changes.
+4. Add or update tests in `tests/domains/*.test.js` for behavior changes.
 5. Keep the stack simple: vanilla JS, HTML, and CSS, with no frameworks or build tooling.
 6. Open a pull request against `main` branch, describing the change.
 
