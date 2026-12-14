@@ -2415,17 +2415,6 @@ footer.audition-footer {
     color: var(--accent-amber);
 }
 
-.settings-telemetry-ports {
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    padding-top: 8px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 .settings-action-bar {
     display: flex;
     align-items: center;

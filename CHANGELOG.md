@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Settings:** Redesign Settings into a two-column hardware layout with OLED telemetry and quiet checkbox toggles.
 
+### Removed
+- **Settings:** Remove redundant MIDI port summary line from the telemetry readout.
+
 ### Fixed
 - **Editor:** Restore oscillator and noise mixer levels properly after toggling solo/mute.
 

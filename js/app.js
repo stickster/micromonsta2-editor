@@ -632,44 +632,24 @@ class App {
     updateMidiPermissionUI() {
         if (typeof document === 'undefined') return;
         const banner = document.getElementById('midi-permission-banner');
-        const text = document.getElementById('midi-permission-text');
-        if (!banner && !text) {
-            this.updateSettingsTelemetry();
-            return;
-        }
-
-        if (!this.midi.isSupported) {
-            if (banner) {
+        if (banner) {
+            if (!this.midi.isSupported) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner';
                 banner.innerHTML = '<strong>Web MIDI Not Supported:</strong> This browser does not support Web MIDI. Use Google Chrome, Microsoft Edge, or Opera.';
-            }
-            if (text) text.textContent = 'Web MIDI unsupported in this browser';
-        } else if (this.midi.permissionError) {
-            if (banner) {
+            } else if (this.midi.permissionError) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner';
                 banner.innerHTML = `<strong>Web MIDI Access Blocked:</strong> ${escapeHtml(this.midi.permissionError)}.<br>` +
                     'Your browser requires explicit user permission for Web MIDI and SysEx. ' +
                     'Click <strong>Scan MIDI</strong> below, or click the site settings icon in your browser\'s address bar and set <strong>MIDI devices</strong> to <strong>Allow</strong>.';
-            }
-            if (text) text.textContent = 'Permission blocked by browser';
-        } else if (!this.midi.midiAccess) {
-            if (banner) {
+            } else if (!this.midi.midiAccess) {
                 banner.style.display = 'block';
                 banner.className = 'midi-permission-banner info';
                 banner.innerHTML = '<strong>Web MIDI Pending:</strong> Click <strong>Scan MIDI</strong> to request MIDI access.';
-            }
-            if (text) text.textContent = 'Click Scan MIDI to connect';
-        } else {
-            // Web MIDI active
-            if (banner) {
+            } else {
+                // Web MIDI active
                 banner.style.display = 'none';
-            }
-            if (text) {
-                const inName = this.midi.inPort ? this.midi.inPort.name : 'None';
-                const outName = this.midi.outPort ? this.midi.outPort.name : 'None';
-                text.textContent = `In: ${inName} / Out: ${outName}`;
             }
         }
 
