@@ -119,4 +119,28 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         assertEqual(lib.deleteWavetable(wt.id), true, 'deleteWavetable removes wavetable');
         assertEqual(lib.getLinkedWavetable(0), null, 'Deleting wavetable unlinks assigned slots');
     });
+
+    await runSection('\n--- [58] WavetableUI Studio Rendering and Slot Selection ---', async () => {
+        const mockContainer = document.createElement('div');
+        mockContainer.id = 'wavetables-container';
+        document.registerMockElement('wavetables-container', mockContainer);
+        try {
+            const wtApp = new App();
+            wtApp.wavetableUI.render();
+            assert(mockContainer.children.length >= 2, 'WavetableUI renders slot map and studio layout');
+
+            const wt = WavetableEngine.createBlankWavetable('StudioWT', 'basic-morph');
+            wtApp.wavetableLibrary.addWavetable(wt);
+            wtApp.wavetableLibrary.linkSlot(5, wt.id);
+            wtApp.wavetableUI.selectSlot(5);
+            assertEqual(wtApp.wavetableUI.selectedSlot, 5, 'selectSlot updates selectedSlot to WT06 (5)');
+            assertEqual(wtApp.wavetableUI.currentTable.name, 'StudioWT', 'selectSlot loads linked wavetable into editor');
+
+            wtApp.openWavetableSlot(2);
+            assertEqual(wtApp.currentView, 'wavetables', 'openWavetableSlot switches view to wavetables');
+            assertEqual(wtApp.wavetableUI.selectedSlot, 2, 'openWavetableSlot selects requested slot');
+        } finally {
+            document.registerMockElement('wavetables-container', null);
+        }
+    });
 });

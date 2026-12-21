@@ -2069,6 +2069,42 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(m._slotForChannel(0), 0, 'MPE Ch 1 maps to slot 0');
         m.onMidiMessage({ data: new Uint8Array([0xB2, 74, 50]) }); // Member Ch 3 must not clobber MPE baseChannel
         assertEqual(m.baseChannel, 15, 'MPE mode ignores channel auto-detect on member channels');
+
+        // 7. App firmware mode override badge, MPE telemetry, and v3.0 push warning
+        const mockBadge = document.createElement('a');
+        mockBadge.id = 'fw-version-badge';
+        const mockFwVal = document.createElement('span');
+        mockFwVal.id = 'settings-fw-value';
+        const mockChA = document.createElement('span');
+        mockChA.id = 'settings-ch-a';
+        const mockChB = document.createElement('span');
+        mockChB.id = 'settings-ch-b';
+        const mockFwMode = document.createElement('select');
+        mockFwMode.id = 'settings-fw-mode';
+        document.registerMockElement('fw-version-badge', mockBadge);
+        document.registerMockElement('settings-fw-value', mockFwVal);
+        document.registerMockElement('settings-ch-a', mockChA);
+        document.registerMockElement('settings-ch-b', mockChB);
+        document.registerMockElement('settings-fw-mode', mockFwMode);
+        try {
+            const ovApp = new App();
+            ovApp.midi.baseChannel = 15;
+            ovApp.midi.setFirmwareOverride('v3.0');
+            ovApp.updateFirmwareUI();
+            assertEqual(mockBadge.textContent, 'v3.0 Mode', 'Offline v3.0 override shows v3.0 Mode badge');
+            assert(mockBadge.classList.contains('fw-override'), 'Offline override applies fw-override class');
+            assertEqual(mockChA.textContent, 'A: Ch 1', 'MPE telemetry displays A: Ch 1');
+            assertEqual(mockChB.textContent, 'B: Ch 16 (MPE)', 'MPE telemetry displays B: Ch 16 (MPE)');
+            ovApp.midi.setFirmwareOverride('auto');
+            ovApp.updateFirmwareUI();
+            assert(mockBadge.classList.contains('fw-badge-hidden'), 'Clearing offline override hides badge when disconnected');
+        } finally {
+            document.registerMockElement('fw-version-badge', null);
+            document.registerMockElement('settings-fw-value', null);
+            document.registerMockElement('settings-ch-a', null);
+            document.registerMockElement('settings-ch-b', null);
+            document.registerMockElement('settings-fw-mode', null);
+        }
     });
 
 });

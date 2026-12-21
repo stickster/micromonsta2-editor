@@ -95,6 +95,7 @@
         <div class="header-center">
             <nav class="nav-tabs">
                 <button class="nav-tab active" id="tab-editor" onclick="window.app.switchView('editor')">Editor</button>
+                <button class="nav-tab" id="tab-wavetables" onclick="window.app.switchView('wavetables')">Wavetables</button>
                 <button class="nav-tab" id="tab-librarian"
                     onclick="window.app.switchView('librarian')">Librarian</button>
                 <button class="nav-tab" id="tab-settings" onclick="window.app.switchView('settings')">Settings</button>
@@ -170,7 +171,14 @@
             </div>
         </div>
 
-        <!-- 2. LIBRARIAN VIEW -->
+        <!-- 2. WAVETABLES VIEW -->
+        <div id="view-wavetables" class="tab-content">
+            <div id="wavetables-container" class="wavetables-container">
+                <!-- Populated dynamically by wavetable-ui.js -->
+            </div>
+        </div>
+
+        <!-- 3. LIBRARIAN VIEW -->
         <div id="view-librarian" class="tab-content">
             <div class="librarian-container">
                 <!-- Bank Selector Tabs -->
@@ -283,7 +291,19 @@
                                     <option value="12">Ch 13 (A: 13, B: 14)</option>
                                     <option value="13">Ch 14 (A: 14, B: 15)</option>
                                     <option value="14">Ch 15 (A: 15, B: 16)</option>
+                                    <option value="15">MPE (A: Ch 1, B: Ch 16)</option>
                                 </select>
+                            </div>
+
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-fw-mode">Firmware Mode</label>
+                                <select id="settings-fw-mode" class="control-select settings-control">
+                                    <option value="auto">Auto-Detect (Default v3.1 Offline)</option>
+                                    <option value="v3.1">Firmware v3.1.x</option>
+                                    <option value="v3.0">Firmware v3.0</option>
+                                    <option value="v2">Firmware v2.x (Legacy)</option>
+                                </select>
+                                <span class="setting-desc">Override target firmware for offline editing and SysEx export</span>
                             </div>
                         </div>
                     </div>
@@ -335,8 +355,8 @@
                         <div class="synth-card-header">About</div>
                         <div class="synth-card-body settings-card-body">
                             <p class="settings-about-text">
-                                Unofficial, free, open-source hardware editor and SysEx patch librarian for the
-                                Audiothingies MicroMonsta 2 (firmware v3.x). Runs locally in your browser over Web MIDI.
+                                Unofficial, free, open-source hardware editor, wavetable studio, and SysEx patch librarian for the
+                                Audiothingies MicroMonsta 2 (firmware v3.0 and v3.1.x). Runs locally in your browser over Web MIDI.
                             </p>
                             <div class="settings-about-links">
                                 <a class="settings-about-link"
@@ -575,6 +595,7 @@
     <script src="js/memory-manager.js?v=0.9.1"></script>
     <script src="js/history-manager.js?v=0.9.1"></script>
     <script src="js/librarian-ui.js?v=0.9.1"></script>
+    <script src="js/wavetable-ui.js?v=0.9.1"></script>
     <script src="js/editor-panels.js?v=0.9.1"></script>
     <script src="js/app.js?v=0.9.1"></script>
     <noscript>

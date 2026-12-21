@@ -113,7 +113,7 @@ class App {
         this.timbreB = new MM2Program();
         this.activeSlot = 0; // 0 for Part A, 1 for Part B
 
-        this.currentView = 'editor'; // 'editor' | 'librarian' | 'settings'
+        this.currentView = 'editor'; // 'editor' | 'wavetables' | 'librarian' | 'settings'
         this.synthTimbralMode = this._readStorage('mm2_timbral_mode') || 'monotimbral';
         this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') !== 'false';
         this.keyboardKeymapVisible = this._readStorage('mm2_kbd_keymap') === 'true';
@@ -122,6 +122,8 @@ class App {
         this.historyManager = new HistoryManager(this);
 
         this.memoryManager = new MemoryManager(this);
+        this.wavetableLibrary = typeof WavetableLibrary !== 'undefined' ? new WavetableLibrary() : null;
+        this.wavetableUI = typeof WavetableUI !== 'undefined' ? new WavetableUI(this) : null;
         this.librarianUI = new LibrarianUI(this);
         this.panelBuilder = new EditorPanelBuilder(this);
         this.loadMemories();
@@ -228,6 +230,10 @@ class App {
         );
     }
 
+    get firmwareProfile() {
+        return this.midi ? this.midi.effectiveFirmwareProfile : 'v3.1';
+    }
+
     get firmwareVersion() {
         return this.midi ? this.midi.effectiveFirmwareVersion : 3;
     }
@@ -236,10 +242,21 @@ class App {
         return this.firmwareVersion === 2;
     }
 
+    get isFirmwareV31() {
+        return this.firmwareProfile === 'v3.1';
+    }
+
+    get isFirmwareV30() {
+        return this.firmwareProfile === 'v3.0';
+    }
+
     _getExportFirmwareInfo() {
         const fwVer = this.firmwareVersion;
-        const fwId = (this.midi && this.midi.detectedFwId !== null) ? this.midi.detectedFwId : SYSEX_V2_FW_ID;
-        return { fwVer, fwId };
+        const fwProfile = this.firmwareProfile;
+        const fwId = fwProfile === 'v2'
+            ? ((this.midi && this.midi.detectedFwId !== null) ? this.midi.detectedFwId : SYSEX_V2_FW_ID)
+            : (fwProfile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
+        return { fwVer, fwProfile, fwId };
     }
 
     get syncIdleStatus() {
@@ -273,9 +290,13 @@ class App {
         await this.midi.init();
 
         this.buildEditorUI();
+        if (this.wavetableLibrary) {
+            this.wavetableLibrary.init().then(() => this.refreshOscWavetableLabels());
+        }
         this.buildLibrarianUI();
         this.buildSettingsUI();
         this.buildAuditionUI();
+        this.refreshOscWavetableLabels();
         this.updateConnectionStatus();
         this.updateMidiPermissionUI();
         this.updateTimbralModeUI();
@@ -487,12 +508,42 @@ class App {
         });
 
         // Firmware Detection Listener
-        this.midi.on('firmware-detected', ({ detectedVersion }) => {
+        this.midi.on('firmware-detected', ({ detectedVersion, profile, semver }) => {
             this.updateFirmwareUI();
             if (detectedVersion === 2) {
                 this.showNotification('Firmware v2.x detected: adapted UI, SysEx (176-byte), and v2 NRPNs.', 'info');
+            } else if (profile === 'v3.0' && this.midi.detectedFirmwareProfile === 'v3.0') {
+                this.showNotification('Firmware v3.0 detected: adapted UI and NRPN source translation.', 'info');
+            } else if (semver && semver.label) {
+                this.showNotification(`Firmware v${semver.label} detected.`, 'info');
+            }
+            if (this.tabSync && this.tabSync.isLeader) {
+                this.tabSync.broadcast('FIRMWARE_STATE_CHANGED', { profile, semver: semver || null });
             }
         });
+
+        this.midi.on('wavetable-names-received', ({ names }) => {
+            if (this.wavetableLibrary && Array.isArray(names)) {
+                this.wavetableLibrary.setHardwareNames(names);
+            }
+        });
+
+        if (this.wavetableLibrary) {
+            const onWtChanged = () => {
+                this.refreshOscWavetableLabels();
+                if (this.currentView === 'wavetables' && this.wavetableUI) {
+                    this.wavetableUI.render();
+                }
+                if (this.tabSync) {
+                    this.tabSync.broadcast('WAVETABLES_CHANGED', {
+                        names: this.wavetableLibrary.hasHardwareNames ? this.wavetableLibrary.hardwareNames : null
+                    });
+                }
+            };
+            this.wavetableLibrary.on('update', onWtChanged);
+            this.wavetableLibrary.on('names-changed', onWtChanged);
+            this.wavetableLibrary.on('slot-links-changed', onWtChanged);
+        }
 
         this.midi.on('port-change', () => this._handlePortChange());
 
@@ -750,7 +801,14 @@ class App {
                     fwEl.classList.toggle('settings-fw-unknown', true);
                 }
             } else {
-                fwEl.textContent = this.isFirmwareV2 ? 'FW v2.x' : 'FW v3.x';
+                const fwLabel = this.isFirmwareV2
+                    ? 'FW v2.x'
+                    : (this.isFirmwareV30
+                        ? 'FW v3.0'
+                        : (this.midi && this.midi.detectedFirmwareSemver && this.midi.detectedFirmwareSemver.label
+                            ? `FW v${this.midi.detectedFirmwareSemver.label}`
+                            : 'FW v3.x'));
+                fwEl.textContent = fwLabel;
                 if (fwEl.classList) {
                     fwEl.classList.toggle('settings-fw-v2', !!this.isFirmwareV2);
                     fwEl.classList.toggle('settings-fw-unknown', false);
@@ -760,9 +818,9 @@ class App {
 
         const baseCh = Number(this.midi.baseChannel) || 0;
         const chA = document.getElementById('settings-ch-a');
-        if (chA) chA.textContent = `A: Ch ${baseCh + 1}`;
+        if (chA) chA.textContent = baseCh === 15 ? 'A: Ch 1' : `A: Ch ${baseCh + 1}`;
         const chB = document.getElementById('settings-ch-b');
-        if (chB) chB.textContent = `B: Ch ${baseCh + 2}`;
+        if (chB) chB.textContent = baseCh === 15 ? 'B: Ch 16 (MPE)' : `B: Ch ${baseCh + 2}`;
 
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
         const needsScan = !this.midi.midiAccess || !!this.midi.permissionError || !hasBothPorts;
@@ -779,6 +837,9 @@ class App {
     }
 
     switchView(viewName) {
+        if (this.currentView === 'wavetables' && viewName !== 'wavetables' && this.wavetableUI) {
+            this.wavetableUI.stopAudition();
+        }
         this.currentView = viewName;
         if (typeof document === 'undefined') return;
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -791,6 +852,69 @@ class App {
 
         if (viewName === 'librarian') {
             this.renderLibrarianBank();
+        } else if (viewName === 'wavetables' && this.wavetableUI) {
+            this.wavetableUI.render();
+        }
+    }
+
+    openWavetableSlot(slotIdx) {
+        this.switchView('wavetables');
+        if (this.wavetableUI) {
+            this.wavetableUI.selectSlot(slotIdx);
+        }
+    }
+
+    refreshOscWavetableLabels() {
+        if (typeof document === 'undefined' || !this.wavetableLibrary) return;
+        const labels = this.wavetableLibrary.getOscAlgoLabels();
+        for (const oscKey of ['OSC2_ALGO', 'OSC3_ALGO']) {
+            const ctrl = this._paramControlMap && this._paramControlMap.get(oscKey);
+            if (ctrl && typeof ctrl.updateOptionLabels === 'function') {
+                ctrl.updateOptionLabels(labels);
+            }
+        }
+        document.querySelectorAll('.osc-visualizer').forEach(v => {
+            if (v && v.refresh) v.refresh();
+        });
+    }
+
+    async refreshHardwareWavetableNames() {
+        if (!this.midi || !this.isConnectionGood || this.midi.detectedFirmwareProfile !== 'v3.1') {
+            return null;
+        }
+        const names = await this.midi.queryWavetableNames();
+        if (names && this.wavetableLibrary) {
+            this.wavetableLibrary.setHardwareNames(names);
+            this.showNotification('Loaded 48 wavetable names from MicroMonsta 2.', 'success');
+        }
+        return names;
+    }
+
+    async probeFirmwareAndWavetables() {
+        if (!this.midi || !this.midi.inPort || !this.midi.outPort || this.isFollowerTab) return;
+        if (this.midi.detectedFirmwareSemver) return;
+        const semver = await this.midi.queryFirmwareId(500);
+        if (semver && this.midi.detectedFirmwareProfile === 'v3.1') {
+            await this.midi.queryWavetableNames(1500);
+        }
+    }
+
+    applyRemoteWavetablesChange(data) {
+        if (!this.wavetableLibrary) return;
+        if (data && Array.isArray(data.names)) {
+            this.wavetableLibrary.setHardwareNames(data.names);
+        } else {
+            this.refreshOscWavetableLabels();
+            if (this.currentView === 'wavetables' && this.wavetableUI) {
+                this.wavetableUI.render();
+            }
+        }
+    }
+
+    applyRemoteFirmwareState(data) {
+        if (!data || !this.midi) return;
+        if (data.profile) {
+            this.midi.setDetectedFirmware(data.profile, null, data.semver || null);
         }
     }
 
@@ -960,6 +1084,7 @@ class App {
         if (/^ENV\d_/.test(key)) sel = `.adsr-visualizer[data-env="${key.charAt(3)}"]`;
         else if (key.startsWith('FILTER_') || key === 'DRIVE_VOICE') sel = '.filter-visualizer';
         else if (/^LFO\d_/.test(key)) sel = `.lfo-visualizer[data-lfo="${key.charAt(3)}"]`;
+        else if (/^OSC\d_(?:ALGO|SHAPE)$/.test(key)) sel = `.osc-visualizer[data-osc-viz="${key.charAt(3)}"]`;
         if (!sel) return;
         const viz = document.querySelector(sel);
         if (viz && viz.refresh) viz.refresh();
@@ -1342,14 +1467,16 @@ class App {
         if (!badge) return;
 
         const hasHardware = this.isConnectionGood;
+        const override = (this.midi && this.midi.firmwareOverride) || 'auto';
+        const showOverride = !hasHardware && override !== 'auto';
         if (badge.classList) {
-            badge.classList.toggle('fw-badge-hidden', !hasHardware);
+            badge.classList.toggle('fw-badge-hidden', !hasHardware && !showOverride);
         }
 
-        if (!hasHardware) {
+        if (!hasHardware && !showOverride) {
             badge.textContent = '';
             if (badge.classList) {
-                badge.classList.remove('fw-v2', 'fw-v3');
+                badge.classList.remove('fw-v2', 'fw-v3', 'fw-v30', 'fw-v31', 'fw-override');
             }
             if (typeof badge.removeAttribute === 'function') {
                 badge.removeAttribute('href');
@@ -1360,13 +1487,35 @@ class App {
             return;
         }
 
+        if (showOverride) {
+            badge.textContent = `${override === 'v2' ? 'v2.x' : override} Mode`;
+            if (badge.classList) {
+                badge.classList.remove('fw-v2', 'fw-v3', 'fw-v30', 'fw-v31');
+                badge.classList.add('fw-override');
+            }
+            if (typeof badge.removeAttribute === 'function') {
+                badge.removeAttribute('href');
+                badge.removeAttribute('target');
+                badge.removeAttribute('rel');
+            }
+            badge.title = 'Offline firmware mode override (change in Settings)';
+            return;
+        }
+
         const isV2 = this.isFirmwareV2;
-        badge.textContent = isV2 ? 'FW v2.x' : 'FW v3.x';
+        const isV30 = this.isFirmwareV30;
+        const semver = this.midi && this.midi.detectedFirmwareSemver;
+        badge.textContent = isV2
+            ? 'FW v2.x'
+            : (isV30 ? 'FW v3.0' : (semver && semver.label ? `FW v${semver.label}` : 'FW v3.x'));
         if (badge.classList) {
+            badge.classList.remove('fw-override');
             badge.classList.toggle('fw-v2', isV2);
+            badge.classList.toggle('fw-v30', isV30);
+            badge.classList.toggle('fw-v31', !isV2 && !isV30 && !!(semver && semver.label));
             badge.classList.toggle('fw-v3', !isV2);
         }
-        if (isV2) {
+        if (isV2 || isV30) {
             badge.setAttribute('href', 'https://www.audiothingies.com/tools/micromonsta2_updater/');
             badge.setAttribute('target', '_blank');
             badge.setAttribute('rel', 'noopener noreferrer');
@@ -1377,13 +1526,16 @@ class App {
                 badge.removeAttribute('target');
                 badge.removeAttribute('rel');
             }
-            badge.title = 'MicroMonsta 2 firmware v3.x mode (216-byte SysEx and v3 NRPNs)';
+            badge.title = semver && semver.label
+                ? `MicroMonsta 2 firmware v${semver.label} (216-byte SysEx and v3.1 NRPNs)`
+                : 'MicroMonsta 2 firmware v3.x mode (216-byte SysEx and v3 NRPNs)';
         }
     }
 
     updateFirmwareUI() {
         if (typeof document === 'undefined') return;
         const isV2 = this.isFirmwareV2;
+        const isV31 = this.isFirmwareV31;
 
         this._updateFirmwareBadge();
 
@@ -1398,23 +1550,46 @@ class App {
             }
         });
 
-        const toggleOptions = (selector, excludedSet) => {
+        const toggleOptions = (selector, excludedSet, active = true) => {
             document.querySelectorAll(selector).forEach(selectEl => {
-                for (const opt of selectEl.options) {
+                for (const opt of (selectEl.options || selectEl.children || [])) {
                     const idx = Number(opt.value);
-                    const hide = isV2 && excludedSet.has(idx);
+                    const hide = active && excludedSet.has(idx);
                     opt.hidden = hide;
                     opt.disabled = hide;
                 }
             });
         };
 
-        toggleOptions('[data-param$="_SRC"] select, [data-param="LAG_SRC1"] select, [data-param^="MULT_"] select', V3_ONLY_SOURCE_INDICES);
-        toggleOptions('[data-param$="_DST"] select', V3_ONLY_DEST_INDICES);
-        toggleOptions('[data-param^="LAY_POT"] select, [data-param^="LAY_ENC"] select', V3_ONLY_ASSIGN_INDICES);
+        const toggleCombinedSourceOptions = (selector) => {
+            document.querySelectorAll(selector).forEach(selectEl => {
+                for (const opt of (selectEl.options || selectEl.children || [])) {
+                    const idx = Number(opt.value);
+                    const hide = (isV2 && V3_ONLY_SOURCE_INDICES.has(idx)) ||
+                        (!isV2 && !isV31 && V3_1_ONLY_SOURCE_INDICES.has(idx));
+                    opt.hidden = hide;
+                    opt.disabled = hide;
+                }
+            });
+        };
+
+        toggleCombinedSourceOptions('[data-param$="_SRC"] select, [data-param="LAG_SRC1"] select, [data-param^="MULT_"] select');
+        toggleOptions('[data-param$="_DST"] select', V3_ONLY_DEST_INDICES, isV2);
+        toggleOptions('[data-param^="LAY_POT"] select, [data-param^="LAY_ENC"] select', V3_ONLY_ASSIGN_INDICES, isV2);
+        toggleOptions('[data-param="OSC2_ALGO"] select, [data-param="OSC3_ALGO"] select', V3_1_ONLY_OSC23_ALGO_INDICES, !isV31);
+        toggleOptions('[data-param="DLY_TYPE"] select', V3_1_ONLY_DELAY_TYPES, !isV31);
+        toggleOptions('[data-param="ARP_TYPE"] select', V3_1_ONLY_ARP_TYPES, !isV31);
+
+        const selFwMode = document.getElementById('settings-fw-mode');
+        if (selFwMode && this.midi) {
+            selFwMode.value = this.midi.firmwareOverride || 'auto';
+        }
 
         const chordCard = document.querySelector('.chord-scaler-card');
         if (chordCard && chordCard.refresh) chordCard.refresh();
+        if (this.currentView === 'wavetables' && this.wavetableUI) {
+            this.wavetableUI.render();
+        }
         this.updateSettingsTelemetry();
     }
 
@@ -2225,8 +2400,8 @@ class App {
     exportPartSysEx(slot = this.activeSlot) {
         const timbre = this.getTimbre(slot);
         if (!timbre || !this.librarian) return false;
-        const { fwVer, fwId } = this._getExportFirmwareInfo();
-        this.librarian.exportProgramFile(timbre, null, fwVer, fwId);
+        const { fwProfile, fwId } = this._getExportFirmwareInfo();
+        this.librarian.exportProgramFile(timbre, null, fwProfile, fwId);
         return true;
     }
 
@@ -2379,7 +2554,9 @@ class App {
 
         const slotLabel = this.activeSlot === 0 ? 'Layer A' : 'Layer B';
         const progName = this.activeTimbre.name;
-        const incompat = this.isFirmwareV2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
+        const incompat = this.isFirmwareV2
+            ? detectV3Incompatibilities(this.activeTimbre)
+            : (this.isFirmwareV30 ? detectV31Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] });
 
         const confirmed = await this._promptPushConfirm(progName, slotLabel, this.midi.outPort.name, incompat);
         if (!confirmed) return false;
@@ -2396,7 +2573,9 @@ class App {
             const incompatEl = document.getElementById('push-confirm-incompat');
             if (incompatEl) {
                 if (incompat && incompat.hasIncompatibilities) {
-                    incompatEl.textContent = `Firmware v2.x Note: The following v3-only features will be omitted: ${incompat.reasons.join(', ')}.`;
+                    const fwLabel = this.isFirmwareV2 ? 'Firmware v2.x' : 'Firmware v3.0';
+                    const featLabel = this.isFirmwareV2 ? 'v3-only' : 'v3.1-only';
+                    incompatEl.textContent = `${fwLabel} Note: The following ${featLabel} features will be omitted: ${incompat.reasons.join(', ')}.`;
                     incompatEl.style.display = '';
                 } else {
                     incompatEl.textContent = '';
@@ -2750,6 +2929,15 @@ class App {
                 this.midi.baseChannel = parseInt(selChan.value, 10);
                 this.midi.saveSettings();
                 this.updateSettingsTelemetry();
+            };
+        }
+
+        const selFwMode = document.getElementById('settings-fw-mode');
+        if (selFwMode) {
+            selFwMode.value = this.midi.firmwareOverride || 'auto';
+            selFwMode.onchange = () => {
+                this.midi.setFirmwareOverride(selFwMode.value);
+                this.updateFirmwareUI();
             };
         }
 

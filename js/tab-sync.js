@@ -318,6 +318,12 @@ class TabSyncManager {
             case 'LIBRARIAN_CHANGED':
                 app?.applyRemoteLibrarianChange?.();
                 break;
+            case 'WAVETABLES_CHANGED':
+                app?.applyRemoteWavetablesChange?.(data);
+                break;
+            case 'FIRMWARE_STATE_CHANGED':
+                app?.applyRemoteFirmwareState?.(data);
+                break;
             case 'TIMBRAL_MODE_CHANGED':
                 app?.applyRemoteTimbralMode?.(data.mode);
                 break;
