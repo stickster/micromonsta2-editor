@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Specs:** Add firmware v3.1 specs, SysEx parsers, and v3.0 conversion.
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
 
 ### Changed

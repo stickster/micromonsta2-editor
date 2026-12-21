@@ -8,16 +8,66 @@ const SYSEX_START = 0xF0;
 const SYSEX_END = 0xF7;
 const SYSEX_V3_LEN = 216;
 const SYSEX_V2_LEN = 176;
-const SYSEX_V3_FW_ID = 0x30; // '0' = 48 decimal
+const SYSEX_MAX_RX_LEN = 1024;
+const SYSEX_V3_0_FW_ID = 0x30; // '0' = 48 decimal (Firmware v3.0)
+const SYSEX_V3_1_FW_ID = 0x31; // '1' = 49 decimal (Firmware v3.1.x)
+const SYSEX_V3_PRERELEASE_FW_ID = 0x11; // 17 decimal (pre-release v3)
+const SYSEX_V3_FW_ID = SYSEX_V3_1_FW_ID; // Canonical internal format ID
 const SYSEX_V2_FW_ID = 0x10; // 16 decimal (v2.7+ SysEx template)
 
 const CMD_LOAD_A = 0x01;
 const CMD_LOAD_B = 0x02;
 const CMD_LOAD_ACTIVE = 0x03;
+const CMD_STATUS = 0x0F;
+const CMD_WT_NAMES_REPLY = 0x31;
+const CMD_FW_ID_REPLY = 0x3F;
+const CMD_QUERY_WT_NAMES = 0x71;
+const CMD_QUERY_FW_ID = 0x7F;
+
+const STATUS_OK = 0x00;
+const STATUS_BUSY = 0x01;
+const STATUS_INVALID = 0x02;
+const STATUS_ERROR = 0x03;
+const STATUS_NAMES = {
+    [STATUS_OK]: 'OK',
+    [STATUS_BUSY]: 'BUSY',
+    [STATUS_INVALID]: 'INVALID',
+    [STATUS_ERROR]: 'ERROR'
+};
 
 // Hardware Fetch Request Commands (Firmware SysEx query)
 const SYSEX_FETCH_A = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x41, 0xF7]; // 'A' = 0x41
 const SYSEX_FETCH_B = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x42, 0xF7]; // 'B' = 0x42
+const SYSEX_QUERY_FW_ID = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_FW_ID, 0xF7];
+const SYSEX_QUERY_WT_NAMES = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_WT_NAMES, 0xF7];
+
+const SYSEX_FW_ID_LEN = 11;
+const SYSEX_STATUS_LEN = 9;
+const SYSEX_WT_NAMES_LEN = 536; // 7 header + 48 * 11 bytes + F7
+
+// Official MicroMonsta 2 v3.1 factory wavetable names (Manual p. 52, slots WT01..WT48)
+const FACTORY_WAVETABLE_NAMES = [
+    'Saw Fmt X4', 'Squ Fmt X4', 'ResynthSmp1', 'ResynthSmp2',
+    'SpokenWord1', 'SpokenWord2', 'SpokenWord3', 'ResynthSmp3',
+    'Vowels', 'Choir', 'Throat', 'Nasal',
+    'Reed', 'Brass', 'Bowed', 'Pluck',
+    'Odd Even', 'Drawbars', 'Harmon Scan', 'SpectrlTilt',
+    'Comb Sweep', 'Twin Peaks', 'Sine Fold', 'Asym Fold',
+    'Tri Fold', 'Nested FM', 'Dual FM', 'Tines',
+    'Glass', 'Crushed', 'StairCase', 'Fractal',
+    'Velvet', 'SpectClouds', 'GrainFormnt', 'DigOrganism',
+    'ChebyMotion', 'Logic Circt', 'RingClustrs', 'Vosim',
+    'Frozen Fdbk', 'Metal Modes', 'Chip Noise', 'SpectRipple',
+    'Air Flute', 'Struck Wood', 'Prep String', 'OctCarousel'
+];
+
+function formatOscWavetableLabel(slotIndex, customName = null) {
+    const wtNum = String(slotIndex + 1).padStart(2, '0');
+    const rawName = (customName !== null && customName !== undefined && String(customName).trim() !== '')
+        ? String(customName).trim()
+        : (FACTORY_WAVETABLE_NAMES[slotIndex] || '');
+    return rawName ? `WT${wtNum} · ${rawName}` : `WT${wtNum}`;
+}
 
 const OFFSET_CMD = 6;
 const OFFSET_FW = 7;
@@ -101,12 +151,12 @@ const {
             [`MTX${i + 1}_DST`, 84 + i * 4, 86 + i * 2, 1, "destination"],
             [`MTX${i + 1}_AMT`, 85 + i * 4, 109 + i * 2, 2, "copy"]
         ]).flat(),
-        ["LAG_SRC1", 123, 137, 1, "copy"],
+        ["LAG_SRC1", 123, 137, 1, "source"],
         ["LAG_AMT1", 124, 138, 1, "copy"],
-        ["MULT_A1", 125, 133, 1, "copy"],
-        ["MULT_B1", 126, 134, 1, "copy"],
-        ["MULT_A2", 127, 135, 1, "copy"],
-        ["MULT_B2", 128, 136, 1, "copy"],
+        ["MULT_A1", 125, 133, 1, "source"],
+        ["MULT_B1", 126, 134, 1, "source"],
+        ["MULT_A2", 127, 135, 1, "source"],
+        ["MULT_B2", 128, 136, 1, "source"],
         ["MORPH_KNOB", 129, 139, 1, "copy"],
         ["IFX_EQ", 130, 145, 2, "copy"],
         ["DLY_PARAM1", 132, 147, 2, "copy"],
@@ -159,8 +209,8 @@ const {
     ];
 
     const initProgramBytes = new Uint8Array([
-        // 0x00..0x07: SysEx header (F0 00 21 22 4D 02), cmd (03), fw (48='0')
-        240, 0, 33, 34, 77, 2, 3, 48,
+        // 0x00..0x07: SysEx header (F0 00 21 22 4D 02), cmd (03), fw (49='1' v3.1)
+        240, 0, 33, 34, 77, 2, 3, 49,
         // 0x08..0x10: Patch name ('INIT    ') + category (13=User1)
         73, 78, 73, 84, 32, 32, 32, 32, 13,
         // 0x11..0x1A: Pot/Enc assigns (17..23), master vol (24), tempo (25..26)
@@ -177,8 +227,8 @@ const {
         0, 0, 127, 0, 42, 64, 32, 32, 42, 64, 32, 32,
         // 0x49..0x54: LFOs 1..3 (wave, mode, speed)
         0, 3, 0, 64, 0, 0, 0, 48, 0, 0, 0, 48,
-        // 0x55..0x6C: Mod Matrix 1..12 (SRC, DST)
-        21, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        // 0x55..0x6C: Mod Matrix 1..12 (SRC, DST) — canonical v3.1 source index 23 = LFO1*Wheel
+        23, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // 0x6D..0x84: Mod Matrix 1..12 (AMT)
         1, 8, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0,
         // 0x85..0x9B: Mult, Lag, Morph, FX, Arp
@@ -222,14 +272,13 @@ const {
         "Sine", "Sine Full", "Sine Half", "Triangle to Pulse",
         "Triangle to Saw", "Triangle to Square", "Sawtooth", "Supersaw 1",
         "Supersaw 2", "Synced Saw", "Square to Pulse", "Synced Square",
-        "Wavetable 1", "Wavetable 2", "Wavetable 3", "Wavetable 4",
-        "Wavetable 5", "Wavetable 6", "Wavetable 7", "Wavetable 8"
+        ...Array.from({ length: 48 }, (_, i) => formatOscWavetableLabel(i))
     ];
     const filterTypes = ["Lowpass 1", "Lowpass 2", "Lowpass 3", "Lowpass 4", "Highpass 2", "Bandpass 2", "Notch", "Phaser"];
     const filterCharacters = ["MM2", "Vintage"];
     const driveValues = ["Off", ...range128.slice(1)];
     const chorusTypes = ["Off", "Type 1", "Type 2", "Type 1+2"];
-    const delayTypes = ["Clean", "Lowpass 1", "Lowpass 2", "Modulated 1", "Modulated 2"];
+    const delayTypes = ["Clean", "Lowpass 1", "Lowpass 2", "Modulated 1", "Modulated 2", "Ping-Pong 1", "Ping-Pong 2"];
     const delayTimes = [...range128, "1/16", "1/8t", "1/8", "1/4t", "1/8d", "1/4"];
     const lfoWaves = [
         "Sine", "Triangle", "Sawtooth", "Square",
@@ -247,14 +296,14 @@ const {
         "16t", "1/32", "64d", "32t", "1/64", "64t"
     ];
     const modSources = [
-        "Off", "Note", "Note+Bend", "Velocity", "Aftertouch", "Mod Wheel",
-        "Mod Knob", "Pitch Bend", "Random 1", "Rnd1*Mod", "Random 2", "Rnd2*Knob",
-        "Env1", "Env1*Vel", "Env2", "Env2*Vel", "Env3", "Env3*Vel",
-        "LFO1", "LFO1*Vel", "LFO1*Aft", "LFO1*Wheel", "LFO1*Knob", "LFO1*Env1",
-        "LFO2", "LFO2*Vel", "LFO2*Aft", "LFO2*Wheel", "LFO2*Knob", "LFO2*Env2",
-        "LFO3", "LFO3*Vel", "LFO3*Aft", "LFO3*Wheel", "LFO3*Knob", "LFO3*Env3",
-        "Arp", "Arp*Vel", "Arp*Aft", "Arp*Wheel", "Arp*Knob", "Lag",
-        "Mult 1", "Mult 2", "Offset"
+        "Off", "Note", "Note+Bend", "Velocity", "Release Velocity", "MPE Slide",
+        "Aftertouch", "Mod Wheel", "Mod Knob", "Pitch Bend", "Random 1", "Rnd1*Mod",
+        "Random 2", "Rnd2*Knob", "Env1", "Env1*Vel", "Env2", "Env2*Vel",
+        "Env3", "Env3*Vel", "LFO1", "LFO1*Vel", "LFO1*Aft", "LFO1*Wheel",
+        "LFO1*Knob", "LFO1*Env1", "LFO2", "LFO2*Vel", "LFO2*Aft", "LFO2*Wheel",
+        "LFO2*Knob", "LFO2*Env2", "LFO3", "LFO3*Vel", "LFO3*Aft", "LFO3*Wheel",
+        "LFO3*Knob", "LFO3*Env3", "Arp", "Arp*Vel", "Arp*Aft", "Arp*Wheel",
+        "Arp*Knob", "Lag", "Mult 1", "Mult 2", "Offset"
     ];
     const modDests = [
         "Off", "Pitch", "Tune 1", "Tune 2", "Tune 3", "Shape 1",
@@ -266,8 +315,8 @@ const {
         "LFO 1", "LFO 2", "LFO 3", "LFOs", "Delay Time", "Delay Feedb",
         "Delay Level", "Reverb Level", "Arp Gate"
     ];
-    const stepSeqDests = modSources.slice(0, 41);
-    const arpTypes = ["Up", "3 Up", "Down", "3 Down", "Up/Down", "Random", "As Played"];
+    const stepSeqDests = modSources.slice(0, 43);
+    const arpTypes = ["Up", "3 Up", "Down", "3 Down", "Up/Down", "Random", "As Played", "Mod Only"];
     const arpSpeeds = ["1/1", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16", "1/24", "1/32"];
     const arpStepModes = ["Auto", "Off", "Tie", "< -1", "1st", "2nd", "3rd", "4th", "5th", "6th", "> +1", "Chord"];
     const arpGates = ["Low", "Mid", "High", "Random"];
@@ -473,22 +522,22 @@ for (const p of MM2_PARAMETERS) {
     }
 }
 
-// MicroMonsta 2 Standard MIDI Continuous Controller (CC) Map
+// MicroMonsta 2 Standard MIDI Continuous Controller (CC) Map (v3.1 MIDI_CC_NRPN spec)
 const MM2_CC_MAP = new Map([
     // Oscillator 1
     [39, { key: 'OSC1_SHAPE' }],
-    [40, { key: 'OSC1_TUNE' }],
-    [41, { key: 'OSC1_FINETUNE' }],
+    [40, { key: 'OSC1_TUNE', scaleMin: 40, scaleMax: 88 }],
+    [41, { key: 'OSC1_FINETUNE', scaleMin: 39, scaleMax: 89 }],
 
     // Oscillator 2
     [42, { key: 'OSC2_SHAPE' }],
-    [43, { key: 'OSC2_TUNE' }],
-    [44, { key: 'OSC2_FINETUNE' }],
+    [43, { key: 'OSC2_TUNE', scaleMin: 40, scaleMax: 88 }],
+    [44, { key: 'OSC2_FINETUNE', scaleMin: 39, scaleMax: 89 }],
 
     // Oscillator 3
     [45, { key: 'OSC3_SHAPE' }],
-    [46, { key: 'OSC3_TUNE' }],
-    [47, { key: 'OSC3_FINETUNE' }],
+    [46, { key: 'OSC3_TUNE', scaleMin: 40, scaleMax: 88 }],
+    [47, { key: 'OSC3_FINETUNE', scaleMin: 39, scaleMax: 89 }],
 
     // Mixer
     [48, { key: 'MIX_OSC1' }],
@@ -497,10 +546,10 @@ const MM2_CC_MAP = new Map([
     [51, { key: 'MIX_NOISE' }],
 
     // Filter
-    [74, { key: 'FILTER_FREQ', scale: 255 / 127 }],
+    [74, { key: 'FILTER_FREQ', scaleMin: 0, scaleMax: 255, scale: 255 / 127 }],
     [71, { key: 'FILTER_RESO' }],
-    [88, { key: 'FILTER_ENV2', scale: 255 / 127 }],
-    [89, { key: 'FILTER_TRACKING', scale: 100 / 127 }],
+    [88, { key: 'FILTER_ENV2', scaleMin: 29, scaleMax: 227 }],
+    [89, { key: 'FILTER_TRACKING', directClamp: true }],
     [90, { key: 'FILTER_FM' }],
 
     // Envelopes
@@ -524,24 +573,22 @@ const MM2_CC_MAP = new Map([
     [77, { key: 'LFO2_SPEED', scale: 255 / 127 }],
     [78, { key: 'LFO3_SPEED', scale: 255 / 127 }],
 
-    // Performance & Voice
-    [1, { key: 'MORPH_KNOB' }],
+    // Performance and Voice
     [5, { key: 'VCE_GLIDE' }],
-    [7, { key: 'LAY_MASTER_VOLUME' }],
     [33, { key: 'VCE_DETUNE' }],
     [34, { key: 'VCE_DETUNE_OSC' }],
     [35, { key: 'VCE_PAN_SPREAD' }],
     [36, { key: 'ENV1_VCA_VEL_SENS' }],
     [37, { key: 'ENV2_FLT_VEL_SENS' }],
-    [62, { key: 'LAG_AMT1' }],
+    [65, { key: 'LAG_AMT1' }],
     [70, { key: 'MORPH_KNOB' }],
     [91, { key: 'DRIVE_VOICE' }],
 
-    // Matrix Amounts (v2.7 manual Section 7.1)
-    ...Array.from({ length: 10 }, (_, i) => [52 + i, { key: `MTX${i + 1}_AMT`, scale: 255 / 127 }]),
+    // Matrix Amounts 1..12 (CC 52..63)
+    ...Array.from({ length: 12 }, (_, i) => [52 + i, { key: `MTX${i + 1}_AMT`, scaleMin: 29, scaleMax: 227 }]),
 
     // FX
-    [25, { key: 'IFX_EQ', scale: 255 / 127 }],
+    [25, { key: 'IFX_EQ', scaleMin: 29, scaleMax: 227 }],
     [26, { key: 'DLY_PARAM1' }],
     [27, { key: 'DLY_PARAM2' }],
     [28, { key: 'DLY_PARAM3' }],
@@ -616,5 +663,16 @@ const V3_ONLY_PARAMS = new Set([
 ]);
 
 const V3_ONLY_ASSIGN_INDICES = new Set([46, 47]); // Matrix 11, Matrix 12
-const V3_ONLY_SOURCE_INDICES = new Set([36, 37, 38, 39, 40]); // Arp, Arp*Vel, Arp*Aft, Arp*Wheel, Arp*Knob
+const V3_ONLY_SOURCE_INDICES = new Set([4, 5, 38, 39, 40, 41, 42]); // Release Velocity, MPE Slide, Arp*
 const V3_ONLY_DEST_INDICES = new Set([8, 28, 29, 30, 31]); // Shapes, Sustain 1..3, Sustains
+
+const V3_1_ONLY_SOURCE_INDICES = new Set([4, 5]); // Release Velocity, MPE Slide
+const V3_1_ONLY_OSC23_ALGO_INDICES = new Set(Array.from({ length: 40 }, (_, i) => 20 + i)); // WT09..WT48
+const V3_1_ONLY_DELAY_TYPES = new Set([5, 6]); // Ping-Pong 1, Ping-Pong 2
+const V3_1_ONLY_ARP_TYPES = new Set([7]); // Mod Only
+
+const ALL_MOD_SOURCE_KEYS = [
+    'LAG_SRC1', 'MULT_A1', 'MULT_B1', 'MULT_A2', 'MULT_B2',
+    ...Array.from({ length: 12 }, (_, i) => `MTX${i + 1}_SRC`)
+];
+const ALL_MOD_SOURCE_KEY_SET = new Set(ALL_MOD_SOURCE_KEYS);

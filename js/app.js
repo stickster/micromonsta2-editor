@@ -3,9 +3,9 @@
  */
 
 const SECTION_TO_MTX_SRC = {
-    lfo: { label: 'LFO', indices: { 1: 18, 2: 24, 3: 30 } },
-    env: { label: 'Env', indices: { 1: 12, 2: 14, 3: 16 } },
-    mult: { label: 'Mult', indices: { 1: 42, 2: 43 } }
+    lfo: { label: 'LFO', indices: { 1: 20, 2: 26, 3: 32 } },
+    env: { label: 'Env', indices: { 1: 14, 2: 16, 3: 18 } },
+    mult: { label: 'Mult', indices: { 1: 44, 2: 45 } }
 };
 
 const PARAM_TO_MTX_DST = {

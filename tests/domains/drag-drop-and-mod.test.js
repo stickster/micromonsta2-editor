@@ -889,7 +889,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
 
             cutoffControl.dispatchEvent(makeLfoDragEvent('drop', { _store: lfo1Store }));
             assert(!cutoffControl.classList.contains('lfo-dst-drop-hover'), 'Drop clears lfo-dst-drop-hover');
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_SRC'), 18, 'Drop sets MTX2_SRC to LFO1 (18)');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_SRC'), 20, 'Drop sets MTX2_SRC to LFO1 (20)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_DST'), 13, 'Drop sets MTX2_DST to Cutoff (13)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_AMT'), 160, 'Drop initializes MTX2_AMT to non-zero depth (160)');
             assertEqual(lfoDstApp.undoStack.length, 1, 'LFO-to-destination drop records 1 atomic undo entry');
@@ -901,7 +901,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_AMT'), 128, 'Undo restores MTX2_AMT to 128');
 
             lfoDstApp.redo();
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_SRC'), 18, 'Redo restores MTX2_SRC');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_SRC'), 20, 'Redo restores MTX2_SRC');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_DST'), 13, 'Redo restores MTX2_DST');
 
             // 3. Drag Env 2 (tab button and graph card) and Mult 1 onto destination controls
@@ -917,7 +917,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             resoControl.dispatchEvent(makeLfoDragEvent('dragover', { _store: env2TabStore }));
             assert(resoControl.classList.contains('lfo-dst-drop-hover'), 'Dragover with Env 2 tab adds lfo-dst-drop-hover to Resonance');
             resoControl.dispatchEvent(makeLfoDragEvent('drop', { _store: env2TabStore }));
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX3_SRC'), 14, 'Drop from Env 2 tab sets MTX3_SRC to Env2 (14)');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX3_SRC'), 16, 'Drop from Env 2 tab sets MTX3_SRC to Env2 (16)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX3_DST'), 14, 'Drop from Env 2 tab sets MTX3_DST to Resonance (14)');
 
             const env3CardStore = {};
@@ -925,7 +925,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             driveControl.dispatchEvent(makeLfoDragEvent('dragover', { _store: env3CardStore }));
             assert(driveControl.classList.contains('lfo-dst-drop-hover'), 'Dragover with Env 3 graph card adds lfo-dst-drop-hover to Drive');
             driveControl.dispatchEvent(makeLfoDragEvent('drop', { _store: env3CardStore }));
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX4_SRC'), 16, 'Drop from Env 3 graph card sets MTX4_SRC to Env3 (16)');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX4_SRC'), 18, 'Drop from Env 3 graph card sets MTX4_SRC to Env3 (18)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX4_DST'), 16, 'Drop from Env 3 graph card sets MTX4_DST to Drive (16)');
 
             const mult1Store = {};
@@ -933,7 +933,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             shape1Control.dispatchEvent(makeLfoDragEvent('dragover', { _store: mult1Store }));
             assert(shape1Control.classList.contains('lfo-dst-drop-hover'), 'Dragover with Mult 1 adds lfo-dst-drop-hover to Shape 1');
             shape1Control.dispatchEvent(makeLfoDragEvent('drop', { _store: mult1Store }));
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX5_SRC'), 42, 'Drop from Mult 1 sets MTX5_SRC to Mult 1 (42)');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX5_SRC'), 44, 'Drop from Mult 1 sets MTX5_SRC to Mult 1 (44)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX5_DST'), 5, 'Drop from Mult 1 sets MTX5_DST to Shape 1 (5)');
 
             // 4. Dragging LFO 1 over LFO 2 Speed clears slot-drop-hover on LFO 2 sub-card
@@ -947,7 +947,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             assert(!lfo2Card.classList.contains('slot-drop-hover'), 'Entering LFO 2 speed knob clears slot-drop-hover on LFO 2 card');
             assert(lfo2Speed.classList.contains('lfo-dst-drop-hover'), 'Entering LFO 2 speed knob adds lfo-dst-drop-hover');
             lfo2Speed.dispatchEvent(makeLfoDragEvent('drop', { _store: lfo1ToLfo2Store }));
-            assertEqual(lfoDstApp.activeTimbre.getValue('MTX6_SRC'), 18, 'Drop on LFO 2 speed sets MTX6_SRC to LFO1 (18)');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX6_SRC'), 20, 'Drop on LFO 2 speed sets MTX6_SRC to LFO1 (20)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX6_DST'), 37, 'Drop on LFO 2 speed sets MTX6_DST to LFO 2 (37)');
 
             // 5. When all 12 mod matrix slots are occupied, dragover/drop does nothing
@@ -986,7 +986,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         resetSectionToInit('mtx_group', 1, mtxResetApp.activeTimbre, onChange);
 
         assertEqual(mtxResetApp.activeTimbre.getValue('OSC1_SHAPE'), 77, 'Resetting whole mod matrix does not alter non-matrix params');
-        assertEqual(mtxResetApp.activeTimbre.getValue('MTX1_SRC'), initProg.getValue('MTX1_SRC'), 'MTX1_SRC matches Init-patch (21)');
+        assertEqual(mtxResetApp.activeTimbre.getValue('MTX1_SRC'), initProg.getValue('MTX1_SRC'), 'MTX1_SRC matches Init-patch (23)');
         assertEqual(mtxResetApp.activeTimbre.getValue('MTX1_DST'), initProg.getValue('MTX1_DST'), 'MTX1_DST matches Init-patch (1)');
         assertEqual(mtxResetApp.activeTimbre.getValue('MTX1_AMT'), initProg.getValue('MTX1_AMT'), 'MTX1_AMT matches Init-patch (136)');
         assertEqual(mtxResetApp.activeTimbre.getValue('MTX2_SRC'), 0, 'MTX2_SRC resets to 0');

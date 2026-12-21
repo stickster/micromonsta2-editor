@@ -26,6 +26,74 @@ function validateSysEx(bytes) {
 }
 
 /**
+ * Returns the exact firmware sub-version profile for a valid MM2 program SysEx dump:
+ * 'v3.1' (0x31), 'v3.0' (0x30 or pre-release 0x11), 'v2' (176-byte), or null.
+ */
+function getSysExSubVersion(bytes) {
+    const ver = validateSysEx(bytes);
+    if (ver === 2) return 'v2';
+    if (ver !== 3) return null;
+    const fwId = bytes[OFFSET_FW];
+    if (fwId === SYSEX_V3_0_FW_ID || fwId === SYSEX_V3_PRERELEASE_FW_ID) return 'v3.0';
+    return 'v3.1';
+}
+
+function _hasValidMM2Header(bytes, expectedLen, expectedCmd) {
+    if (!bytes || !(bytes instanceof Uint8Array)) return false;
+    if (bytes.length !== expectedLen) return false;
+    for (let i = 0; i < SYSEX_HEADER.length; i++) {
+        if (bytes[i] !== SYSEX_HEADER[i]) return false;
+    }
+    if (bytes[OFFSET_CMD] !== expectedCmd) return false;
+    if (bytes[expectedLen - 1] !== SYSEX_END) return false;
+    for (let i = 1; i < expectedLen - 1; i++) {
+        if (bytes[i] > 127) return false;
+    }
+    return true;
+}
+
+/**
+ * Parses an 11-byte firmware version reply (0x3F).
+ * Format: F0 00 21 22 4D 02 3F <major> <minor> <patch> F7
+ */
+function parseFirmwareIdSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_FW_ID_LEN, CMD_FW_ID_REPLY)) return null;
+    const major = bytes[7];
+    const minor = bytes[8];
+    const patch = bytes[9];
+    return { major, minor, patch, label: `${major}.${minor}.${patch}` };
+}
+
+/**
+ * Parses a 9-byte command completion STATUS reply (0x0F).
+ * Format: F0 00 21 22 4D 02 0F <result> F7
+ */
+function parseStatusSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_STATUS_LEN, CMD_STATUS)) return null;
+    const code = bytes[7];
+    return { code, name: STATUS_NAMES[code] || 'UNKNOWN' };
+}
+
+/**
+ * Parses a 536-byte wavetable names reply (0x31).
+ * Format: F0 00 21 22 4D 02 31 <48 * 11 ASCII bytes> F7
+ */
+function parseWavetableNamesSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_WT_NAMES_LEN, CMD_WT_NAMES_REPLY)) return null;
+    const names = [];
+    for (let slot = 0; slot < 48; slot++) {
+        const start = 7 + slot * 11;
+        let name = '';
+        for (let c = 0; c < 11; c++) {
+            const b = bytes[start + c];
+            name += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ' ';
+        }
+        names.push(name.trimEnd());
+    }
+    return names;
+}
+
+/**
  * Reads a 1-byte or 2-byte (14-bit MIDI) value from buffer
  */
 function readBytes(buf, offset, size) {
@@ -60,14 +128,16 @@ const SYSEX_OFFSET_MTX1_DST = PARAM_MAP.get('MTX1_DST').sysEx;
 const SYSEX_OFFSET_MTX1_AMT = PARAM_MAP.get('MTX1_AMT').sysEx;
 
 /**
- * Remaps enum indices across firmware v2 <-> v3 for shifted mod sources, destinations, and assignments.
+ * Remaps enum indices across firmware v2 <-> canonical v3.1 for shifted mod sources, destinations, and assignments.
  */
 function remapV2V3EnumValue(rule, val, toV3) {
     if (rule === 'zero') return 0;
     if (toV3) {
         switch (rule) {
             case 'source':
-                return val > 35 ? clamp(val + 5, 0, 44) : val;
+                if (val < 4) return val;
+                if (val <= 35) return val + 2;
+                return clamp(val + 7, 0, 46);
             case 'destination':
                 if (val > 7) val = clamp(val + 1, 0, 44);
                 if (val > 27) val = clamp(val + 4, 0, 44);
@@ -81,7 +151,9 @@ function remapV2V3EnumValue(rule, val, toV3) {
     switch (rule) {
         case 'source':
             if (V3_ONLY_SOURCE_INDICES.has(val)) return 0;
-            return val > 40 ? clamp(val - 5, 0, 39) : val;
+            if (val >= 43) return clamp(val - 7, 0, 39);
+            if (val >= 6) return val - 2;
+            return val;
         case 'destination':
             if (V3_ONLY_DEST_INDICES.has(val)) return 0;
             if (val > 31) return clamp(val - 5, 0, 39);
@@ -93,6 +165,65 @@ function remapV2V3EnumValue(rule, val, toV3) {
         default:
             return val;
     }
+}
+
+/**
+ * Converts a v3.0 (0x30 / 0x11) program dump to canonical v3.1 (0x31).
+ * Shifts modulation source indices >= 4 by +2 to accommodate Release Velocity (4) and MPE Slide (5).
+ */
+function convertV30toV31(v30Bytes) {
+    if (validateSysEx(v30Bytes) !== 3) {
+        throw new Error('Provided buffer is not a valid MicroMonsta 2 firmware v3 program dump');
+    }
+    const out = new Uint8Array(v30Bytes);
+    out[OFFSET_FW] = SYSEX_V3_1_FW_ID;
+    for (const key of ALL_MOD_SOURCE_KEYS) {
+        const def = PARAM_MAP.get(key);
+        if (!def) continue;
+        const maxVal = def.values ? def.values.length - 1 : 46;
+        const val = readBytes(out, def.sysEx, 1);
+        if (val >= 4) {
+            writeBytes(out, def.sysEx, 1, clamp(val + 2, 0, maxVal));
+        }
+    }
+    return out;
+}
+
+/**
+ * Converts a canonical v3.1 (0x31) program dump to v3.0 (0x30).
+ * Resets v3.1-only modulation sources, shifts >= 6 by -2, and clamps v3.1-only osc/delay/arp values.
+ */
+function convertV31toV30(v31Bytes, fwId = SYSEX_V3_0_FW_ID) {
+    if (validateSysEx(v31Bytes) !== 3) {
+        throw new Error('Provided buffer is not a valid MicroMonsta 2 firmware v3 program dump');
+    }
+    const out = new Uint8Array(v31Bytes);
+    out[OFFSET_FW] = (fwId !== null && fwId !== undefined) ? (fwId & 0x7F) : SYSEX_V3_0_FW_ID;
+    for (const key of ALL_MOD_SOURCE_KEYS) {
+        const def = PARAM_MAP.get(key);
+        if (!def) continue;
+        const val = readBytes(out, def.sysEx, 1);
+        if (V3_1_ONLY_SOURCE_INDICES.has(val)) {
+            writeBytes(out, def.sysEx, 1, 0);
+        } else if (val >= 6) {
+            writeBytes(out, def.sysEx, 1, val - 2);
+        }
+    }
+    for (const key of ['OSC2_ALGO', 'OSC3_ALGO']) {
+        const def = PARAM_MAP.get(key);
+        if (!def) continue;
+        const val = readBytes(out, def.sysEx, 1);
+        if (val > 19) writeBytes(out, def.sysEx, 1, clamp(val, 0, 19));
+    }
+    const dlyDef = PARAM_MAP.get('DLY_TYPE');
+    if (dlyDef && readBytes(out, dlyDef.sysEx, 1) > 4) {
+        writeBytes(out, dlyDef.sysEx, 1, 0);
+    }
+    const arpDef = PARAM_MAP.get('ARP_TYPE');
+    if (arpDef && readBytes(out, arpDef.sysEx, 1) > 6) {
+        writeBytes(out, arpDef.sysEx, 1, 0);
+    }
+    return out;
 }
 
 /**
@@ -147,9 +278,18 @@ function convertV3toV2(v3Bytes, fwId = SYSEX_V2_FW_ID) {
 
     for (const [paramKey, v2Off, v3Off, size, rule] of V2_V3_MAP) {
         const rawVal = readBytes(v3Bytes, v3Off, size);
-        const val = paramKey === 'FILTER_CHARACTER'
-            ? 2 // v2.x Filter Character: 0=soft, 1=mild, 2=hard, 3=mean
-            : remapV2V3EnumValue(rule, rawVal, false);
+        let val;
+        if (paramKey === 'FILTER_CHARACTER') {
+            val = 2; // v2.x Filter Character: 0=soft, 1=mild, 2=hard, 3=mean
+        } else if (paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO') {
+            val = clamp(rawVal, 0, 19);
+        } else if (paramKey === 'DLY_TYPE') {
+            val = rawVal > 4 ? 0 : rawVal;
+        } else if (paramKey === 'ARP_TYPE') {
+            val = rawVal > 6 ? 0 : rawVal;
+        } else {
+            val = remapV2V3EnumValue(rule, rawVal, false);
+        }
         writeBytes(v2, v2Off, size, val);
     }
 
@@ -158,7 +298,7 @@ function convertV3toV2(v3Bytes, fwId = SYSEX_V2_FW_ID) {
 
 const V3_INCOMPAT_CHECKS = [
     {
-        reason: 'Chorder & Scaler Engine',
+        reason: 'Chorder and Scaler Engine',
         keys: ['KBD_MIDI_INPUT', 'KBD_KEY', 'KBD_CHORD_EXPAND', 'KBD_OCTAVE', 'KBD_SCALE', ...Array.from({ length: 7 }, (_, i) => `CHORD_TYPE${i + 1}`)]
     },
     {
@@ -177,8 +317,8 @@ const V3_INCOMPAT_CHECKS = [
 
 const V3_INCOMPAT_ENUM_CHECKS = [
     {
-        reason: 'Arp* Mod Sources',
-        keys: ['LAG_SRC1', 'MULT_A1', 'MULT_B1', 'MULT_A2', 'MULT_B2', ...Array.from({ length: 10 }, (_, i) => `MTX${i + 1}_SRC`)],
+        reason: 'Release Velocity / MPE Slide / Arp* Mod Sources',
+        keys: ALL_MOD_SOURCE_KEYS,
         indices: V3_ONLY_SOURCE_INDICES
     },
     {
@@ -190,8 +330,66 @@ const V3_INCOMPAT_ENUM_CHECKS = [
         reason: 'Matrix 11–12 Knob/Encoder Assignments',
         keys: ['LAY_POT1_ASSIGN', 'LAY_POT2_ASSIGN', 'LAY_POT3_ASSIGN', 'LAY_ENC1_ASSIGN', 'LAY_ENC2_ASSIGN', 'LAY_ENC3_ASSIGN', 'LAY_ENC4_ASSIGN'],
         indices: V3_ONLY_ASSIGN_INDICES
+    },
+    {
+        reason: 'Expanded Wavetables (WT09–WT48)',
+        keys: ['OSC2_ALGO', 'OSC3_ALGO'],
+        indices: V3_1_ONLY_OSC23_ALGO_INDICES
+    },
+    {
+        reason: 'Ping-Pong Delay (pp1 / pp2)',
+        keys: ['DLY_TYPE'],
+        indices: V3_1_ONLY_DELAY_TYPES
+    },
+    {
+        reason: 'Mod Only Arpeggiator Style',
+        keys: ['ARP_TYPE'],
+        indices: V3_1_ONLY_ARP_TYPES
     }
 ];
+
+const V3_1_INCOMPAT_ENUM_CHECKS = [
+    {
+        reason: 'Release Velocity / MPE Slide Mod Sources',
+        keys: ALL_MOD_SOURCE_KEYS,
+        indices: V3_1_ONLY_SOURCE_INDICES
+    },
+    {
+        reason: 'Expanded Wavetables (WT09–WT48)',
+        keys: ['OSC2_ALGO', 'OSC3_ALGO'],
+        indices: V3_1_ONLY_OSC23_ALGO_INDICES
+    },
+    {
+        reason: 'Ping-Pong Delay (pp1 / pp2)',
+        keys: ['DLY_TYPE'],
+        indices: V3_1_ONLY_DELAY_TYPES
+    },
+    {
+        reason: 'Mod Only Arpeggiator Style',
+        keys: ['ARP_TYPE'],
+        indices: V3_1_ONLY_ARP_TYPES
+    }
+];
+
+/**
+ * Detects non-default v3.1-only features in a program that cannot be represented in firmware v3.0.
+ * @param {MM2Program|Uint8Array} programOrBytes
+ * @returns {{ hasIncompatibilities: boolean, reasons: string[] }}
+ */
+function detectV31Incompatibilities(programOrBytes) {
+    const prog = programOrBytes instanceof MM2Program
+        ? programOrBytes
+        : new MM2Program(programOrBytes);
+    const reasons = [];
+
+    for (const check of V3_1_INCOMPAT_ENUM_CHECKS) {
+        if (check.keys.some(k => check.indices.has(prog.getValue(k)))) {
+            reasons.push(check.reason);
+        }
+    }
+
+    return { hasIncompatibilities: reasons.length > 0, reasons };
+}
 
 /**
  * Detects non-default v3-only features in a program that cannot be represented in firmware v2.x.
@@ -223,7 +421,13 @@ function detectV3Incompatibilities(programOrBytes) {
 }
 
 function _normalizeValidatedProgram(bytes, version) {
-    if (version === 3) return new Uint8Array(bytes);
+    if (version === 3) {
+        const fwId = bytes[OFFSET_FW];
+        if (fwId === SYSEX_V3_0_FW_ID || fwId === SYSEX_V3_PRERELEASE_FW_ID) {
+            return convertV30toV31(bytes);
+        }
+        return new Uint8Array(bytes);
+    }
     if (version === 2) return convertV2toV3(bytes);
     return null;
 }
@@ -379,21 +583,24 @@ class MM2Program {
     }
 
     /**
-     * Serializes program to 216-byte (v3) or 176-byte (v2) SysEx Uint8Array ready for transmission or export
+     * Serializes program to 216-byte (v3.1 / v3.0) or 176-byte (v2) SysEx Uint8Array ready for transmission or export.
      * @param {number} targetLayer 0 for Layer A, 1 for Layer B, -1/default for Active Layer
-     * @param {number} targetVersion 3 for firmware v3.x (default), 2 for firmware v2.x
-     * @param {number} fwId firmware ID byte for v2.x SysEx (default SYSEX_V2_FW_ID)
+     * @param {number|string} targetVersion 'v3.1' (default) | 3, 'v3.0', or 'v2' | 2
+     * @param {number|null} fwId Optional firmware ID byte override for v2.x or v3.0 SysEx
      */
-    toSysEx(targetLayer = -1, targetVersion = 3, fwId = SYSEX_V2_FW_ID) {
+    toSysEx(targetLayer = -1, targetVersion = 'v3.1', fwId = null) {
         const out = new Uint8Array(this._data);
         for (let i = 0; i < SYSEX_HEADER.length; i++) {
             out[i] = SYSEX_HEADER[i];
         }
         out[OFFSET_CMD] = targetLayer === 0 ? CMD_LOAD_A : (targetLayer === 1 ? CMD_LOAD_B : CMD_LOAD_ACTIVE);
-        out[OFFSET_FW] = SYSEX_V3_FW_ID;
+        out[OFFSET_FW] = SYSEX_V3_1_FW_ID;
         out[SYSEX_V3_LEN - 1] = SYSEX_END;
-        if (targetVersion === 2) {
-            return convertV3toV2(out, fwId);
+        if (targetVersion === 2 || targetVersion === 'v2') {
+            return convertV3toV2(out, fwId ?? SYSEX_V2_FW_ID);
+        }
+        if (targetVersion === 'v3.0') {
+            return convertV31toV30(out, fwId ?? SYSEX_V3_0_FW_ID);
         }
         return out;
     }
@@ -700,11 +907,12 @@ class MM2Bank {
 
     /**
      * Serializes all programs into a single concatenated SysEx Uint8Array
-     * @param {number} targetVersion 3 for firmware v3.x (default), 2 for firmware v2.x
-     * @param {number} fwId firmware ID byte for v2.x SysEx (default SYSEX_V2_FW_ID)
+     * @param {number|string} targetVersion 'v3.1' (default) | 3, 'v3.0', or 'v2' | 2
+     * @param {number|null} fwId firmware ID byte override for v2.x or v3.0 SysEx
      */
-    toBankSysEx(targetVersion = 3, fwId = SYSEX_V2_FW_ID) {
-        const progLen = targetVersion === 2 ? SYSEX_V2_LEN : SYSEX_V3_LEN;
+    toBankSysEx(targetVersion = 'v3.1', fwId = null) {
+        const isV2 = targetVersion === 2 || targetVersion === 'v2';
+        const progLen = isV2 ? SYSEX_V2_LEN : SYSEX_V3_LEN;
         const total = this.programs.length * progLen;
         const out = new Uint8Array(total);
         for (let i = 0; i < this.programs.length; i++) {

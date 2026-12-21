@@ -195,11 +195,14 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         p3.setValue('FILTER_RESO', 68);
         p3.setValue('FILTER_CHARACTER', 1); // Vintage in v3
         p3.setValue('DRIVE_VOICE', 45);
-        p3.setValue('MTX1_SRC', 41); // Lag (v2 index 36)
+        p3.setValue('MTX1_SRC', 43); // Lag (v2 index 36, v3.0 index 41, v3.1 index 43)
         p3.setValue('MTX1_DST', 9);  // Mix 1 (v2 index 8)
         p3.setValue('MTX1_AMT', 175);
         p3.setValue('MTX2_DST', 32); // Release 1 (v2 index 27)
         p3.setValue('LAY_POT1_ASSIGN', 48); // Lag (v2 index 46)
+        p3.setValue('LAG_SRC1', 6); // Aftertouch (v2 index 4, v3.0 index 4, v3.1 index 6)
+        p3.setValue('MULT_A1', 14); // Env1 (v2 index 12, v3.0 index 12, v3.1 index 14)
+        p3.setValue('MULT_B1', 20); // LFO1 (v2 index 18, v3.0 index 18, v3.1 index 20)
 
         const v2Out = p3.toSysEx(0, 2, SYSEX_V2_FW_ID);
         assertEqual(v2Out.length, SYSEX_V2_LEN, 'v3->v2 SysEx is 176 bytes');
@@ -215,22 +218,25 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         assertEqual(rt.getValue('FILTER_RESO'), 68, 'v3->v2->v3 round-trip preserves FILTER_RESO');
         assertEqual(rt.getValue('FILTER_CHARACTER'), 0, 'v2->v3 sets FILTER_CHARACTER to MM2 (0)');
         assertEqual(rt.getValue('DRIVE_VOICE'), 45, 'v3->v2->v3 round-trip preserves DRIVE_VOICE');
-        assertEqual(rt.getValue('MTX1_SRC'), 41, 'v3->v2->v3 round-trip preserves shifted mod source (Lag)');
+        assertEqual(rt.getValue('MTX1_SRC'), 43, 'v3->v2->v3 round-trip preserves shifted mod source (Lag)');
         assertEqual(rt.getValue('MTX1_DST'), 9, 'v3->v2->v3 round-trip preserves shifted mod dest (Mix 1)');
         assertEqual(rt.getValue('MTX1_AMT'), 175, 'v3->v2->v3 round-trip preserves MTX1_AMT');
         assertEqual(rt.getValue('MTX2_DST'), 32, 'v3->v2->v3 round-trip preserves shifted mod dest (Release 1)');
         assertEqual(rt.getValue('LAY_POT1_ASSIGN'), 48, 'v3->v2->v3 round-trip preserves shifted pot assign (Lag)');
+        assertEqual(rt.getValue('LAG_SRC1'), 6, 'v3->v2->v3 round-trip preserves shifted LAG_SRC1 (Aftertouch)');
+        assertEqual(rt.getValue('MULT_A1'), 14, 'v3->v2->v3 round-trip preserves shifted MULT_A1 (Env1)');
+        assertEqual(rt.getValue('MULT_B1'), 20, 'v3->v2->v3 round-trip preserves shifted MULT_B1 (LFO1)');
 
         // 2. v3-only feature detection and safe clamping
         const pIncompat = new MM2Program();
         pIncompat.setValue('CHORD_TYPE1', 3);
         pIncompat.setValue('MTX11_SRC', 5);
-        pIncompat.setValue('MTX1_SRC', 36); // Arp (v3-only)
+        pIncompat.setValue('MTX1_SRC', 38); // Arp (v3-only in v3.1 numbering)
         pIncompat.setValue('MTX1_DST', 28); // Sustain 1 (v3-only)
         pIncompat.setValue('LAY_POT1_ASSIGN', 46); // Matrix 11 (v3-only)
         const incompatInfo = detectV3Incompatibilities(pIncompat);
         assert(incompatInfo.hasIncompatibilities, 'detectV3Incompatibilities flags v3-only features');
-        assert(incompatInfo.reasons.includes('Chorder & Scaler Engine'), 'Detects Chorder & Scaler incompatibility');
+        assert(incompatInfo.reasons.includes('Chorder and Scaler Engine'), 'Detects Chorder and Scaler incompatibility');
         assert(incompatInfo.reasons.includes('Mod Matrix Slots 11–12'), 'Detects Matrix 11–12 incompatibility');
 
         const downgraded = new MM2Program(pIncompat.toSysEx(-1, 2));
@@ -336,6 +342,95 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
             app.midi.permissionError = origPermErr;
             app.updateConnectionStatus();
         }
+    });
+
+    await runSection('\n--- [51] Firmware v3.0 and v3.1.x Conversion and Parsers ---', async () => {
+        // 1. Sub-version detection and v3.0 -> v3.1 normalization
+        const v30Raw = new Uint8Array(INIT_PROGRAM_BYTES);
+        v30Raw[OFFSET_FW] = SYSEX_V3_0_FW_ID; // 0x30
+        v30Raw[PARAM_MAP.get('MTX1_SRC').sysEx] = 21; // LFO1*Wheel in v3.0
+        v30Raw[PARAM_MAP.get('MTX2_SRC').sysEx] = 3;  // Velocity (unchanged)
+        v30Raw[PARAM_MAP.get('MTX3_SRC').sysEx] = 4;  // Aftertouch in v3.0
+        v30Raw[PARAM_MAP.get('LAG_SRC1').sysEx] = 40; // Arp*Knob in v3.0 (max valid for Lag)
+        v30Raw[PARAM_MAP.get('MULT_A1').sysEx] = 36;  // Arp in v3.0
+        v30Raw[PARAM_MAP.get('MULT_B1').sysEx] = 18;  // LFO1 in v3.0
+        assertEqual(getSysExSubVersion(v30Raw), 'v3.0', 'getSysExSubVersion detects 0x30 as v3.0');
+        assertEqual(getSysExSubVersion(INIT_PROGRAM_BYTES), 'v3.1', 'getSysExSubVersion detects 0x31 as v3.1');
+
+        const norm31 = normalizeProgram(v30Raw);
+        assertEqual(norm31[OFFSET_FW], SYSEX_V3_1_FW_ID, 'normalizeProgram upgrades 0x30 to 0x31');
+        const pFrom30 = new MM2Program(v30Raw);
+        assertEqual(pFrom30.getValue('MTX1_SRC'), 23, 'v3.0->v3.1 shifts MTX1_SRC 21 -> 23 (LFO1*Wheel)');
+        assertEqual(pFrom30.getValue('MTX2_SRC'), 3, 'v3.0->v3.1 leaves Velocity (3) unchanged');
+        assertEqual(pFrom30.getValue('MTX3_SRC'), 6, 'v3.0->v3.1 shifts Aftertouch 4 -> 6');
+        assertEqual(pFrom30.getValue('LAG_SRC1'), 42, 'v3.0->v3.1 shifts LAG_SRC1 Arp*Knob 40 -> 42');
+        assertEqual(pFrom30.getValue('MULT_A1'), 38, 'v3.0->v3.1 shifts MULT_A1 Arp 36 -> 38');
+        assertEqual(pFrom30.getValue('MULT_B1'), 20, 'v3.0->v3.1 shifts MULT_B1 LFO1 18 -> 20');
+
+        // 2. v3.1 -> v3.0 conversion, clamping, and incompatibility checks
+        const p31 = new MM2Program();
+        p31.setValue('MTX1_SRC', 4); // Release Velocity (v3.1 only)
+        p31.setValue('MTX2_SRC', 5); // MPE Slide (v3.1 only)
+        p31.setValue('MTX3_SRC', 43); // Lag (v3.0 = 41)
+        p31.setValue('OSC2_ALGO', 35); // WT24 (v3.1 only)
+        p31.setValue('DLY_TYPE', 5);   // Ping-Pong 1 (v3.1 only)
+        p31.setValue('ARP_TYPE', 7);   // Mod Only (v3.1 only)
+        p31.setValue('LAG_SRC1', 20);  // LFO1 (v3.0 = 18)
+
+        const v31Incompat = detectV31Incompatibilities(p31);
+        assert(v31Incompat.hasIncompatibilities, 'detectV31Incompatibilities flags v3.1-only features');
+        assertEqual(v31Incompat.reasons.length, 4, 'Detects all 4 v3.1-only incompatibility categories');
+
+        const v30Out = p31.toSysEx(0, 'v3.0');
+        assertEqual(v30Out[OFFSET_FW], SYSEX_V3_0_FW_ID, 'toSysEx(v3.0) sets OFFSET_FW to 0x30');
+        assertEqual(v30Out[PARAM_MAP.get('MTX1_SRC').sysEx], 0, 'v3.1->v3.0 resets Release Velocity to Off');
+        assertEqual(v30Out[PARAM_MAP.get('MTX2_SRC').sysEx], 0, 'v3.1->v3.0 resets MPE Slide to Off');
+        assertEqual(v30Out[PARAM_MAP.get('MTX3_SRC').sysEx], 41, 'v3.1->v3.0 shifts Lag 43 -> 41');
+        assertEqual(v30Out[PARAM_MAP.get('OSC2_ALGO').sysEx], 19, 'v3.1->v3.0 clamps OSC2_ALGO WT24 -> WT08 (19)');
+        assertEqual(v30Out[PARAM_MAP.get('DLY_TYPE').sysEx], 0, 'v3.1->v3.0 resets Ping-Pong 1 to Clean (0)');
+        assertEqual(v30Out[PARAM_MAP.get('ARP_TYPE').sysEx], 0, 'v3.1->v3.0 resets Mod Only arp to Up (0)');
+        assertEqual(v30Out[PARAM_MAP.get('LAG_SRC1').sysEx], 18, 'v3.1->v3.0 shifts LAG_SRC1 LFO1 20 -> 18');
+
+        // 3. v3.1 SysEx metadata parsers (0x3F, 0x0F, 0x31)
+        const fwReply = new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x3F, 3, 1, 1, 0xF7]);
+        const fwParsed = parseFirmwareIdSysEx(fwReply);
+        assertEqual(fwParsed && fwParsed.label, '3.1.1', 'parseFirmwareIdSysEx parses 3.1.1');
+        assertEqual(parseFirmwareIdSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x3F, 3, 1, 0xF7])), null, 'Rejects truncated 0x3F');
+
+        const statusReply = new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x0F, STATUS_BUSY, 0xF7]);
+        const statusParsed = parseStatusSysEx(statusReply);
+        assertEqual(statusParsed && statusParsed.code, STATUS_BUSY, 'parseStatusSysEx parses BUSY code');
+        assertEqual(statusParsed && statusParsed.name, 'BUSY', 'parseStatusSysEx parses BUSY label');
+
+        const wtNamesMsg = new Uint8Array(SYSEX_WT_NAMES_LEN);
+        wtNamesMsg.set(SYSEX_HEADER, 0);
+        wtNamesMsg[OFFSET_CMD] = CMD_WT_NAMES_REPLY;
+        wtNamesMsg.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+        const enc = new TextEncoder();
+        wtNamesMsg.set(enc.encode('CustomWT01'), 7);
+        wtNamesMsg.set(enc.encode('GlassBell'), 7 + 47 * 11);
+        wtNamesMsg[18] = 0x07; // non-printable control char in slot 1 should become space
+        wtNamesMsg[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+        const wtNames = parseWavetableNamesSysEx(wtNamesMsg);
+        assertEqual(wtNames && wtNames.length, 48, 'parseWavetableNamesSysEx returns 48 names');
+        assertEqual(wtNames && wtNames[0], 'CustomWT01', 'parseWavetableNamesSysEx decodes slot 0');
+        assertEqual(wtNames && wtNames[1], '', 'parseWavetableNamesSysEx sanitizes non-printable chars');
+        assertEqual(wtNames && wtNames[47], 'GlassBell', 'parseWavetableNamesSysEx decodes slot 47');
+        assertEqual(parseWavetableNamesSysEx(wtNamesMsg.subarray(0, 500)), null, 'Rejects wrong-length 0x31 message');
+
+        // 4. Lookup table sizes and CC map fixes
+        assertEqual(LOOKUPS.osc23Algos.length, 60, 'osc23Algos has 12 VA + 48 wavetables');
+        assertEqual(FACTORY_WAVETABLE_NAMES.length, 48, 'FACTORY_WAVETABLE_NAMES has 48 entries');
+        assertEqual(LOOKUPS.modSources.length, 47, 'modSources has 47 entries in v3.1');
+        assertEqual(LOOKUPS.stepSeqDests.length, 43, 'stepSeqDests has 43 entries (0..42)');
+        assertEqual(LOOKUPS.delayTypes.length, 7, 'delayTypes has 7 entries including Ping-Pong 1/2');
+        assertEqual(LOOKUPS.arpTypes.length, 8, 'arpTypes has 8 entries including Mod Only');
+        assertEqual(MM2_CC_MAP.get(65).key, 'LAG_AMT1', 'CC 65 maps to LAG_AMT1');
+        assertEqual(MM2_CC_MAP.get(62).key, 'MTX11_AMT', 'CC 62 maps to MTX11_AMT');
+        assertEqual(MM2_CC_MAP.get(63).key, 'MTX12_AMT', 'CC 63 maps to MTX12_AMT');
+        assert(!MM2_CC_MAP.has(1), 'CC 1 is not erroneously mapped to MORPH_KNOB');
+        assert(!MM2_CC_MAP.has(7), 'CC 7 is not erroneously mapped to LAY_MASTER_VOLUME');
+        assertEqual(MM2_CC_MAP.get(89).directClamp, true, 'CC 89 FILTER_TRACKING uses direct clamp');
     });
 
 });
