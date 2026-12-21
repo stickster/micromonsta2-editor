@@ -3502,6 +3502,124 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     text-transform: uppercase;
 }
 
+/* Oscillator Waveform Visualizer */
+.osc-visualizer {
+    position: relative;
+    height: 76px;
+    cursor: ew-resize;
+    overflow: hidden;
+}
+
+.osc-visualizer.is-unlinked {
+    cursor: default;
+}
+
+.osc-viz-fill {
+    pointer-events: none;
+}
+
+.osc-viz-stroke {
+    stroke: var(--accent-active);
+    stroke-width: 1.9;
+    stroke-linejoin: round;
+    fill: none;
+    pointer-events: none;
+}
+
+.osc-viz-ghost {
+    stroke: var(--accent-active);
+    stroke-width: 1;
+    stroke-opacity: 0.25;
+    stroke-dasharray: 2 2;
+    fill: none;
+    pointer-events: none;
+}
+
+.osc-viz-rail-bg {
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.osc-viz-rail-fill {
+    stroke: var(--accent-active);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.osc-viz-rail-thumb {
+    fill: var(--text-bright);
+    stroke: var(--bg-oled);
+    stroke-width: 1;
+    pointer-events: none;
+}
+
+.osc-viz-overlay {
+    position: absolute;
+    top: 4px;
+    left: 7px;
+    right: 7px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+}
+
+.osc-viz-label {
+    color: var(--text-secondary);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    max-width: 58%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.osc-viz-slice {
+    color: var(--accent-cyan);
+    font-variant-numeric: tabular-nums;
+}
+
+.osc-viz-unlinked {
+    position: absolute;
+    inset: 18px 8px 12px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: center;
+}
+
+.osc-viz-unlinked-text {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+
+.osc-viz-link-btn {
+    background: rgba(0, 210, 255, 0.14);
+    border: 1px solid rgba(0, 210, 255, 0.4);
+    color: var(--accent-cyan);
+    border-radius: 4px;
+    padding: 2px 9px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.osc-viz-link-btn:hover {
+    background: var(--accent-cyan);
+    color: #0b0c0f;
+}
+
 /* Macro Knobs Grid */
 .macro-grid {
     display: grid;

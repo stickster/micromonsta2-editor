@@ -374,7 +374,8 @@ const SECTION_DEFINITIONS = {
             mix: `MIX_OSC${idx}`
         }),
         randomize: (program, idx) => {
-            const maxAlgo = idx === 1 ? 15 : 19;
+            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
+            const maxAlgo = idx === 1 ? 15 : (fwProfile === 'v3.1' ? 59 : 19);
             return {
                 [`OSC${idx}_ALGO`]: Math.floor(Math.random() * (maxAlgo + 1)),
                 [`OSC${idx}_SHAPE`]: Math.floor(Math.random() * 128),
@@ -451,11 +452,25 @@ const SECTION_DEFINITIONS = {
             dst: `MTX${idx}_DST`,
             amt: `MTX${idx}_AMT`
         }),
-        randomize: (program, idx) => ({
-            [`MTX${idx}_SRC`]: Math.floor(Math.random() * 44) + 1,
-            [`MTX${idx}_DST`]: Math.floor(Math.random() * 44) + 1,
-            [`MTX${idx}_AMT`]: 128 + (Math.floor(Math.random() * 140) - 70)
-        })
+        randomize: (program, idx) => {
+            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
+            const validSrc = [];
+            for (let s = 1; s <= 46; s++) {
+                if (fwProfile === 'v2' && V3_ONLY_SOURCE_INDICES.has(s)) continue;
+                if (fwProfile === 'v3.0' && V3_1_ONLY_SOURCE_INDICES.has(s)) continue;
+                validSrc.push(s);
+            }
+            const validDst = [];
+            for (let d = 1; d <= 44; d++) {
+                if (fwProfile === 'v2' && V3_ONLY_DEST_INDICES.has(d)) continue;
+                validDst.push(d);
+            }
+            return {
+                [`MTX${idx}_SRC`]: validSrc[Math.floor(Math.random() * validSrc.length)],
+                [`MTX${idx}_DST`]: validDst[Math.floor(Math.random() * validDst.length)],
+                [`MTX${idx}_AMT`]: 128 + (Math.floor(Math.random() * 140) - 70)
+            };
+        }
     },
     mult: {
         count: 2,
@@ -463,10 +478,19 @@ const SECTION_DEFINITIONS = {
             a: `MULT_A${idx}`,
             b: `MULT_B${idx}`
         }),
-        randomize: (program, idx) => ({
-            [`MULT_A${idx}`]: Math.floor(Math.random() * 45),
-            [`MULT_B${idx}`]: Math.floor(Math.random() * 45)
-        })
+        randomize: (program, idx) => {
+            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
+            const validSrc = [];
+            for (let s = 0; s <= 42; s++) {
+                if (fwProfile === 'v2' && V3_ONLY_SOURCE_INDICES.has(s)) continue;
+                if (fwProfile === 'v3.0' && V3_1_ONLY_SOURCE_INDICES.has(s)) continue;
+                validSrc.push(s);
+            }
+            return {
+                [`MULT_A${idx}`]: validSrc[Math.floor(Math.random() * validSrc.length)],
+                [`MULT_B${idx}`]: validSrc[Math.floor(Math.random() * validSrc.length)]
+            };
+        }
     },
     arp_step: {
         count: 16,
@@ -492,17 +516,21 @@ const SECTION_DEFINITIONS = {
             eq: 'IFX_EQ',
             morph: 'MORPH_KNOB'
         }),
-        randomize: () => ({
-            DLY_TYPE: Math.floor(Math.random() * 5),
-            DLY_PARAM1: Math.floor(Math.random() * 135),
-            DLY_PARAM2: Math.floor(Math.random() * 80) + 15,
-            DLY_PARAM3: Math.floor(Math.random() * 70),
-            REV_PARAM1: Math.floor(Math.random() * 90) + 20,
-            REV_PARAM2: Math.floor(Math.random() * 80),
-            REV_PARAM3: Math.floor(Math.random() * 70),
-            IFX_CHORUS: Math.floor(Math.random() * 4),
-            IFX_EQ: 128 + Math.floor(Math.random() * 40) - 20
-        })
+        randomize: () => {
+            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
+            const maxDlyType = fwProfile === 'v3.1' ? 7 : 5;
+            return {
+                DLY_TYPE: Math.floor(Math.random() * maxDlyType),
+                DLY_PARAM1: Math.floor(Math.random() * 135),
+                DLY_PARAM2: Math.floor(Math.random() * 80) + 15,
+                DLY_PARAM3: Math.floor(Math.random() * 70),
+                REV_PARAM1: Math.floor(Math.random() * 90) + 20,
+                REV_PARAM2: Math.floor(Math.random() * 80),
+                REV_PARAM3: Math.floor(Math.random() * 70),
+                IFX_CHORUS: Math.floor(Math.random() * 4),
+                IFX_EQ: 128 + Math.floor(Math.random() * 40) - 20
+            };
+        }
     }
 };
 SECTION_DEFINITIONS.lfo_group = makeIndexedGroupSection(SECTION_DEFINITIONS.lfo);
@@ -1246,6 +1274,16 @@ function createSelect(paramKey, program, onChangeCallback) {
     container.appendChild(label);
     container.appendChild(select);
     container.refresh = updateVisual;
+    container.updateOptionLabels = (labels) => {
+        if (!Array.isArray(labels)) return;
+        const opts = Array.from(select.options || select.children || []);
+        for (let i = 0; i < opts.length && i < labels.length; i++) {
+            if (labels[i] !== undefined) {
+                opts[i].textContent = labels[i];
+            }
+        }
+        updateVisual();
+    };
     container.setDisabled = (disabled) => {
         isDisabled = !!disabled;
         container.classList.toggle('is-disabled', isDisabled);
@@ -1730,6 +1768,360 @@ function createLFOWaveformPreview(lfoNumber, program) {
         const speedKey = `LFO${lfoNumber}_SPEED`;
         const { pos, cycles } = computeLfoCycles(prog.getValue(speedKey), PARAM_MAP.get(speedKey));
         pathLine.setAttribute('d', buildLfoWavePath(wave, cycles, pos, lfoNumber));
+    }
+
+    container.refresh = updateVisual;
+    updateVisual();
+    return container;
+}
+
+const OSC_VIZ_W = 240;
+const OSC_VIZ_H = 68;
+const OSC_VIZ_PAD_X = 8;
+const OSC_VIZ_TOP = 16;
+const OSC_VIZ_BOT = 56;
+const OSC_VIZ_MID = (OSC_VIZ_TOP + OSC_VIZ_BOT) / 2;
+const OSC_VIZ_AMP = (OSC_VIZ_BOT - OSC_VIZ_TOP) / 2 - 2;
+const OSC_VA_SHORT_NAMES = [
+    'Sine', 'SinF', 'SinH', 'TrPs', 'TrSw', 'TrSq',
+    'Saw', 'Sup1', 'Sup2', 'SwHs', 'Squr', 'SqHs'
+];
+const OSC_FM_SHORT_NAMES = ['fmSi', 'fmTr', 'fmSw', 'fmSq'];
+
+/**
+ * Evaluates accurate oscillator waveform samples for VA, FM, and linked/unlinked wavetable slots.
+ * Mirrors MicroMonsta 2 Manual p. 20 diagrams and computes exact per-slice linear interpolation.
+ */
+function evaluateOscWaveform(oscNumber, algoIndex, shapeRaw, wavetableLibrary = null) {
+    const shape = clamp(Number(shapeRaw) || 0, 0, 127);
+    const s = shape / 127;
+
+    if (oscNumber > 1 && algoIndex >= 12) {
+        const wtSlot = algoIndex - 12;
+        const sliceFloat = s * (MM2_WT_SLICES - 1);
+        const lowerSlice = Math.floor(sliceFloat);
+        const upperSlice = Math.min(MM2_WT_SLICES - 1, lowerSlice + 1);
+        const frac = sliceFloat - lowerSlice;
+        const wtNum = String(wtSlot + 1).padStart(2, '0');
+        const displayName = wavetableLibrary && typeof wavetableLibrary.getSlotDisplayName === 'function'
+            ? wavetableLibrary.getSlotDisplayName(wtSlot)
+            : (FACTORY_WAVETABLE_NAMES[wtSlot] || '');
+        const label = displayName ? `WT${wtNum} · ${displayName}` : `WT${wtNum}`;
+        const sliceInfo = {
+            sliceFloat,
+            lowerSlice,
+            upperSlice,
+            frac,
+            text: `Slice ${(sliceFloat + 1).toFixed(1)} / ${MM2_WT_SLICES}`
+        };
+
+        const linked = wavetableLibrary && typeof wavetableLibrary.getLinkedWavetable === 'function'
+            ? wavetableLibrary.getLinkedWavetable(wtSlot)
+            : null;
+        if (linked && typeof linked.sampleAtShape === 'function') {
+            const sampled = linked.sampleAtShape(shape);
+            const ghostSlice = frac > 0.01 ? linked.getSlice(upperSlice) : null;
+            return {
+                mode: 'wavetable',
+                samples: sampled.samples,
+                ghostSamples: ghostSlice,
+                label,
+                sliceInfo,
+                wtSlot,
+                wtName: linked.name
+            };
+        }
+        return {
+            mode: 'wavetable-unlinked',
+            samples: null,
+            ghostSamples: null,
+            label,
+            sliceInfo,
+            wtSlot,
+            wtName: null
+        };
+    }
+
+    const total = 256;
+    const samples = new Float32Array(total);
+    const tri = (ph) => {
+        const x = ((ph % 1) + 1) % 1;
+        return x < 0.25 ? x * 4 : (x < 0.75 ? 2 - x * 4 : x * 4 - 4);
+    };
+    const saw = (ph) => 1 - 2 * (((ph % 1) + 1) % 1);
+    const sqr = (ph, pw = 0.5) => (((ph % 1) + 1) % 1) < pw ? 1 : -1;
+
+    const isFm = oscNumber === 1 && algoIndex >= 12;
+    const label = isFm
+        ? (OSC_FM_SHORT_NAMES[algoIndex - 12] || `FM ${algoIndex - 11}`)
+        : (OSC_VA_SHORT_NAMES[algoIndex] || `Algo ${algoIndex}`);
+
+    for (let i = 0; i < total; i++) {
+        const u = (i / total) * 2;
+        const x = u % 1;
+        const rad = u * 2 * Math.PI;
+        let v = 0;
+
+        if (isFm) {
+            const mod = Math.sin(rad) * (s * 4.5);
+            const carrierPh = u + mod / (2 * Math.PI);
+            const fmIdx = algoIndex - 12;
+            if (fmIdx === 0) v = Math.sin(carrierPh * 2 * Math.PI);
+            else if (fmIdx === 1) v = tri(carrierPh);
+            else if (fmIdx === 2) v = saw(carrierPh);
+            else v = sqr(carrierPh, 0.5);
+        } else {
+            switch (algoIndex) {
+                case 0:
+                    v = Math.sin(rad);
+                    break;
+                case 1:
+                    v = Math.abs(Math.sin(rad)) * 2 - 1;
+                    break;
+                case 2:
+                    v = Math.max(0, Math.sin(rad)) * 2 - 1;
+                    break;
+                case 3:
+                    if (s < 0.5) {
+                        const k = s * 2;
+                        v = tri(u) * (1 - k) + sqr(u, 0.5) * k;
+                    } else {
+                        const pw = clamp(0.5 - ((s - 0.5) * 2) * 0.42, 0.08, 0.5);
+                        v = sqr(u, pw);
+                    }
+                    break;
+                case 4:
+                    v = tri(u) * (1 - s) + saw(u) * s;
+                    break;
+                case 5:
+                    v = tri(u) * (1 - s) + sqr(u, 0.5) * s;
+                    break;
+                case 6: {
+                    const bend = clamp(0.05 + s * 0.9, 0.05, 0.95);
+                    if (s < 0.05) {
+                        v = saw(u);
+                    } else {
+                        const s1 = saw(u);
+                        const s2 = x < bend ? (1 - 2 * (x / bend)) : (1 - 2 * ((x - bend) / (1 - bend)));
+                        v = s1 * (1 - s * 0.5) + s2 * (s * 0.5);
+                    }
+                    break;
+                }
+                case 7:
+                case 8: {
+                    const det = (algoIndex === 7 ? 0.08 : 0.14) * (0.2 + s * 0.8);
+                    const voices = algoIndex === 7 ? [-1, 0, 1] : [-2, -1, 0, 1, 2];
+                    let sum = 0;
+                    for (const vn of voices) {
+                        sum += saw(u * (1 + vn * det) + vn * 0.19);
+                    }
+                    v = clamp(sum / (voices.length * 0.65), -1, 1);
+                    break;
+                }
+                case 9: {
+                    const ratio = 1 + s * 6;
+                    v = saw(x * ratio);
+                    break;
+                }
+                case 10: {
+                    const pw = clamp(0.5 - s * 0.44, 0.06, 0.5);
+                    v = sqr(u, pw);
+                    break;
+                }
+                case 11: {
+                    const ratio = 1 + s * 6;
+                    v = sqr(x * ratio, 0.5);
+                    break;
+                }
+                default:
+                    v = Math.sin(rad);
+            }
+        }
+        samples[i] = clamp(v, -1, 1);
+    }
+
+    return {
+        mode: isFm ? 'fm' : 'va',
+        samples,
+        ghostSamples: null,
+        label,
+        sliceInfo: null,
+        wtSlot: null
+    };
+}
+
+function _buildOscWavePath(samples, closeFill = false) {
+    if (!samples || samples.length === 0) return '';
+    const innerW = OSC_VIZ_W - OSC_VIZ_PAD_X * 2;
+    const n = samples.length;
+    const parts = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const x = (OSC_VIZ_PAD_X + (i / (n - 1)) * innerW).toFixed(1);
+        const y = (OSC_VIZ_MID - samples[i] * OSC_VIZ_AMP).toFixed(1);
+        parts[i] = (i === 0 ? 'M ' : 'L ') + x + ' ' + y;
+    }
+    if (closeFill) {
+        const xEnd = (OSC_VIZ_PAD_X + innerW).toFixed(1);
+        const yMid = OSC_VIZ_MID.toFixed(1);
+        return parts.join(' ') + ` L ${xEnd} ${yMid} L ${OSC_VIZ_PAD_X} ${yMid} Z`;
+    }
+    return parts.join(' ');
+}
+
+/**
+ * Creates an interactive SVG Oscillator Waveform Visualizer with accurate per-slice wavetable display.
+ */
+function createOscWaveformVisualizer(oscNumber, program, onChange, {
+    onOpenWavetableSlot = null,
+    getWavetableLibrary = null
+} = {}) {
+    const { container, svg } = createVisualizerBox(
+        'osc-visualizer',
+        `Oscillator ${oscNumber} Waveform Preview (drag horizontally to scrub Shape)`,
+        `0 0 ${OSC_VIZ_W} ${OSC_VIZ_H}`,
+        ['data-osc-viz', oscNumber]
+    );
+
+    const gradId = `osc-viz-grad-${oscNumber}`;
+    svg.appendChild(createSvgGradient(gradId, '0.22', '0.02'));
+    svg.appendChild(createVisualizerGrid([
+        [OSC_VIZ_PAD_X, OSC_VIZ_MID, OSC_VIZ_W - OSC_VIZ_PAD_X, OSC_VIZ_MID],
+        [OSC_VIZ_W / 2, OSC_VIZ_TOP, OSC_VIZ_W / 2, OSC_VIZ_BOT]
+    ]));
+
+    const ghostPath = svgEl('path', { class: 'osc-viz-ghost' });
+    const fillPath = svgEl('path', { class: 'osc-viz-fill', fill: `url(#${gradId})` });
+    const strokePath = svgEl('path', { class: 'osc-viz-stroke' });
+    const railBg = svgEl('line', {
+        class: 'osc-viz-rail-bg',
+        x1: OSC_VIZ_PAD_X, y1: OSC_VIZ_H - 5,
+        x2: OSC_VIZ_W - OSC_VIZ_PAD_X, y2: OSC_VIZ_H - 5
+    });
+    const railFill = svgEl('line', {
+        class: 'osc-viz-rail-fill',
+        x1: OSC_VIZ_PAD_X, y1: OSC_VIZ_H - 5,
+        x2: OSC_VIZ_PAD_X, y2: OSC_VIZ_H - 5
+    });
+    const railThumb = svgEl('circle', {
+        class: 'osc-viz-rail-thumb',
+        cx: OSC_VIZ_PAD_X, cy: OSC_VIZ_H - 5, r: 2.5
+    });
+
+    svg.appendChild(ghostPath);
+    svg.appendChild(fillPath);
+    svg.appendChild(strokePath);
+    svg.appendChild(railBg);
+    svg.appendChild(railFill);
+    svg.appendChild(railThumb);
+
+    const overlay = document.createElement('div');
+    overlay.className = 'osc-viz-overlay';
+    const algoBadge = document.createElement('span');
+    algoBadge.className = 'osc-viz-label';
+    const sliceBadge = document.createElement('span');
+    sliceBadge.className = 'osc-viz-slice';
+    overlay.appendChild(algoBadge);
+    overlay.appendChild(sliceBadge);
+    container.appendChild(overlay);
+
+    const unlinkedBanner = document.createElement('div');
+    unlinkedBanner.className = 'osc-viz-unlinked';
+    unlinkedBanner.style.display = 'none';
+    const unlinkedText = document.createElement('span');
+    unlinkedText.className = 'osc-viz-unlinked-text';
+    unlinkedText.textContent = 'No local WAV linked';
+    const linkBtn = document.createElement('button');
+    linkBtn.type = 'button';
+    linkBtn.className = 'osc-viz-link-btn';
+    linkBtn.textContent = 'Link WAV...';
+    unlinkedBanner.appendChild(unlinkedText);
+    unlinkedBanner.appendChild(linkBtn);
+    container.appendChild(unlinkedBanner);
+
+    let currentSlot = null;
+    linkBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (currentSlot !== null && typeof onOpenWavetableSlot === 'function') {
+            onOpenWavetableSlot(currentSlot);
+        }
+    });
+
+    const getProg = () => resolveProgram(program);
+    const getLib = () => (typeof getWavetableLibrary === 'function'
+        ? getWavetableLibrary()
+        : (typeof window !== 'undefined' && window.app ? window.app.wavetableLibrary : null));
+
+    const updateVisual = () => {
+        const prog = getProg();
+        if (!prog) return;
+        const algoKey = `OSC${oscNumber}_ALGO`;
+        const shapeKey = `OSC${oscNumber}_SHAPE`;
+        const algo = prog.getValue(algoKey);
+        const shape = prog.getValue(shapeKey);
+        const info = evaluateOscWaveform(oscNumber, algo, shape, getLib());
+
+        currentSlot = info.wtSlot;
+        algoBadge.textContent = info.label;
+        container.classList.toggle('is-unlinked', info.mode === 'wavetable-unlinked');
+        container.classList.toggle('is-wavetable', info.mode === 'wavetable' || info.mode === 'wavetable-unlinked');
+
+        const innerW = OSC_VIZ_W - OSC_VIZ_PAD_X * 2;
+        if (info.sliceInfo) {
+            sliceBadge.textContent = info.sliceInfo.text;
+            sliceBadge.style.display = '';
+            const px = (OSC_VIZ_PAD_X + (shape / 127) * innerW).toFixed(1);
+            railBg.style.display = '';
+            railFill.style.display = '';
+            railThumb.style.display = '';
+            railFill.setAttribute('x2', px);
+            railThumb.setAttribute('cx', px);
+        } else {
+            sliceBadge.textContent = algo <= 2 && oscNumber >= 1 ? '' : `Shp ${shape}`;
+            sliceBadge.style.display = algo <= 2 ? 'none' : '';
+            railBg.style.display = 'none';
+            railFill.style.display = 'none';
+            railThumb.style.display = 'none';
+        }
+
+        if (info.mode === 'wavetable-unlinked') {
+            fillPath.setAttribute('d', '');
+            strokePath.setAttribute('d', '');
+            ghostPath.setAttribute('d', '');
+            unlinkedBanner.style.display = 'flex';
+        } else {
+            unlinkedBanner.style.display = 'none';
+            ghostPath.setAttribute('d', info.ghostSamples ? _buildOscWavePath(info.ghostSamples, false) : '');
+            fillPath.setAttribute('d', _buildOscWavePath(info.samples, true));
+            strokePath.setAttribute('d', _buildOscWavePath(info.samples, false));
+        }
+    };
+
+    if (typeof svg.addEventListener === 'function' && onChange) {
+        let dragging = false;
+        const applyFromEvent = (e) => {
+            const prog = getProg();
+            if (!prog || prog.getValue(`OSC${oscNumber}_ALGO`) <= 2) return;
+            const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+            if (!rect || rect.width <= 0) return;
+            const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+            const nextVal = Math.round(ratio * 127);
+            commitParamValue(getProg, `OSC${oscNumber}_SHAPE`, nextVal, onChange);
+            updateVisual();
+        };
+        svg.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            if (typeof svg.setPointerCapture === 'function' && e.pointerId !== undefined) {
+                try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+            applyFromEvent(e);
+        });
+        svg.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            applyFromEvent(e);
+        });
+        const stopDrag = () => { dragging = false; };
+        svg.addEventListener('pointerup', stopDrag);
+        svg.addEventListener('pointercancel', stopDrag);
     }
 
     container.refresh = updateVisual;

@@ -154,7 +154,7 @@ class EditorPanelBuilder {
         return { card, head, body, tabButtons };
     }
 
-    _createOscPane(i, timbre, onChange, { updateOscShapeState, updateOscSelection, muteBtns, soloBtns, shapeKnobs }) {
+    _createOscPane(i, timbre, onChange, { updateOscShapeState, updateOscSelection, muteBtns, soloBtns, shapeKnobs, oscVisualizers }) {
         const pane = document.createElement('div');
         pane.className = `osc-pane osc-pane-${i}`;
         pane.style.display = (this.app.selectedOsc === i) ? 'flex' : 'none';
@@ -163,6 +163,9 @@ class EditorPanelBuilder {
         algoRow.className = 'osc-algo-row';
         algoRow.appendChild(createSelect(`OSC${i}_ALGO`, timbre, (k, v, meta) => {
             updateOscShapeState(i);
+            if (oscVisualizers && oscVisualizers[i] && oscVisualizers[i].refresh) {
+                oscVisualizers[i].refresh();
+            }
             if (onChange) onChange(k, v, meta);
         }));
 
@@ -199,9 +202,25 @@ class EditorPanelBuilder {
         muteBtns[i] = muteBtn;
         soloBtns[i] = soloBtn;
 
+        const viz = createOscWaveformVisualizer(i, timbre, onChange, {
+            onOpenWavetableSlot: (wtSlot) => {
+                if (this.app && typeof this.app.openWavetableSlot === 'function') {
+                    this.app.openWavetableSlot(wtSlot);
+                }
+            },
+            getWavetableLibrary: () => (this.app ? this.app.wavetableLibrary : null)
+        });
+        if (oscVisualizers) oscVisualizers[i] = viz;
+        pane.appendChild(viz);
+
         const knobs = document.createElement('div');
         knobs.className = 'knob-row';
-        const shapeKnob = createKnob(`OSC${i}_SHAPE`, timbre, onChange);
+        const shapeKnob = createKnob(`OSC${i}_SHAPE`, timbre, (k, v, meta) => {
+            if (oscVisualizers && oscVisualizers[i] && oscVisualizers[i].refresh) {
+                oscVisualizers[i].refresh();
+            }
+            if (onChange) onChange(k, v, meta);
+        });
         shapeKnobs[i] = shapeKnob;
         knobs.appendChild(shapeKnob);
         knobs.appendChild(createKnob(`OSC${i}_TUNE`, timbre, onChange));
@@ -300,6 +319,7 @@ class EditorPanelBuilder {
         const muteBtns = {};
         const soloBtns = {};
         const shapeKnobs = {};
+        const oscVisualizers = {};
         const SINE_ALGOS = new Set(['Sine', 'Sine Full', 'Sine Half']);
         const updateOscShapeState = (oscNum) => {
             const shapeKnob = shapeKnobs[oscNum];
@@ -334,6 +354,7 @@ class EditorPanelBuilder {
                 if (soloBtns[n]) soloBtns[n].classList.toggle('active', !!this.app.soloState['osc' + n]);
             }
             updateOscShapeState(idx);
+            if (oscVisualizers[idx] && oscVisualizers[idx].refresh) oscVisualizers[idx].refresh();
         };
 
         for (let i = 1; i <= 3; i++) {
@@ -342,7 +363,8 @@ class EditorPanelBuilder {
                 updateOscSelection,
                 muteBtns,
                 soloBtns,
-                shapeKnobs
+                shapeKnobs,
+                oscVisualizers
             });
             body.appendChild(pane);
             panes.push(pane);
@@ -353,7 +375,10 @@ class EditorPanelBuilder {
 
         card.refresh = () => {
             this.app._refreshSectionNode(card);
-            [1, 2, 3].forEach(updateOscShapeState);
+            [1, 2, 3].forEach((n) => {
+                updateOscShapeState(n);
+                if (oscVisualizers[n] && oscVisualizers[n].refresh) oscVisualizers[n].refresh();
+            });
             updateOscSelection();
             if (noiseFooter.refresh) noiseFooter.refresh();
         };
