@@ -1295,6 +1295,422 @@ function createSelect(paramKey, program, onChangeCallback) {
     return container;
 }
 
+let activeOscAlgoMenuClose = null;
+
+function _parseWavetableOptionName(rawLabel, slotIdx) {
+    const str = rawLabel !== undefined && rawLabel !== null ? String(rawLabel).trim() : '';
+    if (!str) return '';
+    const wtCode = `WT${String(slotIdx + 1).padStart(2, '0')}`;
+    const stripped = str.replace(new RegExp(`^${wtCode}\\s*[·\\-:]\\s*`, 'i'), '').trim();
+    return stripped || str;
+}
+
+/**
+ * Creates a grouped algorithm menu picker for Oscillators 2 and 3.
+ * Shows the 12 VA algorithms at the top level plus a single Wavetable submenu item.
+ */
+function createOscAlgoSelect(paramKey, program, onChangeCallback) {
+    const { def, container, getProg } = initParamControl(paramKey, program, 'select-container osc-algo-picker');
+    if (!def) return container;
+
+    const VA_COUNT = 12;
+    const WT_COUNT = 48;
+    const labels = Array.isArray(def.values) ? [...def.values] : [];
+
+    const label = document.createElement('label');
+    label.className = 'control-label';
+    label.textContent = def.label || paramKey;
+    label.title = def.title || paramKey;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'osc-algo-dropdown-wrap';
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.className = 'control-select osc-algo-trigger';
+    triggerBtn.setAttribute('aria-haspopup', 'menu');
+    triggerBtn.setAttribute('aria-expanded', 'false');
+    triggerBtn.setAttribute('aria-label', def.title || paramKey);
+
+    const triggerText = document.createElement('span');
+    triggerText.className = 'osc-algo-trigger-text';
+    const triggerCaret = document.createElement('span');
+    triggerCaret.className = 'osc-algo-trigger-caret';
+    triggerCaret.setAttribute('aria-hidden', 'true');
+    triggerCaret.textContent = '▾';
+    triggerBtn.appendChild(triggerText);
+    triggerBtn.appendChild(triggerCaret);
+
+    const menu = document.createElement('div');
+    menu.className = 'osc-algo-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', def.title || 'Oscillator Algorithm');
+
+    let isDisabled = false;
+    let isV31 = true;
+    let isMenuOpen = false;
+    let isSubmenuOpen = false;
+
+    const vaButtons = [];
+    const wtButtons = [];
+    const wtNameSpans = [];
+
+    const commitAlgoValue = (val) => {
+        commitParamValue(getProg, paramKey, val, onChangeCallback);
+        updateVisual();
+    };
+
+    const setSubmenuOpen = (open) => {
+        const nextOpen = !!open && isMenuOpen;
+        isSubmenuOpen = nextOpen;
+        submenu.classList.toggle('open', nextOpen);
+        wtTriggerBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (nextOpen) {
+            submenu.classList.remove('align-left');
+            if (typeof menu.getBoundingClientRect === 'function' && typeof window !== 'undefined' && typeof window.innerWidth === 'number') {
+                const menuRect = menu.getBoundingClientRect();
+                if (menuRect && menuRect.right + 230 > window.innerWidth - 8) {
+                    submenu.classList.add('align-left');
+                }
+            }
+            const prog = getProg();
+            const curVal = prog ? prog.getValue(paramKey) : (def.default || 0);
+            if (curVal >= VA_COUNT) {
+                const activeOpt = wtButtons[curVal - VA_COUNT];
+                if (activeOpt && typeof activeOpt.scrollIntoView === 'function') {
+                    activeOpt.scrollIntoView({ block: 'nearest' });
+                }
+            }
+        }
+    };
+
+    const closeMenu = () => {
+        if (!isMenuOpen && !isSubmenuOpen) return;
+        isSubmenuOpen = false;
+        isMenuOpen = false;
+        submenu.classList.remove('open');
+        menu.classList.remove('open');
+        wtTriggerBtn.setAttribute('aria-expanded', 'false');
+        triggerBtn.setAttribute('aria-expanded', 'false');
+        if (activeOscAlgoMenuClose === closeMenu) {
+            activeOscAlgoMenuClose = null;
+        }
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('click', handleOutsideClick);
+        }
+    };
+
+    const handleOutsideClick = (e) => {
+        const target = e && e.target;
+        if (target && typeof wrap.contains === 'function' && wrap.contains(target)) return;
+        closeMenu();
+    };
+
+    const openMenu = () => {
+        if (isDisabled) return;
+        if (activeOscAlgoMenuClose && activeOscAlgoMenuClose !== closeMenu) {
+            activeOscAlgoMenuClose();
+        }
+        if (typeof activeSectionMenuClose === 'function') {
+            activeSectionMenuClose();
+        }
+        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+            document.querySelectorAll('.card-dropdown-menu.open').forEach(m => m.classList.remove('open'));
+        }
+        isMenuOpen = true;
+        menu.classList.add('open');
+        triggerBtn.setAttribute('aria-expanded', 'true');
+        setSubmenuOpen(false);
+        activeOscAlgoMenuClose = closeMenu;
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('click', handleOutsideClick);
+        }
+    };
+
+    for (let idx = 0; idx < VA_COUNT; idx++) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'osc-algo-item';
+        item.setAttribute('role', 'menuitemradio');
+        item.setAttribute('aria-checked', 'false');
+        item.setAttribute('data-algo-value', String(idx));
+        item.textContent = labels[idx] !== undefined ? labels[idx] : String(idx);
+        item.addEventListener('mouseenter', () => {
+            if (isSubmenuOpen) setSubmenuOpen(false);
+        });
+        item.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (isDisabled) return;
+            commitAlgoValue(idx);
+            closeMenu();
+        });
+        menu.appendChild(item);
+        vaButtons.push(item);
+    }
+
+    const divider = document.createElement('div');
+    divider.className = 'menu-divider';
+    divider.setAttribute('role', 'separator');
+    menu.appendChild(divider);
+
+    const wtRowWrap = document.createElement('div');
+    wtRowWrap.className = 'osc-algo-wt-row';
+
+    const wtTriggerBtn = document.createElement('button');
+    wtTriggerBtn.type = 'button';
+    wtTriggerBtn.className = 'osc-algo-item osc-algo-wt-trigger';
+    wtTriggerBtn.setAttribute('role', 'menuitem');
+    wtTriggerBtn.setAttribute('aria-haspopup', 'menu');
+    wtTriggerBtn.setAttribute('aria-expanded', 'false');
+
+    const wtTriggerLabel = document.createElement('span');
+    wtTriggerLabel.className = 'osc-algo-wt-trigger-label';
+    wtTriggerLabel.textContent = 'Wavetable';
+
+    const wtActiveBadge = document.createElement('span');
+    wtActiveBadge.className = 'osc-algo-wt-active-badge';
+    wtActiveBadge.textContent = '';
+
+    const wtArrow = document.createElement('span');
+    wtArrow.className = 'osc-algo-submenu-arrow';
+    wtArrow.setAttribute('aria-hidden', 'true');
+    wtArrow.textContent = '▸';
+
+    wtTriggerBtn.appendChild(wtTriggerLabel);
+    wtTriggerBtn.appendChild(wtActiveBadge);
+    wtTriggerBtn.appendChild(wtArrow);
+
+    const submenu = document.createElement('div');
+    submenu.className = 'osc-algo-submenu';
+    submenu.setAttribute('role', 'menu');
+    submenu.setAttribute('aria-label', 'Wavetables');
+
+    const submenuHeader = document.createElement('div');
+    submenuHeader.className = 'osc-algo-submenu-header';
+    const submenuTitle = document.createElement('span');
+    submenuTitle.className = 'osc-algo-submenu-title';
+    submenuTitle.textContent = 'Wavetables';
+    const submenuCount = document.createElement('span');
+    submenuCount.className = 'osc-algo-submenu-count';
+    submenuCount.textContent = String(WT_COUNT);
+    submenuHeader.appendChild(submenuTitle);
+    submenuHeader.appendChild(submenuCount);
+    submenu.appendChild(submenuHeader);
+
+    const submenuList = document.createElement('div');
+    submenuList.className = 'osc-algo-submenu-list';
+
+    for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
+        const algoVal = VA_COUNT + slotIdx;
+        const wtCode = `WT${String(slotIdx + 1).padStart(2, '0')}`;
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'osc-algo-wt-option';
+        optBtn.setAttribute('role', 'menuitemradio');
+        optBtn.setAttribute('aria-checked', 'false');
+        optBtn.setAttribute('data-algo-value', String(algoVal));
+        optBtn.setAttribute('data-wt-slot', String(slotIdx));
+
+        const codeSpan = document.createElement('span');
+        codeSpan.className = 'osc-algo-wt-code';
+        codeSpan.textContent = wtCode;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'osc-algo-wt-name';
+        nameSpan.textContent = _parseWavetableOptionName(labels[algoVal], slotIdx);
+
+        optBtn.appendChild(codeSpan);
+        optBtn.appendChild(nameSpan);
+
+        optBtn.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (isDisabled || optBtn.disabled) return;
+            commitAlgoValue(algoVal);
+            closeMenu();
+        });
+
+        submenuList.appendChild(optBtn);
+        wtButtons.push(optBtn);
+        wtNameSpans.push(nameSpan);
+    }
+
+    submenu.appendChild(submenuList);
+
+    wtRowWrap.appendChild(wtTriggerBtn);
+    wtRowWrap.appendChild(submenu);
+    menu.appendChild(wtRowWrap);
+
+    function updateVisual() {
+        const prog = getProg();
+        const rawVal = prog ? prog.getValue(paramKey) : (def.default !== undefined ? def.default : 0);
+        const val = typeof rawVal === 'number' ? rawVal : parseInt(rawVal, 10) || 0;
+        const displayLabel = labels[val] !== undefined ? labels[val] : String(val);
+        const isWt = val >= VA_COUNT;
+
+        triggerText.textContent = displayLabel;
+        triggerBtn.title = displayLabel || def.title || paramKey;
+        triggerBtn.classList.toggle('is-wavetable', isWt);
+
+        vaButtons.forEach((btn, idx) => {
+            const selected = idx === val;
+            btn.classList.toggle('is-selected', selected);
+            btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+        });
+
+        wtTriggerBtn.classList.toggle('is-selected', isWt);
+        wtActiveBadge.textContent = isWt ? `WT${String(val - VA_COUNT + 1).padStart(2, '0')}` : '';
+
+        wtButtons.forEach((btn, slotIdx) => {
+            const selected = (VA_COUNT + slotIdx) === val;
+            btn.classList.toggle('is-selected', selected);
+            btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+        });
+    }
+
+    const selectValue = (nextVal) => {
+        if (isDisabled) return false;
+        const idx = parseInt(nextVal, 10);
+        if (Number.isNaN(idx) || idx < 0 || idx >= VA_COUNT + WT_COUNT) return false;
+        if (idx >= VA_COUNT + 8 && !isV31) return false;
+        commitAlgoValue(idx);
+        return true;
+    };
+
+    const stepAlgorithm = (delta) => {
+        const prog = getProg();
+        const curVal = prog ? prog.getValue(paramKey) : (def.default || 0);
+        const total = VA_COUNT + WT_COUNT;
+        let nextIdx = curVal + delta;
+        while (nextIdx >= 0 && nextIdx < total) {
+            if (nextIdx >= VA_COUNT && wtButtons[nextIdx - VA_COUNT] && wtButtons[nextIdx - VA_COUNT].disabled) {
+                nextIdx += delta;
+                continue;
+            }
+            selectValue(nextIdx);
+            break;
+        }
+    };
+
+    triggerBtn.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (isDisabled) return;
+        if (isMenuOpen) {
+            closeMenu();
+        } else {
+            openMenu();
+        }
+    });
+
+    triggerBtn.addEventListener('keydown', (e) => {
+        if (isDisabled || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (isMenuOpen) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                if (isSubmenuOpen) setSubmenuOpen(false);
+                else closeMenu();
+            }
+            return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            stepAlgorithm(1);
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            stepAlgorithm(-1);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openMenu();
+        }
+    });
+
+    wtTriggerBtn.addEventListener('mouseenter', () => {
+        if (isMenuOpen) setSubmenuOpen(true);
+    });
+
+    wtTriggerBtn.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (!isMenuOpen) return;
+        setSubmenuOpen(!isSubmenuOpen);
+    });
+
+    wtTriggerBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (isMenuOpen) setSubmenuOpen(true);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            if (isSubmenuOpen) setSubmenuOpen(false);
+            else closeMenu();
+        }
+    });
+
+    menu.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (isSubmenuOpen) setSubmenuOpen(false);
+            else closeMenu();
+        }
+    });
+
+    submenu.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'Escape') {
+            e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            setSubmenuOpen(false);
+        }
+    });
+
+    wrap.appendChild(triggerBtn);
+    wrap.appendChild(menu);
+    container.appendChild(label);
+    container.appendChild(wrap);
+
+    container.refresh = updateVisual;
+    container.selectValue = selectValue;
+    container.updateOptionLabels = (nextLabels) => {
+        if (!Array.isArray(nextLabels)) return;
+        for (let i = 0; i < nextLabels.length; i++) {
+            if (nextLabels[i] !== undefined) {
+                labels[i] = nextLabels[i];
+            }
+        }
+        for (let idx = 0; idx < VA_COUNT; idx++) {
+            if (labels[idx] !== undefined && vaButtons[idx]) {
+                vaButtons[idx].textContent = labels[idx];
+            }
+        }
+        for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
+            if (wtNameSpans[slotIdx]) {
+                wtNameSpans[slotIdx].textContent = _parseWavetableOptionName(labels[VA_COUNT + slotIdx], slotIdx);
+            }
+        }
+        updateVisual();
+    };
+    container.setFirmwareV31 = (v31Enabled) => {
+        isV31 = !!v31Enabled;
+        for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
+            const btn = wtButtons[slotIdx];
+            if (btn) {
+                const hide = !isV31 && slotIdx >= 8;
+                btn.hidden = hide;
+                btn.disabled = hide;
+            }
+        }
+        submenuCount.textContent = isV31 ? String(WT_COUNT) : '8 · v3.0';
+    };
+    container.setDisabled = (disabled) => {
+        isDisabled = !!disabled;
+        container.classList.toggle('is-disabled', isDisabled);
+        container.setAttribute('aria-disabled', isDisabled ? 'true' : 'false');
+        triggerBtn.disabled = isDisabled;
+        if (isDisabled) closeMenu();
+    };
+    updateVisual();
+
+    return container;
+}
+
 /**
  * Formats parameter value for display
  */
@@ -2749,5 +3165,6 @@ if (typeof globalThis !== 'undefined') {
     globalThis.ICON_RANDOM_SVG = ICON_RANDOM_SVG;
     globalThis.ICON_RESET_SVG = ICON_RESET_SVG;
     globalThis.createSectionActionMenu = createSectionActionMenu;
+    globalThis.createOscAlgoSelect = createOscAlgoSelect;
 }
 

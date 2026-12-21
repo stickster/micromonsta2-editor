@@ -1592,6 +1592,230 @@ main.app-main {
     flex: 0 0 auto;
 }
 
+.osc-algo-dropdown-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.osc-algo-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.osc-algo-trigger.is-wavetable {
+    color: var(--accent-cyan);
+    border-color: rgba(0, 210, 255, 0.38);
+}
+
+.osc-algo-trigger-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.osc-algo-trigger-caret {
+    flex: 0 0 auto;
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.osc-algo-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    min-width: 190px;
+    width: 100%;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-highlight);
+    border-radius: 6px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    z-index: 220;
+    display: none;
+    padding: 4px 0;
+}
+
+.osc-algo-menu.open {
+    display: block;
+}
+
+.osc-algo-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    font-size: 11px;
+    color: var(--text-primary);
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.osc-algo-item:hover,
+.osc-algo-item:focus-visible {
+    background: rgba(255, 255, 255, 0.08);
+    outline: none;
+}
+
+.osc-algo-item.is-selected {
+    color: var(--accent-cyan);
+    background: rgba(0, 210, 255, 0.12);
+    font-weight: 600;
+}
+
+.osc-algo-wt-row {
+    position: relative;
+}
+
+.osc-algo-wt-trigger-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.osc-algo-wt-active-badge {
+    flex: 0 0 auto;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent-cyan);
+    background: rgba(0, 210, 255, 0.14);
+    border-radius: 3px;
+    padding: 1px 4px;
+}
+
+.osc-algo-wt-active-badge:empty {
+    display: none;
+}
+
+.osc-algo-submenu-arrow {
+    flex: 0 0 auto;
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.osc-algo-submenu {
+    position: absolute;
+    left: calc(100% + 2px);
+    top: -1px;
+    width: 230px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-highlight);
+    border-radius: 6px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
+    z-index: 230;
+    display: none;
+    flex-direction: column;
+}
+
+.osc-algo-submenu::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+}
+
+.osc-algo-submenu.open {
+    display: flex;
+}
+
+.osc-algo-submenu.align-left {
+    left: auto;
+    right: calc(100% + 2px);
+}
+
+.osc-algo-submenu.align-left::before {
+    left: auto;
+    right: -8px;
+}
+
+.osc-algo-submenu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+}
+
+.osc-algo-submenu-count {
+    font-family: var(--font-mono);
+    color: var(--accent-cyan);
+    font-weight: 600;
+}
+
+.osc-algo-submenu-list {
+    max-height: 316px;
+    overflow-y: auto;
+    padding: 4px 0;
+}
+
+.osc-algo-wt-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--text-primary);
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.osc-algo-wt-option[hidden] {
+    display: none;
+}
+
+.osc-algo-wt-option:hover,
+.osc-algo-wt-option:focus-visible {
+    background: rgba(255, 255, 255, 0.08);
+    outline: none;
+}
+
+.osc-algo-wt-option.is-selected {
+    color: var(--accent-cyan);
+    background: rgba(0, 210, 255, 0.12);
+    font-weight: 600;
+}
+
+.osc-algo-wt-code {
+    flex: 0 0 34px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.osc-algo-wt-option.is-selected .osc-algo-wt-code {
+    color: var(--accent-cyan);
+}
+
+.osc-algo-wt-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .osc-footer-strip {
     display: flex;
     align-items: center;

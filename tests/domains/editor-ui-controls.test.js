@@ -1223,10 +1223,17 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(shapeKnob.getAttribute('tabindex'), '0', `${shapeKey} has tabindex=0 when active`);
 
             // Sine (0), Sine Full (1), Sine Half (2) -> Shape is inactive
-            for (const [idx, label] of [[0, 'Sine'], [1, 'Sine Full'], [2, 'Sine Half']]) {
+            const setAlgo = (idx) => {
                 testApp.activeTimbre.setValue(algoKey, idx);
-                algoSelect.value = String(idx);
-                algoSelect.dispatchEvent({ type: 'change' });
+                if (algoSelect) {
+                    algoSelect.value = String(idx);
+                    algoSelect.dispatchEvent({ type: 'change' });
+                } else if (typeof algoSelectWrap.selectValue === 'function') {
+                    algoSelectWrap.selectValue(idx);
+                }
+            };
+            for (const [idx, label] of [[0, 'Sine'], [1, 'Sine Full'], [2, 'Sine Half']]) {
+                setAlgo(idx);
                 assert(shapeKnob.classList.contains('is-disabled'), `${shapeKey} has .is-disabled for ${label}`);
                 assertEqual(shapeKnob.getAttribute('aria-disabled'), 'true', `${shapeKey} has aria-disabled=true for ${label}`);
                 assertEqual(shapeKnob.getAttribute('tabindex'), '-1', `${shapeKey} has tabindex=-1 for ${label}`);
@@ -1240,9 +1247,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assertEqual(testApp.activeTimbre.getValue(shapeKey), 64, `Disabled ${shapeKey} ignores dblclick reset`);
 
             // Switching back to Sawtooth (6) re-enables Shape knob
-            testApp.activeTimbre.setValue(algoKey, 6);
-            algoSelect.value = '6';
-            algoSelect.dispatchEvent({ type: 'change' });
+            setAlgo(6);
             assert(!shapeKnob.classList.contains('is-disabled'), `${shapeKey} re-enabled when switching back to Sawtooth`);
             assertEqual(shapeKnob.getAttribute('aria-disabled'), 'false', `${shapeKey} aria-disabled=false when active`);
             assertEqual(shapeKnob.getAttribute('tabindex'), '0', `${shapeKey} tabindex=0 when active`);
@@ -2575,6 +2580,66 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         const selEl = algoSel.querySelector('select');
         const opts = selEl.options || selEl.children;
         assertEqual(opts[12].textContent, 'WT01 · LiveHWName', 'updateOptionLabels updates OSC2_ALGO text');
+
+        // 6. Oscillator 2/3 grouped Wavetable submenu picker (no WT01..WT48 at top level)
+        prog.setValue('OSC2_ALGO', 6); // Sawtooth
+        const picker = createOscAlgoSelect('OSC2_ALGO', prog, (k, v) => {
+            prog.setValue(k, v);
+        });
+        const triggerBtn = picker.querySelector('.osc-algo-trigger');
+        const triggerText = picker.querySelector('.osc-algo-trigger-text');
+        const menuEl = picker.querySelector('.osc-algo-menu');
+        const wtTrigger = picker.querySelector('.osc-algo-wt-trigger');
+        const submenuEl = picker.querySelector('.osc-algo-submenu');
+        const submenuCount = picker.querySelector('.osc-algo-submenu-count');
+        const topLevelItems = menuEl.children.filter(ch => ch.classList && ch.classList.contains('osc-algo-item'));
+        assertEqual(topLevelItems.length, 12, 'Top-level menu contains 12 VA algorithm items');
+        assertEqual(topLevelItems.filter(ch => /^WT\d\d/.test(ch.textContent)).length, 0, 'Top-level menu has no direct WT01..WT48 choices');
+        const wtTriggerLabel = wtTrigger && wtTrigger.querySelector('.osc-algo-wt-trigger-label');
+        assert(!!wtTrigger && !!wtTriggerLabel && wtTriggerLabel.textContent.includes('Wavetable'), 'Menu includes Wavetable submenu trigger');
+
+        // Open menu and Wavetable submenu
+        triggerBtn.click();
+        assert(menuEl.classList.contains('open'), 'Clicking trigger opens osc algo menu');
+        wtTrigger.click();
+        assert(submenuEl.classList.contains('open'), 'Clicking Wavetable opens submenu');
+
+        // Select WT01 (12) and WT24 (35)
+        const wtOpts = picker.querySelectorAll('.osc-algo-wt-option');
+        assertEqual(wtOpts.length, 48, 'Wavetable submenu lists 48 wavetable slots');
+        wtOpts[0].click();
+        assertEqual(prog.getValue('OSC2_ALGO'), 12, 'Clicking WT01 commits OSC2_ALGO = 12');
+        assert(triggerText.textContent.includes('WT01'), 'Trigger text displays WT01 after selection');
+        assert(wtTrigger.classList.contains('is-selected'), 'Wavetable trigger highlighted when WT active');
+        assert(wtOpts[0].classList.contains('is-selected'), 'Selected WT01 option marked .is-selected');
+        assert(!menuEl.classList.contains('open'), 'Menu closes after selecting wavetable');
+
+        triggerBtn.click();
+        wtTrigger.click();
+        wtOpts[23].click();
+        assertEqual(prog.getValue('OSC2_ALGO'), 35, 'Clicking WT24 commits OSC2_ALGO = 35');
+        assert(triggerText.textContent.includes('WT24'), 'Trigger text displays WT24 after selection');
+
+        // Dynamic label updates propagate to submenu and active trigger
+        const liveLabels = lib.getOscAlgoLabels();
+        liveLabels[35] = 'WT24 · CustomWave';
+        picker.updateOptionLabels(liveLabels);
+        const wt24Name = wtOpts[23].querySelector('.osc-algo-wt-name');
+        assertEqual(wt24Name.textContent, 'CustomWave', 'updateOptionLabels strips WT code prefix in submenu name');
+        assertEqual(triggerText.textContent, 'WT24 · CustomWave', 'updateOptionLabels refreshes active trigger label');
+
+        // Firmware v3.0 hides/disables WT09..WT48 and keeps WT01..WT08 visible
+        picker.setFirmwareV31(false);
+        assertEqual(wtOpts[7].hidden, false, 'v3.0 keeps WT08 visible');
+        assertEqual(wtOpts[7].disabled, false, 'v3.0 keeps WT08 enabled');
+        assertEqual(wtOpts[8].hidden, true, 'v3.0 hides WT09');
+        assertEqual(wtOpts[8].disabled, true, 'v3.0 disables WT09');
+        assertEqual(submenuCount.textContent, '8 · v3.0', 'v3.0 updates submenu count label');
+
+        picker.setFirmwareV31(true);
+        assertEqual(wtOpts[8].hidden, false, 'v3.1 restores WT09 visibility');
+        assertEqual(wtOpts[8].disabled, false, 'v3.1 restores WT09 enabled state');
+        assertEqual(submenuCount.textContent, '48', 'v3.1 restores submenu count to 48');
     });
 
 });

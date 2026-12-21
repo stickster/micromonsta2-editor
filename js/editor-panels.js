@@ -161,13 +161,17 @@ class EditorPanelBuilder {
 
         const algoRow = document.createElement('div');
         algoRow.className = 'osc-algo-row';
-        algoRow.appendChild(createSelect(`OSC${i}_ALGO`, timbre, (k, v, meta) => {
+        const onAlgoChange = (k, v, meta) => {
             updateOscShapeState(i);
             if (oscVisualizers && oscVisualizers[i] && oscVisualizers[i].refresh) {
                 oscVisualizers[i].refresh();
             }
             if (onChange) onChange(k, v, meta);
-        }));
+        };
+        const algoCtrl = (i >= 2 && typeof createOscAlgoSelect === 'function')
+            ? createOscAlgoSelect(`OSC${i}_ALGO`, timbre, onAlgoChange)
+            : createSelect(`OSC${i}_ALGO`, timbre, onAlgoChange);
+        algoRow.appendChild(algoCtrl);
 
         const soloMuteGroup = document.createElement('div');
         soloMuteGroup.className = 'solo-mute-group';

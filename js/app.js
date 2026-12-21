@@ -1577,6 +1577,13 @@ class App {
         toggleOptions('[data-param$="_DST"] select', V3_ONLY_DEST_INDICES, isV2);
         toggleOptions('[data-param^="LAY_POT"] select, [data-param^="LAY_ENC"] select', V3_ONLY_ASSIGN_INDICES, isV2);
         toggleOptions('[data-param="OSC2_ALGO"] select, [data-param="OSC3_ALGO"] select', V3_1_ONLY_OSC23_ALGO_INDICES, !isV31);
+        for (const oscKey of ['OSC2_ALGO', 'OSC3_ALGO']) {
+            const ctrl = (this._paramControlMap && this._paramControlMap.get(oscKey)) ||
+                document.querySelector(`[data-param="${oscKey}"]`);
+            if (ctrl && typeof ctrl.setFirmwareV31 === 'function') {
+                ctrl.setFirmwareV31(isV31);
+            }
+        }
         toggleOptions('[data-param="DLY_TYPE"] select', V3_1_ONLY_DELAY_TYPES, !isV31);
         toggleOptions('[data-param="ARP_TYPE"] select', V3_1_ONLY_ARP_TYPES, !isV31);
 

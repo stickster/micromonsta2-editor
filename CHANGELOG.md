@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
 
 ### Changed
+- **UI:** Move Oscillator 2 and 3 wavetables into a Wavetable submenu in the Algo picker.
 - **Docs:** Update project structure and test paths in README.
 - **Docs:** Require agents to verify and enable `.githooks` before committing or pushing.
 - **Docs:** Tighten wording in GitHub issue templates.
