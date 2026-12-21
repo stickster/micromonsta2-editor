@@ -337,9 +337,9 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(app.activeTimbre.getValue('FILTER_FREQ'), 120, 'app.activeTimbre cutoff updated to 120 on SysEx receipt');
 
         // 2. Incoming Standard MIDI CC from MM2 hardware (Cutoff = CC 74 on Ch 15: 0xBE)
-        // CC 74 value 64 scales to 129 (Math.round(64 * 255 / 127))
+        // Per v3.1 MIDI_CC_NRPN spec: min + Math.floor(64 * (255 - 0) / 127) = 128
         midi.onMidiMessage({ data: new Uint8Array([0xBE, 74, 64]), timeStamp: Date.now() });
-        assertEqual(app.activeTimbre.getValue('FILTER_FREQ'), 129, 'Incoming CC 74 updated activeTimbre FILTER_FREQ to 129');
+        assertEqual(app.activeTimbre.getValue('FILTER_FREQ'), 128, 'Incoming CC 74 updated activeTimbre FILTER_FREQ to 128');
 
         // 3. Incoming Standard MIDI CC for Resonance (CC 71 = 80)
         midi.onMidiMessage({ data: new Uint8Array([0xBE, 71, 80]), timeStamp: Date.now() });
@@ -1964,6 +1964,111 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             document.registerMockElement('part-b-monotimbral-dialog', null);
             document.registerMockElement('part-b-monotimbral-desc', null);
         }
+    });
+
+    await runSection('\n--- [52] Firmware v3.1 Handshake, Wavetable Names, and Per-Channel NRPN Tests ---', async () => {
+        const sent = [];
+        const m = new MidiManager();
+        m.inPort = { id: 'v31-in', name: 'MicroMonsta 2' };
+        m.outPort = {
+            id: 'v31-out',
+            name: 'MicroMonsta 2',
+            send: (bytes) => {
+                const arr = Array.from(bytes);
+                sent.push(arr);
+                if (arr[6] === CMD_QUERY_FW_ID) {
+                    setTimeout(() => {
+                        m.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 1, 1, 0xF7]));
+                        m.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
+                    }, 5);
+                } else if (arr[6] === CMD_QUERY_WT_NAMES) {
+                    setTimeout(() => {
+                        const dump = new Uint8Array(SYSEX_WT_NAMES_LEN);
+                        dump.set(SYSEX_HEADER, 0);
+                        dump[OFFSET_CMD] = CMD_WT_NAMES_REPLY;
+                        dump.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+                        dump.set(new TextEncoder().encode('MyTable01'), 7);
+                        dump.set(new TextEncoder().encode('EndTable'), 7 + 47 * 11);
+                        dump[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+                        // Feed through _processIncomingSysEx to verify >216-byte buffer works
+                        m._processIncomingSysEx(dump.subarray(0, 200));
+                        m._processIncomingSysEx(dump.subarray(200));
+                        m.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
+                    }, 5);
+                }
+            }
+        };
+
+        // 1. Query firmware ID (0x7F -> 0x3F + 0x0F OK)
+        const fw = await m.queryFirmwareId(300);
+        assertEqual(fw && fw.label, '3.1.1', 'queryFirmwareId resolves exact 3.1.1 semver');
+        assertEqual(m.detectedFirmwareProfile, 'v3.1', 'queryFirmwareId sets detectedFirmwareProfile to v3.1');
+        assertEqual(m.isV31, true, 'isV31 is true for 3.1.1');
+
+        // 2. Query 48 wavetable names (0x71 -> 536-byte 0x31 + 0x0F OK)
+        const wtNames = await m.queryWavetableNames(400);
+        assertEqual(wtNames && wtNames.length, 48, 'queryWavetableNames returns 48 names');
+        assertEqual(wtNames && wtNames[0], 'MyTable01', 'queryWavetableNames parses chunked slot 0');
+        assertEqual(wtNames && wtNames[47], 'EndTable', 'queryWavetableNames parses chunked slot 47');
+
+        // 3. Per-channel NRPN decoding (7-bit on CC 6, 8-bit/14-bit only on CC 38)
+        m.baseChannel = 0;
+        const events = [];
+        m.on('parameter-received', (ev) => events.push(ev));
+        // Interleave Ch 1 8-bit FILTER_FREQ (NRPN 43) and Ch 2 7-bit OSC1_SHAPE (NRPN 28)
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 99, 0]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 98, 43]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB1, 99, 0]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB1, 98, 28]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 6, 1]) }); // Must NOT emit yet for long param
+        assertEqual(events.length, 0, '8-bit NRPN does not dispatch on CC 6 alone');
+        m.onMidiMessage({ data: new Uint8Array([0xB1, 6, 99]) }); // 7-bit on Part B emits immediately
+        assertEqual(events.length, 1, '7-bit NRPN dispatches immediately on CC 6');
+        assertEqual(events[0].paramKey, 'OSC1_SHAPE', 'Part B NRPN preserves independent channel state');
+        assertEqual(events[0].slot, 1, 'Part B NRPN targets slot 1');
+        assertEqual(events[0].value, 99, 'Part B NRPN value is 99');
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 38, 72]) }); // Completes 1*128 + 72 = 200
+        assertEqual(events.length, 2, '8-bit NRPN dispatches when CC 38 arrives');
+        assertEqual(events[1].paramKey, 'FILTER_FREQ', 'Part A NRPN decodes FILTER_FREQ');
+        assertEqual(events[1].value, 200, 'Part A 8-bit NRPN decodes 1*128+72=200');
+
+        // 4. CC map direct clamp & signed scaling
+        events.length = 0;
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 89, 120]) }); // FILTER_TRACKING clamps to 100
+        assertEqual(events[0] && events[0].value, 100, 'CC 89 FILTER_TRACKING clamps 120 to 100');
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 52, 64]) }); // MTX1_AMT signed 29..227
+        assertEqual(events[1] && events[1].paramKey, 'MTX1_AMT', 'CC 52 maps to MTX1_AMT');
+        assertEqual(events[1] && events[1].value, 29 + Math.floor((64 * 198) / 127), 'CC 52 uses signed floor scaling');
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 65, 55]) }); // LAG_AMT1
+        assertEqual(events[2] && events[2].paramKey, 'LAG_AMT1', 'CC 65 maps to LAG_AMT1');
+
+        // 5. v3.0 NRPN source translation (outbound & inbound)
+        sent.length = 0;
+        m.setFirmwareOverride('v3.0');
+        assertEqual(m.isV30, true, 'setFirmwareOverride(v3.0) activates v3.0 profile');
+        assertEqual(m.sendParameter('MTX1_SRC', 4, true), false, 'v3.0 skips Release Velocity source');
+        assertEqual(m.sendParameter('OSC2_ALGO', 25, true), false, 'v3.0 skips WT14 algo');
+        assertEqual(m.sendParameter('DLY_TYPE', 5, true), false, 'v3.0 skips Ping-Pong 1 delay');
+        assertEqual(m.sendParameter('ARP_TYPE', 7, true), false, 'v3.0 skips Mod Only arp');
+        m.sendParameter('MTX1_SRC', 43, true); // Lag 43 -> 41 on v3.0 wire
+        assertEqual(sent[0] && sent[0][8], 41, 'v3.0 outbound NRPN shifts Lag 43 -> 41');
+        events.length = 0;
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 99, 0]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 98, 72]) }); // MTX1_SRC
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 6, 4]) });   // Aftertouch in v3.0 -> 6 in v3.1
+        assertEqual(events[0] && events[0].value, 6, 'v3.0 inbound NRPN shifts Aftertouch 4 -> 6');
+
+        // 6. MPE channel routing (baseChannel = 15)
+        m.setFirmwareOverride('auto');
+        m.baseChannel = 15;
+        m.activeSlot = 0;
+        assertEqual(m.targetChannel, 0, 'MPE mode routes Part A to Ch 1 (index 0)');
+        m.activeSlot = 1;
+        assertEqual(m.targetChannel, 15, 'MPE mode routes Part B to Ch 16 (index 15)');
+        assertEqual(m._slotForChannel(15), 1, 'MPE Ch 16 maps to slot 1');
+        assertEqual(m._slotForChannel(0), 0, 'MPE Ch 1 maps to slot 0');
+        m.onMidiMessage({ data: new Uint8Array([0xB2, 74, 50]) }); // Member Ch 3 must not clobber MPE baseChannel
+        assertEqual(m.baseChannel, 15, 'MPE mode ignores channel auto-detect on member channels');
     });
 
 });

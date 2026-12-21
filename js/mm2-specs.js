@@ -546,7 +546,7 @@ const MM2_CC_MAP = new Map([
     [51, { key: 'MIX_NOISE' }],
 
     // Filter
-    [74, { key: 'FILTER_FREQ', scaleMin: 0, scaleMax: 255, scale: 255 / 127 }],
+    [74, { key: 'FILTER_FREQ', scaleMin: 0, scaleMax: 255 }],
     [71, { key: 'FILTER_RESO' }],
     [88, { key: 'FILTER_ENV2', scaleMin: 29, scaleMax: 227 }],
     [89, { key: 'FILTER_TRACKING', directClamp: true }],

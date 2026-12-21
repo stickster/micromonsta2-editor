@@ -27,7 +27,11 @@ class MidiManager {
         this.lastFetchedSlot = 0; // Tracks most recently requested slot (0=Part A, 1=Part B)
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
         this.detectedFirmwareVersion = null; // null: undetected (defaults to 3), 2: v2.x, 3: v3.x
+        this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
+        this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
+        this.firmwareOverride = 'auto';      // 'auto' | 'v3.1' | 'v3.0' | 'v2'
         this.detectedFwId = null; // Raw OFFSET_FW byte from hardware SysEx dump
+        this.hardwareWavetableNames = null;  // string[48] | null from 0x71/0x31 query
         this.permissionError = null;
         this.savedInPortId = '';
         this.savedInPortName = '';
@@ -41,15 +45,16 @@ class MidiManager {
         this._periodicCheckInterval = null;
         this._lastMidiActivity = Date.now();
 
+        // Serialized v3.1 SysEx query queue (one command in flight at a time)
+        this._pendingQuery = null;
+        this._queryQueue = [];
+
         // SysEx multi-packet chunk accumulator
         this._sysexBuffer = [];
         this._isReceivingSysEx = false;
 
-        // Incoming NRPN decoding state
-        this._incomingNrpnMsb = null;
-        this._incomingNrpnLsb = null;
-        this._incomingDataMsb = null;
-        this._incomingDataLsb = null;
+        // Per-channel incoming NRPN decoding state (channels 0..15)
+        this._nrpnState = new Map();
 
         this._listeners = new Map();
         this.onMidiMessage = this.onMidiMessage.bind(this);
@@ -253,6 +258,7 @@ class MidiManager {
 
         this.saveSettings();
         if (!nextPort) {
+            this._cancelAllQueries();
             this.setDetectedFirmware(null, null);
         }
         this.resetHardwareResponsiveness();
@@ -276,27 +282,105 @@ class MidiManager {
         this._bindPort('output', portId);
     }
 
-    /** Effective firmware version (`2` or `3`, defaulting to `3` before detection). */
-    get effectiveFirmwareVersion() {
-        return this.detectedFirmwareVersion || 3;
+    /** Effective firmware profile ('v3.1' | 'v3.0' | 'v2'). Defaults to 'v3.1' offline. */
+    get effectiveFirmwareProfile() {
+        if (this.firmwareOverride && this.firmwareOverride !== 'auto') {
+            return this.firmwareOverride;
+        }
+        if (this.detectedFirmwareProfile) {
+            return this.detectedFirmwareProfile;
+        }
+        if (this.detectedFirmwareVersion === 2) {
+            return 'v2';
+        }
+        return 'v3.1';
     }
 
-    /**
-     * Records the detected hardware firmware version and emits `'firmware-detected'` on change.
-     * @param {number|null} version
-     * @param {number|null} [fwId=null]
-     */
-    setDetectedFirmware(version, fwId = null) {
-        const nextVer = (version === 2 || version === 3) ? version : null;
-        const nextFwId = (nextVer !== null && fwId !== null && fwId !== undefined) ? (fwId & 0x7F) : null;
-        const changed = this.detectedFirmwareVersion !== nextVer || this.detectedFwId !== nextFwId;
-        this.detectedFirmwareVersion = nextVer;
-        this.detectedFwId = nextFwId;
+    /** Effective firmware version (`2` or `3`, defaulting to `3` before detection). */
+    get effectiveFirmwareVersion() {
+        return this.effectiveFirmwareProfile === 'v2' ? 2 : 3;
+    }
+
+    get isV31() {
+        return this.effectiveFirmwareProfile === 'v3.1';
+    }
+
+    get isV30() {
+        return this.effectiveFirmwareProfile === 'v3.0';
+    }
+
+    /** Sets the manual firmware profile override ('auto' | 'v3.1' | 'v3.0' | 'v2'). */
+    setFirmwareOverride(profile) {
+        const valid = ['auto', 'v3.1', 'v3.0', 'v2'];
+        const next = valid.includes(profile) ? profile : 'auto';
+        const changed = this.firmwareOverride !== next;
+        this.firmwareOverride = next;
+        this.saveSettings();
         if (changed) {
             this.emit('firmware-detected', {
                 version: this.effectiveFirmwareVersion,
+                profile: this.effectiveFirmwareProfile,
                 detectedVersion: this.detectedFirmwareVersion,
-                fwId: this.detectedFwId
+                detectedProfile: this.detectedFirmwareProfile,
+                semver: this.detectedFirmwareSemver,
+                fwId: this.detectedFwId,
+                override: this.firmwareOverride
+            });
+        }
+    }
+
+    /**
+     * Records the detected hardware firmware version/profile and emits `'firmware-detected'` on change.
+     * @param {number|string|null} versionOrProfile 2, 3, 'v2', 'v3.0', 'v3.1', or null
+     * @param {number|null} [fwId=null]
+     * @param {Object|null} [semver=null] Optional `{ major, minor, patch, label }` from 0x3F
+     */
+    setDetectedFirmware(versionOrProfile, fwId = null, semver = null) {
+        let nextProfile = null;
+        let nextVer = null;
+        if (versionOrProfile === 'v2' || versionOrProfile === 2) {
+            nextProfile = 'v2';
+            nextVer = 2;
+        } else if (versionOrProfile === 'v3.0') {
+            nextProfile = 'v3.0';
+            nextVer = 3;
+        } else if (versionOrProfile === 'v3.1') {
+            nextProfile = 'v3.1';
+            nextVer = 3;
+        } else if (versionOrProfile === 3) {
+            const rawFw = (fwId !== null && fwId !== undefined) ? (fwId & 0x7F) : null;
+            nextProfile = (rawFw === SYSEX_V3_0_FW_ID || rawFw === SYSEX_V3_PRERELEASE_FW_ID) ? 'v3.0' : 'v3.1';
+            nextVer = 3;
+        }
+
+        const nextFwId = (nextVer !== null && fwId !== null && fwId !== undefined) ? (fwId & 0x7F) : null;
+        const nextSemver = nextVer !== null ? (semver || (nextProfile === this.detectedFirmwareProfile ? this.detectedFirmwareSemver : null)) : null;
+        const prevSemverLabel = this.detectedFirmwareSemver ? this.detectedFirmwareSemver.label : null;
+        const nextSemverLabel = nextSemver ? nextSemver.label : null;
+
+        const changed = this.detectedFirmwareVersion !== nextVer ||
+            this.detectedFirmwareProfile !== nextProfile ||
+            this.detectedFwId !== nextFwId ||
+            prevSemverLabel !== nextSemverLabel;
+
+        this.detectedFirmwareVersion = nextVer;
+        this.detectedFirmwareProfile = nextProfile;
+        this.detectedFwId = nextFwId;
+        this.detectedFirmwareSemver = nextSemver;
+
+        if (nextVer === null) {
+            this.hardwareWavetableNames = null;
+        }
+
+        if (changed) {
+            this.emit('firmware-detected', {
+                version: this.effectiveFirmwareVersion,
+                profile: this.effectiveFirmwareProfile,
+                detectedVersion: this.detectedFirmwareVersion,
+                detectedProfile: this.detectedFirmwareProfile,
+                semver: this.detectedFirmwareSemver,
+                fwId: this.detectedFwId,
+                override: this.firmwareOverride
             });
         }
     }
@@ -587,6 +671,7 @@ class MidiManager {
             this.outPort = null;
         }
         this.cancelProbe();
+        this._cancelAllQueries();
         this.resetHardwareResponsiveness();
         this.setDetectedFirmware(null, null);
         this.checkMM2Detection();
@@ -653,8 +738,8 @@ class MidiManager {
                 } else {
                     this._sysexBuffer.push(byte);
                     hasSysEx = true;
-                    if (this._sysexBuffer.length > SYSEX_V3_LEN) {
-                        // Overflow guard: MM2 dumps never exceed 216 bytes
+                    if (this._sysexBuffer.length > SYSEX_MAX_RX_LEN) {
+                        // Overflow guard: accepts 536-byte wavetable name dumps and 439-byte COMBI dumps
                         this._sysexBuffer = [];
                         this._isReceivingSysEx = false;
                     }
@@ -662,6 +747,13 @@ class MidiManager {
             }
         }
         return hasSysEx || this._isReceivingSysEx;
+    }
+
+    _getNrpnState(channel) {
+        if (!this._nrpnState.has(channel)) {
+            this._nrpnState.set(channel, { msb: null, lsb: null, dataMsb: null });
+        }
+        return this._nrpnState.get(channel);
     }
 
     /**
@@ -673,23 +765,22 @@ class MidiManager {
      * @returns {boolean}
      */
     _handleControlChange(channel, ccNum, ccVal) {
+        const nrpnState = this._getNrpnState(channel);
         if (ccNum === CC_NRPN_MSB) {
-            this._incomingNrpnMsb = ccVal;
+            nrpnState.msb = ccVal;
             return true;
         }
         if (ccNum === CC_NRPN_LSB) {
-            this._incomingNrpnLsb = ccVal;
+            nrpnState.lsb = ccVal;
             return true;
         }
         if (ccNum === CC_DATA_MSB) {
-            this._incomingDataMsb = ccVal;
-            this._incomingDataLsb = null;
-            this.dispatchIncomingNRPN(channel);
+            nrpnState.dataMsb = ccVal;
+            this.dispatchIncomingNRPN(channel, false);
             return true;
         }
         if (ccNum === CC_DATA_LSB) {
-            this._incomingDataLsb = ccVal;
-            this.dispatchIncomingNRPN(channel);
+            this.dispatchIncomingNRPN(channel, true, ccVal);
             return true;
         }
 
@@ -697,7 +788,12 @@ class MidiManager {
         if (!ccDef) return false;
 
         let val = ccVal;
-        if (ccDef.scale) {
+        if (ccDef.scaleMin !== undefined && ccDef.scaleMax !== undefined) {
+            val = ccDef.scaleMin + Math.floor((ccVal * (ccDef.scaleMax - ccDef.scaleMin)) / 127);
+        } else if (ccDef.directClamp) {
+            const pDef = PARAM_MAP.get(ccDef.key);
+            val = clamp(ccVal, pDef?.min ?? 0, pDef?.max ?? 127);
+        } else if (ccDef.scale) {
             val = Math.round(ccVal * ccDef.scale);
         }
         const slot = this._slotForChannel(channel);
@@ -728,9 +824,9 @@ class MidiManager {
         const status = data[0] & 0xF0;
         const channel = data[0] & 0x0F;
 
-        // Auto-detect MM2 channel from incoming channel voice messages (CC, Note On/Off, Pitch Bend)
+        // Auto-detect MM2 channel from incoming channel voice messages (skip in MPE mode)
         if (status === 0x80 || status === 0x90 || status === 0xB0 || status === 0xE0) {
-            if (this.baseChannel !== channel && channel !== this.partBChannel) {
+            if (this.baseChannel !== 15 && this.baseChannel !== channel && channel !== this.partBChannel) {
                 console.log(`[MIDI In] Auto-detected MM2 MIDI Channel: ${channel + 1}`);
                 this.baseChannel = channel;
                 this.saveSettings();
@@ -749,14 +845,188 @@ class MidiManager {
         });
     }
 
+    _cancelAllQueries() {
+        if (this._pendingQuery) {
+            clearTimeout(this._pendingQuery.timer);
+            const resolve = this._pendingQuery.resolve;
+            this._pendingQuery = null;
+            resolve(null);
+        }
+        while (this._queryQueue.length > 0) {
+            const q = this._queryQueue.shift();
+            q.resolve(null);
+        }
+    }
+
+    _runNextQuery() {
+        if (this._pendingQuery || this._queryQueue.length === 0) return;
+        const job = this._queryQueue.shift();
+        if (!this.outPort) {
+            job.resolve(null);
+            this._runNextQuery();
+            return;
+        }
+        const entry = {
+            ...job,
+            replyData: null,
+            hasReply: false,
+            timer: null
+        };
+        this._pendingQuery = entry;
+        const startTimer = () => {
+            entry.timer = setTimeout(() => {
+                if (this._pendingQuery !== entry) return;
+                this._pendingQuery = null;
+                entry.resolve(entry.hasReply ? entry.replyData : null);
+                this._runNextQuery();
+            }, entry.timeoutMs);
+        };
+        startTimer();
+        entry.restartTimer = () => {
+            clearTimeout(entry.timer);
+            startTimer();
+        };
+        const sent = this._sendMidi(
+            new Uint8Array(entry.requestBytes),
+            { type: 'sysex-query', cmd: entry.requestBytes[OFFSET_CMD], bytes: new Uint8Array(entry.requestBytes) },
+            'SysEx query',
+            { warnOnError: true }
+        );
+        if (!sent) {
+            clearTimeout(entry.timer);
+            this._pendingQuery = null;
+            entry.resolve(null);
+            this._runNextQuery();
+        }
+    }
+
+    _enqueueSysExQuery(requestBytes, expectedReplyCmd, timeoutMs = 800, { maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        return new Promise((resolve) => {
+            if (!this.outPort) {
+                resolve(null);
+                return;
+            }
+            this._queryQueue.push({
+                requestBytes,
+                expectedReplyCmd,
+                timeoutMs,
+                busyRetriesLeft: maxBusyRetries,
+                busyRetryDelayMs,
+                resolve
+            });
+            this._runNextQuery();
+        });
+    }
+
+    _handleQueryStatus(statusObj) {
+        const entry = this._pendingQuery;
+        if (!entry) return;
+        clearTimeout(entry.timer);
+        if (statusObj.code === STATUS_BUSY && entry.busyRetriesLeft > 0) {
+            entry.busyRetriesLeft--;
+            entry.hasReply = false;
+            entry.replyData = null;
+            entry.timer = setTimeout(() => {
+                if (this._pendingQuery !== entry || !this.outPort) {
+                    if (this._pendingQuery === entry) {
+                        this._pendingQuery = null;
+                        entry.resolve(null);
+                        this._runNextQuery();
+                    }
+                    return;
+                }
+                entry.restartTimer();
+                this._sendMidi(
+                    new Uint8Array(entry.requestBytes),
+                    { type: 'sysex-query-retry', cmd: entry.requestBytes[OFFSET_CMD], bytes: new Uint8Array(entry.requestBytes) },
+                    'SysEx query retry',
+                    { warnOnError: true }
+                );
+            }, entry.busyRetryDelayMs);
+            return;
+        }
+        this._pendingQuery = null;
+        if (statusObj.code === STATUS_OK && entry.hasReply) {
+            entry.resolve(entry.replyData);
+        } else {
+            entry.resolve(null);
+        }
+        this._runNextQuery();
+    }
+
     /**
-     * Validates, decodes, and emits a complete incoming MM2 SysEx program dump.
+     * Queries installed firmware version via public v3.1 command 0x7F -> 0x3F + STATUS.
+     * Resolves with `{ major, minor, patch, label }` or `null` on timeout/older firmware.
+     */
+    async queryFirmwareId(timeoutMs = 500) {
+        const result = await this._enqueueSysExQuery(SYSEX_QUERY_FW_ID, CMD_FW_ID_REPLY, timeoutMs);
+        if (result) {
+            const profile = (result.major > 3 || (result.major === 3 && result.minor >= 1)) ? 'v3.1' : 'v3.0';
+            this.markHardwareResponsive(true);
+            this.setDetectedFirmware(profile, profile === 'v3.1' ? SYSEX_V3_1_FW_ID : SYSEX_V3_0_FW_ID, result);
+        }
+        return result;
+    }
+
+    /**
+     * Queries all 48 hardware wavetable names via public v3.1 command 0x71 -> 0x31 + STATUS.
+     * Does not interrupt audio. Resolves with `string[48]` or `null`.
+     */
+    async queryWavetableNames(timeoutMs = 1500) {
+        const names = await this._enqueueSysExQuery(SYSEX_QUERY_WT_NAMES, CMD_WT_NAMES_REPLY, timeoutMs);
+        if (names) {
+            this.hardwareWavetableNames = names;
+            this.markHardwareResponsive(true);
+            this.emit('wavetable-names-received', { names });
+        }
+        return names;
+    }
+
+    /**
+     * Validates, decodes, and routes an incoming MM2 SysEx frame (STATUS, FW ID, WT names, or program dump).
      * @param {Uint8Array} data
      */
     handleCompleteSysEx(data) {
+        const statusObj = parseStatusSysEx(data);
+        if (statusObj) {
+            this.emit('status-received', statusObj);
+            this._handleQueryStatus(statusObj);
+            return;
+        }
+
+        const fwId = parseFirmwareIdSysEx(data);
+        if (fwId) {
+            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_FW_ID_REPLY) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = fwId;
+            } else {
+                const profile = (fwId.major > 3 || (fwId.major === 3 && fwId.minor >= 1)) ? 'v3.1' : 'v3.0';
+                this.markHardwareResponsive(true);
+                this.setDetectedFirmware(profile, profile === 'v3.1' ? SYSEX_V3_1_FW_ID : SYSEX_V3_0_FW_ID, fwId);
+            }
+            return;
+        }
+
+        const wtNames = parseWavetableNamesSysEx(data);
+        if (wtNames) {
+            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_WT_NAMES_REPLY) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = wtNames;
+            } else {
+                this.hardwareWavetableNames = wtNames;
+                this.markHardwareResponsive(true);
+                this.emit('wavetable-names-received', { names: wtNames });
+            }
+            return;
+        }
+
         const version = validateSysEx(data);
         if (version > 0) {
-            this.setDetectedFirmware(version, data[OFFSET_FW]);
+            const subVersion = getSysExSubVersion(data);
+            const preserveSemver = this.detectedFirmwareSemver && this.detectedFirmwareProfile === subVersion
+                ? this.detectedFirmwareSemver
+                : null;
+            this.setDetectedFirmware(subVersion || version, data[OFFSET_FW], preserveSemver);
             const normalized = normalizeProgram(data);
             const program = new MM2Program(normalized);
             const targetCmd = normalized[6]; // 1: A, 2: B, 3: Active (every hardware reply uses 0x03)
@@ -774,6 +1044,7 @@ class MidiManager {
                 slot,
                 rawBytes: normalized,
                 version,
+                subVersion,
                 isProbe
             };
             this.emit('program-received', payload);
@@ -784,14 +1055,18 @@ class MidiManager {
     }
 
     /**
-     * Decodes accumulated incoming NRPN MSB/LSB + Data MSB/LSB bytes into a parameter edit.
+     * Decodes accumulated per-channel incoming NRPN MSB/LSB + Data MSB/LSB bytes into a parameter edit.
+     * Applies 7-bit parameters immediately on CC 6; applies 8-bit/14-bit (`long`) parameters only on CC 38.
      * @param {number} channel Zero-based MIDI channel (0-15)
+     * @param {boolean} [isLsb=false] True when triggered by CC 38 (Data Entry LSB)
+     * @param {number} [dataLsb=0] Value of CC 38
      */
-    dispatchIncomingNRPN(channel) {
-        if (this._incomingNrpnMsb === null || this._incomingNrpnLsb === null || this._incomingDataMsb === null) {
+    dispatchIncomingNRPN(channel, isLsb = false, dataLsb = 0) {
+        const state = this._getNrpnState(channel);
+        if (state.msb === null || state.lsb === null || state.dataMsb === null) {
             return;
         }
-        const nrpnNum = (this._incomingNrpnMsb << 7) | this._incomingNrpnLsb;
+        const nrpnNum = (state.msb << 7) | state.lsb;
         const paramDef = this.effectiveFirmwareVersion === 2
             ? V2_NRPN_TO_PARAM.get(nrpnNum)
             : NRPN_TO_PARAM.get(nrpnNum);
@@ -799,9 +1074,17 @@ class MidiManager {
 
         let val;
         if (paramDef.long) {
-            val = (this._incomingDataMsb << 7) | (this._incomingDataLsb || 0);
+            if (!isLsb) return; // Wait for CC 38 before applying 8-bit/14-bit parameters
+            val = (state.dataMsb << 7) | (dataLsb & 127);
         } else {
-            val = this._incomingDataMsb;
+            if (isLsb) return; // Ignore CC 38 for 7-bit parameters
+            val = state.dataMsb;
+        }
+
+        // Translate v3.0 wire modulation source indices into canonical v3.1 numbering
+        if (this.effectiveFirmwareProfile === 'v3.0' && ALL_MOD_SOURCE_KEY_SET.has(paramDef.key) && val >= 4) {
+            const maxVal = paramDef.values ? paramDef.values.length - 1 : 46;
+            val = clamp(val + 2, 0, maxVal);
         }
 
         const slot = this._slotForChannel(channel);
@@ -815,8 +1098,9 @@ class MidiManager {
         });
     }
 
-    /** Zero-based MIDI channel for Part B (`(baseChannel + 1) % 16`). */
+    /** Zero-based MIDI channel for Part B (`(baseChannel + 1) % 16`, or 15 in MPE mode). */
     get partBChannel() {
+        if (this.baseChannel === 15) return 15;
         return (this.baseChannel + 1) & 0x0F;
     }
 
@@ -825,9 +1109,11 @@ class MidiManager {
         return channel === this.partBChannel ? 1 : 0;
     }
 
-    /** Active 0-indexed MIDI channel (`baseChannel + activeSlot` wrapped to 0-15). */
+    /** Active 0-indexed MIDI channel (`baseChannel + activeSlot`, or 0/15 in MPE mode). */
     get targetChannel() {
-        // Channel 0-15 (baseChannel + activeSlot)
+        if (this.baseChannel === 15) {
+            return this.activeSlot === 1 ? 15 : 0;
+        }
         return (this.baseChannel + this.activeSlot) & 0x0F;
     }
 
@@ -891,24 +1177,41 @@ class MidiManager {
         if (!this.liveSync && !force) return false;
 
         const ch = this.targetChannel;
-        const fwVer = this.effectiveFirmwareVersion;
+        const fwProfile = this.effectiveFirmwareProfile;
+        const fwVer = fwProfile === 'v2' ? 2 : 3;
+        let wireVal = value;
 
-        if (fwVer === 2) {
+        if (fwProfile === 'v2') {
             if (paramKey === 'MORPH_KNOB') {
-                const msg = new Uint8Array([MIDI_STATUS_CC | (ch & 0x0F), 70, value & 127]);
-                return this._sendMidi(msg, { type: 'cc', key: paramKey, value, cc: 70, bytes: msg }, 'MIDI CC');
+                const msg = new Uint8Array([MIDI_STATUS_CC | (ch & 0x0F), 70, wireVal & 127]);
+                return this._sendMidi(msg, { type: 'cc', key: paramKey, value: wireVal, cc: 70, bytes: msg }, 'MIDI CC');
             }
             if (V3_ONLY_PARAMS.has(paramKey)) return false;
+            if (ALL_MOD_SOURCE_KEY_SET.has(paramKey)) {
+                if (V3_ONLY_SOURCE_INDICES.has(wireVal)) return false;
+                wireVal = remapV2V3EnumValue('source', wireVal, false);
+            }
+            if ((paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO') && V3_1_ONLY_OSC23_ALGO_INDICES.has(wireVal)) return false;
+            if (paramKey === 'DLY_TYPE' && V3_1_ONLY_DELAY_TYPES.has(wireVal)) return false;
+            if (paramKey === 'ARP_TYPE' && V3_1_ONLY_ARP_TYPES.has(wireVal)) return false;
+        } else if (fwProfile === 'v3.0') {
+            if (ALL_MOD_SOURCE_KEY_SET.has(paramKey)) {
+                if (V3_1_ONLY_SOURCE_INDICES.has(wireVal)) return false;
+                if (wireVal >= 6) wireVal -= 2;
+            }
+            if ((paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO') && V3_1_ONLY_OSC23_ALGO_INDICES.has(wireVal)) return false;
+            if (paramKey === 'DLY_TYPE' && V3_1_ONLY_DELAY_TYPES.has(wireVal)) return false;
+            if (paramKey === 'ARP_TYPE' && V3_1_ONLY_ARP_TYPES.has(wireVal)) return false;
         }
 
         const def = fwVer === 2 ? V2_NRPN_MAP.get(paramKey) : PARAM_MAP.get(paramKey);
         if (!def || def.nrpn === undefined) return false;
 
         const msg = def.long
-            ? MidiManager.buildNRPN14(ch, def.nrpn, value)
-            : MidiManager.buildNRPN7(ch, def.nrpn, value);
+            ? MidiManager.buildNRPN14(ch, def.nrpn, wireVal)
+            : MidiManager.buildNRPN7(ch, def.nrpn, wireVal);
 
-        return this._sendMidi(msg, { type: 'nrpn', key: paramKey, value, bytes: msg }, 'MIDI NRPN');
+        return this._sendMidi(msg, { type: 'nrpn', key: paramKey, value: wireVal, bytes: msg }, 'MIDI NRPN');
     }
 
     /**
@@ -921,11 +1224,11 @@ class MidiManager {
             throw new Error('No MIDI Output port selected');
         }
 
-        const sysex = program.toSysEx(
-            targetSlot,
-            this.effectiveFirmwareVersion,
-            this.detectedFwId ?? SYSEX_V2_FW_ID
-        );
+        const fwProfile = this.effectiveFirmwareProfile;
+        const fwId = fwProfile === 'v2'
+            ? (this.detectedFwId ?? SYSEX_V2_FW_ID)
+            : (fwProfile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
+        const sysex = program.toSysEx(targetSlot, fwProfile, fwId);
         return this._sendMidi(
             sysex,
             { type: 'sysex', name: program.name, bytes: sysex },
@@ -984,6 +1287,9 @@ class MidiManager {
                 this.liveSync = s.liveSync ?? false;
                 this.autoCapture = s.autoCapture ?? true;
                 this.periodicCheck = s.periodicCheck ?? false;
+                this.firmwareOverride = ['auto', 'v3.1', 'v3.0', 'v2'].includes(s.firmwareOverride)
+                    ? s.firmwareOverride
+                    : 'auto';
             }
         } catch (e) {
             console.warn('Failed to parse MIDI settings from localStorage', e);
@@ -1006,7 +1312,8 @@ class MidiManager {
                 baseChannel: this.baseChannel,
                 liveSync: this.liveSync,
                 autoCapture: this.autoCapture,
-                periodicCheck: this.periodicCheck
+                periodicCheck: this.periodicCheck,
+                firmwareOverride: this.firmwareOverride
             };
             window.localStorage.setItem(MidiManager.SETTINGS_KEY, JSON.stringify(s));
         } catch (e) {
