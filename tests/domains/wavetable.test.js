@@ -1,0 +1,122 @@
+/**
+ * Domain Tests: Wavetable Engine, WAV Codec, DSP, and Library
+ */
+MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEqual, runSection }) => {
+    await runSection('\n--- [53] MM2Wavetable Model and Per-Slice Interpolation ---', async () => {
+        const wt = new MM2Wavetable({ name: 'InterpTest\x07\x08XYZ' });
+        assertEqual(wt.name, 'InterpTest', 'Sanitizes non-printable chars and enforces 11-char max');
+        assertEqual(wt.samples.length, MM2_WT_TOTAL_SAMPLES, 'Wavetable buffer is strictly 33 * 512 samples');
+
+        const s0 = new Float32Array(MM2_WT_SAMPLES).fill(0);
+        const s32 = new Float32Array(MM2_WT_SAMPLES).fill(1);
+        wt.setSlice(0, s0);
+        wt.setSlice(32, s32);
+        WavetableEngine.morphSlices(wt, 0, 32, 'linear');
+
+        const at0 = wt.sampleAtShape(0);
+        assertEqual(at0.lowerSlice, 0, 'shape=0 selects slice 0');
+        assert(Math.abs(at0.samples[0] - 0) < 1e-5, 'shape=0 sample matches slice 0');
+
+        const at127 = wt.sampleAtShape(127);
+        assertEqual(at127.lowerSlice, 32, 'shape=127 selects slice 32');
+        assert(Math.abs(at127.samples[0] - 1) < 1e-5, 'shape=127 sample matches slice 32');
+
+        const mid = wt.sampleAtShape(63.5);
+        assert(Math.abs(mid.sliceFloat - 16) < 1e-4, 'shape=63.5 maps to slice 16');
+        assert(Math.abs(mid.samples[0] - 0.5) < 1e-3, 'Linear morph midpoint equals 0.5');
+    });
+
+    await runSection('\n--- [54] RIFF WAV Encode, Decode, and Multi-Format Import ---', async () => {
+        const orig = WavetableEngine.createBlankWavetable('SawMorph', 'basic-morph');
+
+        // 16-bit PCM round-trip
+        const pcm16Bytes = WavetableEngine.encodeWavBuffer(orig, { bitDepth: 16, sampleRate: 44100 });
+        const decoded16 = WavetableEngine.decodeWavBuffer(pcm16Bytes.buffer);
+        assertEqual(decoded16.bitsPerSample, 16, 'Encoded WAV is 16-bit PCM');
+        assertEqual(decoded16.numChannels, 1, 'Encoded WAV is mono');
+        assertEqual(decoded16.samples.length, MM2_WT_TOTAL_SAMPLES, 'Encoded WAV has 16896 samples');
+        let maxDiff16 = 0;
+        for (let i = 0; i < MM2_WT_TOTAL_SAMPLES; i++) {
+            maxDiff16 = Math.max(maxDiff16, Math.abs(decoded16.samples[i] - orig.samples[i]));
+        }
+        assert(maxDiff16 < 1e-3, `16-bit PCM round-trip preserves samples (maxDiff=${maxDiff16.toFixed(6)})`);
+
+        // 32-bit float round-trip
+        const f32Bytes = WavetableEngine.encodeWavBuffer(orig, { bitDepth: 32, sampleRate: 48000 });
+        const decoded32 = WavetableEngine.decodeWavBuffer(f32Bytes.buffer);
+        assertEqual(decoded32.bitsPerSample, 32, 'Encoded WAV is 32-bit float');
+        assertEqual(decoded32.sampleRate, 48000, 'Preserves 48 kHz sample rate');
+        assert(Math.abs(decoded32.samples[100] - orig.samples[100]) < 1e-6, '32-bit float round-trip is exact');
+
+        // Resample Serum-style 64 x 2048 buffer into 33 x 512
+        const serumSamples = new Float32Array(64 * 2048);
+        for (let f = 0; f < 64; f++) {
+            for (let i = 0; i < 2048; i++) {
+                serumSamples[f * 2048 + i] = Math.sin((2 * Math.PI * i) / 2048) * (0.2 + 0.8 * (f / 63));
+            }
+        }
+        const imported = WavetableEngine.convertAudioToMM2Wavetable(serumSamples, {
+            name: 'SerumTest',
+            frameSize: 'auto',
+            removeDc: true,
+            normalize: 'table'
+        });
+        assertEqual(imported.sourceInfo.sourceFrameSize, 2048, 'Auto-detects 2048-sample Serum frame size');
+        assertEqual(imported.sourceInfo.sourceFrames, 64, 'Auto-detects 64 frames');
+        assertEqual(imported.samples.length, MM2_WT_TOTAL_SAMPLES, 'Converted wavetable is 33 x 512');
+    });
+
+    await runSection('\n--- [55] Harmonic DFT/IDFT, Spectral Morph, and DSP Transforms ---', async () => {
+        const sine = WavetableEngine.generateWave('sine');
+        const { mags, phases } = WavetableEngine.computeHarmonics(sine, 16);
+        assert(Math.abs(mags[0] - 1) < 1e-3, 'Fundamental harmonic magnitude of pure sine is ~1');
+        assert(mags[1] < 1e-3, '2nd harmonic of pure sine is ~0');
+
+        const resynth = WavetableEngine.synthesizeFromHarmonics(mags, phases);
+        let maxErr = 0;
+        for (let i = 0; i < MM2_WT_SAMPLES; i++) {
+            maxErr = Math.max(maxErr, Math.abs(resynth[i] - sine[i]));
+        }
+        assert(maxErr < 0.02, `IDFT resynthesis matches original sine (err=${maxErr.toFixed(4)})`);
+
+        const biased = new Float32Array(sine.map(v => v * 0.5 + 0.3));
+        const dcRemoved = WavetableEngine.removeDcOffset(biased);
+        const mean = dcRemoved.reduce((a, b) => a + b, 0) / dcRemoved.length;
+        assert(Math.abs(mean) < 1e-5, 'removeDcOffset centers mean at 0');
+
+        const specWt = WavetableEngine.createBlankWavetable('SpecMorph', 'blank');
+        specWt.setSlice(0, WavetableEngine.generateWave('sine'));
+        specWt.setSlice(32, WavetableEngine.generateWave('saw'));
+        WavetableEngine.morphSlices(specWt, 0, 32, 'spectral');
+        const midSlice = specWt.getSlice(16);
+        const midHarm = WavetableEngine.computeHarmonics(midSlice, 8);
+        assert(midHarm.mags[1] > 0.05, 'Spectral morph introduces intermediate harmonics');
+    });
+
+    await runSection('\n--- [56] WavetableLibrary CRUD and 48-Slot Linking ---', async () => {
+        const lib = new WavetableLibrary();
+        assertEqual(lib.hardwareNames.length, 48, 'Initializes with 48 factory wavetable names');
+        assertEqual(lib.getSlotDisplayName(0), 'Saw Fmt X4', 'Slot 0 defaults to factory name');
+
+        const wt = WavetableEngine.createBlankWavetable('PadTable', 'basic-morph');
+        lib.addWavetable(wt);
+        assertEqual(lib.wavetables.length, 1, 'addWavetable stores wavetable');
+        assertEqual(lib.linkSlot(0, wt.id), true, 'linkSlot links WT01 to wavetable');
+        assertEqual(lib.getLinkedWavetable(0).id, wt.id, 'getLinkedWavetable returns linked table');
+        assertEqual(lib.getSlotDisplayName(0), 'PadTable', 'Linked name overrides factory fallback when offline');
+
+        const hwNames = [...FACTORY_WAVETABLE_NAMES];
+        hwNames[0] = 'HW_SawTbl';
+        lib.setHardwareNames(hwNames);
+        assertEqual(lib.getSlotDisplayName(0), 'HW_SawTbl', 'Live hardware name takes precedence');
+
+        const labels = lib.getOscAlgoLabels();
+        assertEqual(labels.length, 60, 'getOscAlgoLabels returns 12 VA + 48 wavetables');
+        assertEqual(labels[12], 'WT01 · HW_SawTbl', 'Dynamic OSC algo label reflects hardware name');
+
+        const copy = lib.duplicateWavetable(wt.id);
+        assert(copy && copy.id !== wt.id, 'duplicateWavetable creates distinct copy');
+        assertEqual(lib.deleteWavetable(wt.id), true, 'deleteWavetable removes wavetable');
+        assertEqual(lib.getLinkedWavetable(0), null, 'Deleting wavetable unlinks assigned slots');
+    });
+});

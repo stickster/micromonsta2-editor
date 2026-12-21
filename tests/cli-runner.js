@@ -15,6 +15,7 @@ const scriptFiles = [
     'js/mm2-specs.js',
     'js/sysex-parser.js',
     'js/patch-librarian.js',
+    'js/wavetable-engine.js',
     'js/tab-sync.js',
     'js/midi-manager.js',
     'js/ui-controls.js',
@@ -32,6 +33,7 @@ const scriptFiles = [
     'tests/domains/editor-ui-controls.test.js',
     'tests/domains/drag-drop-and-mod.test.js',
     'tests/domains/tab-sync.test.js',
+    'tests/domains/wavetable.test.js',
     'tests/test-suite.js'
 ];
 

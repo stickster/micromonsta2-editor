@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Wavetables:** Add wavetable engine, RIFF WAV codec, DSP, and library storage.
 - **MIDI:** Add v3.1 firmware ID, wavetable name queries, and per-channel NRPN.
 - **Specs:** Add firmware v3.1 specs, SysEx parsers, and v3.0 conversion.
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
