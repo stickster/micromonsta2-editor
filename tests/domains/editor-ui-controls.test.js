@@ -1174,14 +1174,34 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             scaleKbd.destroy();
         }
 
-        // Noise Mute & Solo Badges & Right-of-Knob Placement
+        // Noise knob in main controls grid, Mute & Solo badges below Noise, Phase Reset on left of following row
         const testApp = new App();
         const oscPanel = testApp.createOscillatorPanel(testApp.activeTimbre, () => { });
-        const noiseGroup = oscPanel.querySelector('.osc-noise-group');
-        assert(noiseGroup !== null, 'Noise group exists in oscillator panel footer');
-        assertEqual(noiseGroup.children[0].getAttribute('data-param'), 'MIX_NOISE', 'Noise knob is first child on left');
+        const controlsGrid = oscPanel.querySelector('.osc-controls-grid');
+        assert(controlsGrid !== null, 'Oscillator controls grid exists');
+
+        const osc1Knobs = controlsGrid.querySelector('.osc-knob-group-1');
+        assert(osc1Knobs !== null, 'Osc 1 knob group exists in controls grid');
+        assertEqual(osc1Knobs.children.length, 4, 'Osc 1 knob group holds 4 oscillator knobs');
+
+        const noiseGroup = controlsGrid.querySelector('.osc-noise-group');
+        assert(noiseGroup !== null, 'Noise group exists alongside oscillator knobs in controls grid');
+        assertEqual(noiseGroup.children[0].getAttribute('data-param'), 'MIX_NOISE', 'Noise knob is first child on top');
+        assert(!noiseGroup.children[0].classList.contains('knob-small'), 'Noise knob matches standard knob size');
         const noiseBadges = noiseGroup.children[1];
-        assert(noiseBadges.classList.contains('osc-noise-badges'), 'Noise badges are second child immediately to right of knob');
+        assert(noiseBadges.classList.contains('osc-noise-badges'), 'Noise badges are second child below Noise knob');
+
+        const phaseReset = controlsGrid.querySelector('.osc-phase-reset');
+        assert(phaseReset !== null && phaseReset.getAttribute('data-param') === 'OSC_PHASE_RESET', 'Phase Reset control lives in controls grid following row');
+
+        const oscTabs = oscPanel.querySelectorAll('.btn-osc-tab');
+        const osc2Knobs = controlsGrid.querySelector('.osc-knob-group-2');
+        assertEqual(osc1Knobs.style.display, 'grid', 'Osc 1 knob group is visible by default');
+        assertEqual(osc2Knobs.style.display, 'none', 'Osc 2 knob group is hidden by default');
+        oscTabs[1].click();
+        assertEqual(osc1Knobs.style.display, 'none', 'Switching to Osc 2 hides Osc 1 knob group');
+        assertEqual(osc2Knobs.style.display, 'grid', 'Switching to Osc 2 shows Osc 2 knob group alongside shared Noise');
+        oscTabs[0].click();
 
         const noiseMuteBtn = noiseBadges.querySelector('.btn-mute');
         const noiseSoloBtn = noiseBadges.querySelector('.btn-solo');

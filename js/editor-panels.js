@@ -212,8 +212,9 @@ class EditorPanelBuilder {
         if (oscVisualizers) oscVisualizers[i] = viz;
         pane.appendChild(viz);
 
-        const knobs = document.createElement('div');
-        knobs.className = 'knob-row';
+        const knobGroup = document.createElement('div');
+        knobGroup.className = `osc-knob-group osc-knob-group-${i}`;
+        knobGroup.style.display = (this.app.selectedOsc === i) ? 'grid' : 'none';
         const shapeKnob = createKnob(`OSC${i}_SHAPE`, timbre, (k, v, meta) => {
             if (oscVisualizers && oscVisualizers[i] && oscVisualizers[i].refresh) {
                 oscVisualizers[i].refresh();
@@ -221,18 +222,14 @@ class EditorPanelBuilder {
             if (onChange) onChange(k, v, meta);
         });
         shapeKnobs[i] = shapeKnob;
-        knobs.appendChild(shapeKnob);
-        knobs.appendChild(createKnob(`OSC${i}_TUNE`, timbre, onChange));
-        knobs.appendChild(createKnob(`OSC${i}_FINETUNE`, timbre, onChange));
-        knobs.appendChild(createKnob(`MIX_OSC${i}`, timbre, onChange));
-        pane.appendChild(knobs);
-        return pane;
+        knobGroup.appendChild(shapeKnob);
+        knobGroup.appendChild(createKnob(`OSC${i}_TUNE`, timbre, onChange));
+        knobGroup.appendChild(createKnob(`OSC${i}_FINETUNE`, timbre, onChange));
+        knobGroup.appendChild(createKnob(`MIX_OSC${i}`, timbre, onChange));
+        return { pane, knobGroup };
     }
 
-    _createOscNoiseFooter(timbre, onChange) {
-        const footer = document.createElement('div');
-        footer.className = 'osc-footer-strip';
-
+    _createOscNoiseGroup(timbre, onChange) {
         const noiseGroup = document.createElement('div');
         noiseGroup.className = 'osc-noise-group';
         const noiseBadges = document.createElement('div');
@@ -267,13 +264,10 @@ class EditorPanelBuilder {
 
         noiseBadges.appendChild(noiseMuteBtn);
         noiseBadges.appendChild(noiseSoloBtn);
-        noiseGroup.appendChild(createKnob('MIX_NOISE', timbre, onChange, { small: true }));
+        noiseGroup.appendChild(createKnob('MIX_NOISE', timbre, onChange));
         noiseGroup.appendChild(noiseBadges);
-
-        footer.appendChild(noiseGroup);
-        footer.appendChild(createSelect('OSC_PHASE_RESET', timbre, onChange));
-        footer.refresh = syncNoiseBadges;
-        return footer;
+        noiseGroup.refresh = syncNoiseBadges;
+        return noiseGroup;
     }
 
     createOscillatorPanel(timbre, onChange) {
@@ -315,6 +309,7 @@ class EditorPanelBuilder {
         });
 
         const panes = [];
+        const knobGroups = [];
         const muteBtns = {};
         const soloBtns = {};
         const shapeKnobs = {};
@@ -348,6 +343,12 @@ class EditorPanelBuilder {
                 if (active) this.app._refreshSectionNode(pane);
             });
 
+            knobGroups.forEach((group, i) => {
+                const active = (i + 1 === idx);
+                group.style.display = active ? 'grid' : 'none';
+                if (active) this.app._refreshSectionNode(group);
+            });
+
             for (let n = 1; n <= 3; n++) {
                 if (muteBtns[n]) muteBtns[n].classList.toggle('active', !!this.app.muteState['osc' + n]);
                 if (soloBtns[n]) soloBtns[n].classList.toggle('active', !!this.app.soloState['osc' + n]);
@@ -356,8 +357,11 @@ class EditorPanelBuilder {
             if (oscVisualizers[idx] && oscVisualizers[idx].refresh) oscVisualizers[idx].refresh();
         };
 
+        const controlsGrid = document.createElement('div');
+        controlsGrid.className = 'osc-controls-grid';
+
         for (let i = 1; i <= 3; i++) {
-            const pane = this._createOscPane(i, timbre, onChange, {
+            const { pane, knobGroup } = this._createOscPane(i, timbre, onChange, {
                 updateOscShapeState,
                 updateOscSelection,
                 muteBtns,
@@ -367,10 +371,18 @@ class EditorPanelBuilder {
             });
             body.appendChild(pane);
             panes.push(pane);
+            controlsGrid.appendChild(knobGroup);
+            knobGroups.push(knobGroup);
         }
 
-        const noiseFooter = this._createOscNoiseFooter(timbre, onChange);
-        body.appendChild(noiseFooter);
+        const noiseGroup = this._createOscNoiseGroup(timbre, onChange);
+        controlsGrid.appendChild(noiseGroup);
+
+        const phaseReset = createSelect('OSC_PHASE_RESET', timbre, onChange);
+        phaseReset.classList.add('osc-phase-reset');
+        controlsGrid.appendChild(phaseReset);
+
+        body.appendChild(controlsGrid);
 
         card.refresh = () => {
             this.app._refreshSectionNode(card);
@@ -379,7 +391,7 @@ class EditorPanelBuilder {
                 if (oscVisualizers[n] && oscVisualizers[n].refresh) oscVisualizers[n].refresh();
             });
             updateOscSelection();
-            if (noiseFooter.refresh) noiseFooter.refresh();
+            if (noiseGroup.refresh) noiseGroup.refresh();
         };
 
         [1, 2, 3].forEach(updateOscShapeState);
