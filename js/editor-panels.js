@@ -536,7 +536,6 @@ class EditorPanelBuilder {
         fltSelects.className = 'select-row';
         fltSelects.appendChild(createSelect('FILTER_ALGO', timbre, onChange));
         const fltCharWrap = createSelect('FILTER_CHARACTER', timbre, onChange);
-        fltCharWrap.setAttribute('data-fw-v3-only', 'true');
         fltSelects.appendChild(fltCharWrap);
         flt.body.appendChild(fltSelects);
 
@@ -713,9 +712,6 @@ class EditorPanelBuilder {
             const slotRow = document.createElement('div');
             slotRow.className = 'matrix-slot-row';
             slotRow.setAttribute('data-slot', m);
-            if (m >= 11) {
-                slotRow.setAttribute('data-fw-v3-only', 'true');
-            }
 
             const badge = document.createElement('div');
             badge.className = 'matrix-slot-badge';
@@ -825,16 +821,14 @@ class EditorPanelBuilder {
     _buildChordCard(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
         const chordSec = makeSection('Chord / Scale Engine');
         chordSec.card.classList.add('chord-scaler-card');
-        chordSec.card.setAttribute('data-fw-v3-only', 'true');
 
         const expandedChordControls = [];
         const updateChordExpandState = () => {
             const prog = typeof timbre === 'function' ? timbre() : timbre;
             const expandOn = prog ? prog.getValue('KBD_CHORD_EXPAND') === 1 : false;
-            const isV2 = this.app.midi ? this.app.midi.effectiveFirmwareVersion === 2 : false;
             expandedChordControls.forEach(ctrl => {
                 if (ctrl && ctrl.setDisabled) {
-                    ctrl.setDisabled(isV2 || !expandOn);
+                    ctrl.setDisabled(!expandOn);
                 }
             });
         };
@@ -962,7 +956,6 @@ class EditorPanelBuilder {
         arpControlsRow.appendChild(createKnob('ARP_PTN_LENGTH', timbre, onChange));
         const arpModStack = document.createElement('div');
         arpModStack.className = 'arp-compact-stack';
-        arpModStack.setAttribute('data-fw-v3-only', 'true');
         arpModStack.appendChild(createSelect('ARP_STEPSEQ_DEST', timbre, onChange));
         arpModStack.appendChild(createSelect('ARP_STEPSEQ_POLARITY', timbre, onChange));
         arpControlsRow.appendChild(arpModStack);

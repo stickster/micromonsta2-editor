@@ -255,7 +255,7 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         assertEqual(metaMsgs[0].version, 2, 'extractSysExMessagesWithMeta preserves version 2');
         assertEqual(metaMsgs[0].fwId, 0x10, 'extractSysExMessagesWithMeta preserves fwId 0x10');
 
-        // 4. MidiManager v2 auto-detection, NRPN/CC routing, and disconnect reset
+        // 4. MidiManager v2 outdated-firmware detection, write blocking, and disconnect reset
         const sentMidiPackets = [];
         const v2Midi = new MidiManager();
         v2Midi.outPort = {
@@ -267,55 +267,39 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         v2Midi.baseChannel = 0;
         v2Midi.activeSlot = 0;
 
-        assertEqual(v2Midi.effectiveFirmwareVersion, 3, 'MidiManager defaults to v3 before hardware dump');
+        assertEqual(v2Midi.isUnsupportedFirmware, false, 'MidiManager defaults to supported before hardware dump');
         v2Midi.handleCompleteSysEx(v2Out);
         assertEqual(v2Midi.detectedFirmwareVersion, 2, 'Receiving 176-byte dump sets detectedFirmwareVersion to 2');
         assertEqual(v2Midi.detectedFwId, 0x10, 'Receiving 176-byte dump captures detectedFwId 0x10');
-        assertEqual(v2Midi.effectiveFirmwareVersion, 2, 'effectiveFirmwareVersion switches to 2');
+        assertEqual(v2Midi.isUnsupportedFirmware, true, 'isUnsupportedFirmware switches to true for v2.x');
 
         sentMidiPackets.length = 0;
-        v2Midi.sendProgram(p3, 0);
-        assertEqual(sentMidiPackets[0].length, SYSEX_V2_LEN, 'sendProgram in v2 mode transmits 176-byte SysEx');
+        let v2SendThrew = false;
+        try {
+            v2Midi.sendProgram(p3, 0);
+        } catch (err) {
+            v2SendThrew = err.message.includes('v3.1');
+        }
+        assertEqual(v2SendThrew, true, 'sendProgram throws update-required error on outdated v2 hardware');
+        assertEqual(sentMidiPackets.length, 0, 'sendProgram transmits nothing to outdated v2 hardware');
 
-        sentMidiPackets.length = 0;
-        v2Midi.sendParameter('DRIVE_VOICE', 55, true);
-        assertEqual(sentMidiPackets[0][5], 48, 'v2 sendParameter sends DRIVE_VOICE on NRPN 48');
+        assertEqual(v2Midi.sendParameter('DRIVE_VOICE', 55, true), false, 'sendParameter blocked on outdated v2 hardware');
+        assertEqual(sentMidiPackets.length, 0, 'sendParameter transmits nothing to outdated v2 hardware');
 
-        sentMidiPackets.length = 0;
-        v2Midi.sendParameter('MTX1_AMT', 200, true);
-        assertEqual(sentMidiPackets[0][5], 72, 'v2 sendParameter sends MTX1_AMT on NRPN 72');
-        assertEqual(sentMidiPackets[0].length, 12, 'v2 MTX1_AMT is 14-bit NRPN (12 bytes)');
-
-        sentMidiPackets.length = 0;
-        v2Midi.sendParameter('IFX_EQ', 150, true);
-        assertEqual(sentMidiPackets[0][5], 107, 'v2 sendParameter sends IFX_EQ on NRPN 107');
-
-        sentMidiPackets.length = 0;
-        v2Midi.sendParameter('MORPH_KNOB', 64, true);
-        assertEqual(sentMidiPackets[0][0], 0xB0, 'v2 sendParameter sends MORPH_KNOB as CC on channel 1');
-        assertEqual(sentMidiPackets[0][1], 70, 'v2 sendParameter sends MORPH_KNOB on CC 70');
-        assertEqual(sentMidiPackets[0][2], 64, 'v2 sendParameter sends MORPH_KNOB value 64');
-
-        sentMidiPackets.length = 0;
-        const v3OnlySent = v2Midi.sendParameter('CHORD_TYPE1', 2, true);
-        assertEqual(v3OnlySent, false, 'v2 sendParameter skips v3-only CHORD_TYPE1');
-        assertEqual(sentMidiPackets.length, 0, 'v2 sendParameter transmits nothing for v3-only param');
-
-        // Incoming v2 NRPN decoding
+        // Incoming NRPN ignored while outdated hardware connected
         let receivedV2Param = null;
         v2Midi.on('parameter-received', (ev) => { receivedV2Param = ev; });
         v2Midi.onMidiMessage({ data: new Uint8Array([0xB0, 99, 0]) });
         v2Midi.onMidiMessage({ data: new Uint8Array([0xB0, 98, 48]) });
         v2Midi.onMidiMessage({ data: new Uint8Array([0xB0, 6, 88]) });
-        assertEqual(receivedV2Param && receivedV2Param.paramKey, 'DRIVE_VOICE', 'v2 incoming NRPN 48 decodes as DRIVE_VOICE');
-        assertEqual(receivedV2Param && receivedV2Param.value, 88, 'v2 incoming NRPN 48 decodes value 88');
+        assertEqual(receivedV2Param, null, 'Incoming NRPN ignored on outdated v2 hardware');
 
         // Disconnect resets firmware detection
         v2Midi.setOutputPort(null);
         assertEqual(v2Midi.detectedFirmwareVersion, null, 'Disconnecting port resets detectedFirmwareVersion to null');
-        assertEqual(v2Midi.effectiveFirmwareVersion, 3, 'effectiveFirmwareVersion reverts to 3 on disconnect');
+        assertEqual(v2Midi.isUnsupportedFirmware, false, 'isUnsupportedFirmware reverts to false on disconnect');
 
-        // 5. UI badge and v3-only element adaptation
+        // 5. UI updater badge for outdated v2.x hardware
         if (typeof app !== 'undefined' && app && typeof document !== 'undefined') {
             const origIn = app.midi.inPort;
             const origOut = app.midi.outPort;
@@ -327,15 +311,12 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
             app.midi.permissionError = null;
             app.midi.setDetectedFirmware(2, 0x10);
             const badge = document.getElementById('fw-version-badge');
-            assertEqual(badge && badge.textContent, 'FW v2.x', 'Header badge shows FW v2.x when v2 detected');
+            assertEqual(badge && badge.textContent, 'FW v2.x · Update', 'Header badge shows FW v2.x · Update when v2 detected');
             assertEqual(badge && badge.getAttribute('href'), 'https://www.audiothingies.com/tools/micromonsta2_updater/', 'FW v2.x badge links to updater');
-            assertEqual(badge && badge.title, 'Update firmware', 'FW v2.x badge tooltip says Update firmware');
-            const v3Els = document.querySelectorAll('[data-fw-v3-only="true"]');
-            assert(v3Els.length > 0 && Array.from(v3Els).every(el => el.classList.contains('fw-v3-only-hidden')), 'All v3-only UI elements are hidden in v2.x mode');
+            assertEqual(badge && badge.title, 'Update firmware on audiothingies.com', 'FW v2.x badge tooltip prompts update');
             app.midi.setDetectedFirmware(null, null);
-            assertEqual(badge && badge.textContent, 'FW v3.x', 'Header badge reverts to FW v3.x when detection resets');
-            assert(badge && !badge.hasAttribute('href'), 'FW v3.x badge is not clickable (no href)');
-            assert(Array.from(v3Els).every(el => !el.classList.contains('fw-v3-only-hidden')), 'v3-only UI elements are visible again in v3.x mode');
+            assertEqual(badge && badge.textContent, 'FW v3.1+', 'Header badge reverts to FW v3.1+ when detection resets');
+            assert(badge && !badge.hasAttribute('href'), 'FW v3.1+ badge is not clickable (no href)');
             app.midi.inPort = origIn;
             app.midi.outPort = origOut;
             app.midi.hardwareResponsive = origResp;

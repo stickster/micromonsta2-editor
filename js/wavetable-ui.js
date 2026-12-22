@@ -170,7 +170,6 @@ class WavetableUI {
         note.appendChild(makeSpan('. Slots are grouped in 4-slot flash blocks.'));
         body.appendChild(note);
 
-        const isV31 = this.app ? this.app.isFirmwareV31 : true;
         const grid = document.createElement('div');
         grid.className = 'wt-slot-grid';
 
@@ -190,19 +189,16 @@ class WavetableUI {
                 const linked = this.library ? this.library.getLinkedWavetable(slotIdx) : null;
                 const displayName = this.library ? this.library.getSlotDisplayName(slotIdx) : '';
                 const hwName = this.library && this.library.hasHardwareNames ? this.library.hardwareNames[slotIdx] : '';
-                const v31Only = slotIdx >= 8;
                 const nameDiffers = !!(linked && hwName && linked.name !== hwName);
 
                 const tile = document.createElement('button');
                 tile.type = 'button';
                 tile.className = 'wt-slot-tile' +
                     (slotIdx === this.selectedSlot ? ' active' : '') +
-                    (linked ? ' linked' : '') +
-                    (v31Only && !isV31 ? ' fw-v31-dimmed' : '');
+                    (linked ? ' linked' : '');
                 tile.setAttribute('data-wt-slot', String(slotIdx));
                 tile.title = `WT${String(slotIdx + 1).padStart(2, '0')} · ${displayName}` +
-                    (linked ? ' (Linked local WAV)' : ' (No local WAV linked)') +
-                    (v31Only && !isV31 ? ' — v3.1 only' : '');
+                    (linked ? ' (Linked local WAV)' : ' (No local WAV linked)');
 
                 const top = document.createElement('div');
                 top.className = 'wt-slot-top';

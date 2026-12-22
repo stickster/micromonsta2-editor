@@ -154,6 +154,7 @@ class App {
         this._syncActionRequireVerified = false;
         this._checkingLiveSync = false;
         this._pendingPortTest = null;
+        this._hasPromptedUnsupportedFirmware = false;
         this._paramControlMap = new Map();
         this._shortcutsDialogOpen = false;
         this._globalShortcutsAttached = false;
@@ -230,33 +231,8 @@ class App {
         );
     }
 
-    get firmwareProfile() {
-        return this.midi ? this.midi.effectiveFirmwareProfile : 'v3.1';
-    }
-
-    get firmwareVersion() {
-        return this.midi ? this.midi.effectiveFirmwareVersion : 3;
-    }
-
-    get isFirmwareV2() {
-        return this.firmwareVersion === 2;
-    }
-
-    get isFirmwareV31() {
-        return this.firmwareProfile === 'v3.1';
-    }
-
-    get isFirmwareV30() {
-        return this.firmwareProfile === 'v3.0';
-    }
-
-    _getExportFirmwareInfo() {
-        const fwVer = this.firmwareVersion;
-        const fwProfile = this.firmwareProfile;
-        const fwId = fwProfile === 'v2'
-            ? ((this.midi && this.midi.detectedFwId !== null) ? this.midi.detectedFwId : SYSEX_V2_FW_ID)
-            : (fwProfile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
-        return { fwVer, fwProfile, fwId };
+    get isUnsupportedFirmware() {
+        return !!(this.midi && this.midi.isUnsupportedFirmware);
     }
 
     get syncIdleStatus() {
@@ -440,6 +416,9 @@ class App {
         this._refreshMidiUI();
 
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
+        if (!hasBothPorts) {
+            this._hasPromptedUnsupportedFirmware = false;
+        }
         if (hasBothPorts && !this._hadBothPortsConnected) {
             this._hadBothPortsConnected = true;
             this.resetAuditionLatch();
@@ -510,14 +489,20 @@ class App {
         // Firmware Detection Listener
         this.midi.on('firmware-detected', ({ detectedVersion, profile, semver }) => {
             this.updateFirmwareUI();
-            if (detectedVersion === 2) {
-                this.showNotification('Firmware v2.x detected: adapted UI, SysEx (176-byte), and v2 NRPNs.', 'info');
-            } else if (profile === 'v3.0' && this.midi.detectedFirmwareProfile === 'v3.0') {
-                this.showNotification('Firmware v3.0 detected: adapted UI and NRPN source translation.', 'info');
+            if (!this.midi.detectedFirmwareProfile && !this.midi.detectedFirmwareVersion) {
+                this._hasPromptedUnsupportedFirmware = false;
+            } else if (this.isUnsupportedFirmware) {
+                if (this.midi.liveSync) {
+                    this._setLiveSyncState(false);
+                }
+                if (!this._hasPromptedUnsupportedFirmware && !this.isFollowerTab) {
+                    this._hasPromptedUnsupportedFirmware = true;
+                    this._promptUnsupportedFirmware(profile || (detectedVersion === 2 ? 'v2' : 'v3.0'));
+                }
             } else if (semver && semver.label) {
                 this.showNotification(`Firmware v${semver.label} detected.`, 'info');
             }
-            if (this.tabSync && this.tabSync.isLeader) {
+            if (this.tabSync && this.tabSync.isLeader && typeof this.tabSync.broadcast === 'function') {
                 this.tabSync.broadcast('FIRMWARE_STATE_CHANGED', { profile, semver: semver || null });
             }
         });
@@ -534,7 +519,7 @@ class App {
                 if (this.currentView === 'wavetables' && this.wavetableUI) {
                     this.wavetableUI.render();
                 }
-                if (this.tabSync) {
+                if (this.tabSync && typeof this.tabSync.broadcast === 'function') {
                     this.tabSync.broadcast('WAVETABLES_CHANGED', {
                         names: this.wavetableLibrary.hasHardwareNames ? this.wavetableLibrary.hardwareNames : null
                     });
@@ -792,8 +777,10 @@ class App {
         if (linkState) linkState.textContent = label;
 
         const fwEl = document.getElementById('settings-fw-value');
+        const fwUpdateLink = document.getElementById('settings-fw-update-link');
+        const hasHardware = this.isConnectionGood;
+        const isOutdated = this.isUnsupportedFirmware;
         if (fwEl) {
-            const hasHardware = this.isConnectionGood;
             if (!hasHardware) {
                 fwEl.textContent = '—';
                 if (fwEl.classList) {
@@ -801,19 +788,22 @@ class App {
                     fwEl.classList.toggle('settings-fw-unknown', true);
                 }
             } else {
-                const fwLabel = this.isFirmwareV2
+                const isV2 = this.midi && (this.midi.detectedFirmwareProfile === 'v2' || this.midi.detectedFirmwareVersion === 2);
+                const semver = this.midi && this.midi.detectedFirmwareSemver;
+                const fwLabel = isV2
                     ? 'FW v2.x'
-                    : (this.isFirmwareV30
+                    : (this.midi && this.midi.detectedFirmwareProfile === 'v3.0'
                         ? 'FW v3.0'
-                        : (this.midi && this.midi.detectedFirmwareSemver && this.midi.detectedFirmwareSemver.label
-                            ? `FW v${this.midi.detectedFirmwareSemver.label}`
-                            : 'FW v3.x'));
+                        : (semver && semver.label ? `FW v${semver.label}` : 'FW v3.1+'));
                 fwEl.textContent = fwLabel;
                 if (fwEl.classList) {
-                    fwEl.classList.toggle('settings-fw-v2', !!this.isFirmwareV2);
+                    fwEl.classList.toggle('settings-fw-v2', isOutdated);
                     fwEl.classList.toggle('settings-fw-unknown', false);
                 }
             }
+        }
+        if (fwUpdateLink && fwUpdateLink.classList) {
+            fwUpdateLink.classList.toggle('settings-fw-update-hidden', !(hasHardware && isOutdated));
         }
 
         const baseCh = Number(this.midi.baseChannel) || 0;
@@ -894,7 +884,7 @@ class App {
         if (!this.midi || !this.midi.inPort || !this.midi.outPort || this.isFollowerTab) return;
         if (this.midi.detectedFirmwareSemver) return;
         const semver = await this.midi.queryFirmwareId(500);
-        if (semver && this.midi.detectedFirmwareProfile === 'v3.1') {
+        if (semver && !this.isUnsupportedFirmware) {
             await this.midi.queryWavetableNames(1500);
         }
     }
@@ -1465,22 +1455,35 @@ class App {
         });
     }
 
+    _promptUnsupportedFirmware(profile = null) {
+        const effectiveProfile = profile || (this.midi && this.midi.detectedFirmwareProfile) ||
+            ((this.midi && this.midi.detectedFirmwareVersion === 2) ? 'v2' : 'v3.0');
+        const verLabel = effectiveProfile === 'v2' ? 'v2.x' : 'v3.0';
+        const msg = `MicroMonsta 2 firmware ${verLabel} was detected. This editor requires firmware v3.1 or newer for live editing and hardware sync. Update your synth using the official Audiothingies Firmware Updater. Legacy v2.x and v3.0 .syx patches can still be imported and converted locally.`;
+        const dlg = typeof document !== 'undefined' ? document.getElementById('fw-update-required-dialog') : null;
+        if (dlg) {
+            this._openDialog('fw-update-required-dialog', null, null, {
+                'fw-update-dialog-desc': msg
+            });
+        } else {
+            this.showNotification(msg, 'warning');
+        }
+    }
+
     _updateFirmwareBadge() {
         if (typeof document === 'undefined') return;
         const badge = document.getElementById('fw-version-badge');
         if (!badge) return;
 
         const hasHardware = this.isConnectionGood;
-        const override = (this.midi && this.midi.firmwareOverride) || 'auto';
-        const showOverride = !hasHardware && override !== 'auto';
         if (badge.classList) {
-            badge.classList.toggle('fw-badge-hidden', !hasHardware && !showOverride);
+            badge.classList.toggle('fw-badge-hidden', !hasHardware);
         }
 
-        if (!hasHardware && !showOverride) {
+        if (!hasHardware) {
             badge.textContent = '';
             if (badge.classList) {
-                badge.classList.remove('fw-v2', 'fw-v3', 'fw-v30', 'fw-v31', 'fw-override');
+                badge.classList.remove('fw-v2', 'fw-v3', 'fw-v30', 'fw-v31', 'fw-outdated');
             }
             if (typeof badge.removeAttribute === 'function') {
                 badge.removeAttribute('href');
@@ -1491,39 +1494,25 @@ class App {
             return;
         }
 
-        if (showOverride) {
-            badge.textContent = `${override === 'v2' ? 'v2.x' : override} Mode`;
-            if (badge.classList) {
-                badge.classList.remove('fw-v2', 'fw-v3', 'fw-v30', 'fw-v31');
-                badge.classList.add('fw-override');
-            }
-            if (typeof badge.removeAttribute === 'function') {
-                badge.removeAttribute('href');
-                badge.removeAttribute('target');
-                badge.removeAttribute('rel');
-            }
-            badge.title = 'Offline firmware mode override (change in Settings)';
-            return;
-        }
-
-        const isV2 = this.isFirmwareV2;
-        const isV30 = this.isFirmwareV30;
+        const isOutdated = this.isUnsupportedFirmware;
+        const isV2 = this.midi && (this.midi.detectedFirmwareProfile === 'v2' || this.midi.detectedFirmwareVersion === 2);
+        const isV30 = this.midi && this.midi.detectedFirmwareProfile === 'v3.0';
         const semver = this.midi && this.midi.detectedFirmwareSemver;
         badge.textContent = isV2
-            ? 'FW v2.x'
-            : (isV30 ? 'FW v3.0' : (semver && semver.label ? `FW v${semver.label}` : 'FW v3.x'));
+            ? 'FW v2.x · Update'
+            : (isV30 ? 'FW v3.0 · Update' : (semver && semver.label ? `FW v${semver.label}` : 'FW v3.1+'));
         if (badge.classList) {
-            badge.classList.remove('fw-override');
-            badge.classList.toggle('fw-v2', isV2);
-            badge.classList.toggle('fw-v30', isV30);
-            badge.classList.toggle('fw-v31', !isV2 && !isV30 && !!(semver && semver.label));
-            badge.classList.toggle('fw-v3', !isV2);
+            badge.classList.toggle('fw-v2', !!isV2);
+            badge.classList.toggle('fw-v30', !!isV30);
+            badge.classList.toggle('fw-outdated', !!isOutdated);
+            badge.classList.toggle('fw-v31', !isOutdated);
+            badge.classList.toggle('fw-v3', !isOutdated);
         }
-        if (isV2 || isV30) {
+        if (isOutdated) {
             badge.setAttribute('href', 'https://www.audiothingies.com/tools/micromonsta2_updater/');
             badge.setAttribute('target', '_blank');
             badge.setAttribute('rel', 'noopener noreferrer');
-            badge.title = 'Update firmware';
+            badge.title = 'Update firmware on audiothingies.com';
         } else {
             if (typeof badge.removeAttribute === 'function') {
                 badge.removeAttribute('href');
@@ -1531,76 +1520,15 @@ class App {
                 badge.removeAttribute('rel');
             }
             badge.title = semver && semver.label
-                ? `MicroMonsta 2 firmware v${semver.label} (216-byte SysEx and v3.1 NRPNs)`
-                : 'MicroMonsta 2 firmware v3.x mode (216-byte SysEx and v3 NRPNs)';
+                ? `MicroMonsta 2 firmware v${semver.label}`
+                : 'MicroMonsta 2 firmware v3.1+';
         }
     }
 
     updateFirmwareUI() {
         if (typeof document === 'undefined') return;
-        const isV2 = this.isFirmwareV2;
-        const isV31 = this.isFirmwareV31;
-
         this._updateFirmwareBadge();
-
-        document.querySelectorAll('[data-fw-v3-only="true"]').forEach(el => {
-            el.classList.toggle('fw-v3-only-hidden', isV2);
-            if (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'BUTTON') {
-                el.disabled = isV2;
-            } else {
-                el.querySelectorAll('select, input, button').forEach(ctrl => {
-                    ctrl.disabled = isV2;
-                });
-            }
-        });
-
-        const toggleOptions = (selector, excludedSet, active = true) => {
-            document.querySelectorAll(selector).forEach(selectEl => {
-                for (const opt of (selectEl.options || selectEl.children || [])) {
-                    const idx = Number(opt.value);
-                    const hide = active && excludedSet.has(idx);
-                    opt.hidden = hide;
-                    opt.disabled = hide;
-                }
-            });
-        };
-
-        const toggleCombinedSourceOptions = (selector) => {
-            document.querySelectorAll(selector).forEach(selectEl => {
-                for (const opt of (selectEl.options || selectEl.children || [])) {
-                    const idx = Number(opt.value);
-                    const hide = (isV2 && V3_ONLY_SOURCE_INDICES.has(idx)) ||
-                        (!isV2 && !isV31 && V3_1_ONLY_SOURCE_INDICES.has(idx));
-                    opt.hidden = hide;
-                    opt.disabled = hide;
-                }
-            });
-        };
-
-        toggleCombinedSourceOptions('[data-param$="_SRC"] select, [data-param="LAG_SRC1"] select, [data-param^="MULT_"] select');
-        toggleOptions('[data-param$="_DST"] select', V3_ONLY_DEST_INDICES, isV2);
-        toggleOptions('[data-param^="LAY_POT"] select, [data-param^="LAY_ENC"] select', V3_ONLY_ASSIGN_INDICES, isV2);
-        toggleOptions('[data-param="OSC2_ALGO"] select, [data-param="OSC3_ALGO"] select', V3_1_ONLY_OSC23_ALGO_INDICES, !isV31);
-        for (const oscKey of ['OSC2_ALGO', 'OSC3_ALGO']) {
-            const ctrl = (this._paramControlMap && this._paramControlMap.get(oscKey)) ||
-                document.querySelector(`[data-param="${oscKey}"]`);
-            if (ctrl && typeof ctrl.setFirmwareV31 === 'function') {
-                ctrl.setFirmwareV31(isV31);
-            }
-        }
-        toggleOptions('[data-param="DLY_TYPE"] select', V3_1_ONLY_DELAY_TYPES, !isV31);
-        toggleOptions('[data-param="ARP_TYPE"] select', V3_1_ONLY_ARP_TYPES, !isV31);
-
-        const selFwMode = document.getElementById('settings-fw-mode');
-        if (selFwMode && this.midi) {
-            selFwMode.value = this.midi.firmwareOverride || 'auto';
-        }
-
-        const chordCard = document.querySelector('.chord-scaler-card');
-        if (chordCard && chordCard.refresh) chordCard.refresh();
-        if (this.currentView === 'wavetables' && this.wavetableUI) {
-            this.wavetableUI.render();
-        }
+        this.updateLiveSyncUI();
         this.updateSettingsTelemetry();
     }
 
@@ -2057,8 +1985,7 @@ class App {
      */
     _findFirstEmptyMtxSlot(prog) {
         if (!prog) return null;
-        const maxSlots = this.isFirmwareV2 ? 10 : 12;
-        for (let m = 1; m <= maxSlots; m++) {
+        for (let m = 1; m <= 12; m++) {
             if (prog.getValue(`MTX${m}_SRC`) === 0 && prog.getValue(`MTX${m}_DST`) === 0) {
                 return m;
             }
@@ -2307,6 +2234,10 @@ class App {
                 return;
             }
             if (!(this.midi && this.midi.liveSync)) {
+                if (this.isUnsupportedFirmware) {
+                    this._promptUnsupportedFirmware();
+                    return;
+                }
                 if (this._checkingLiveSync) return;
                 this._checkingLiveSync = true;
                 try {
@@ -2371,12 +2302,9 @@ class App {
                     clearUndo: true,
                     setOriginalSnapshot: true
                 });
-                const incompat = this.isFirmwareV2 ? detectV3Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] };
-                if (incompat.hasIncompatibilities) {
-                    this.showNotification(
-                        `Loaded v3 patch "${this.activeTimbre.name}" in v2.x mode. Omitted on v2.x send/export: ${incompat.reasons.join(', ')}`,
-                        'warning'
-                    );
+                const isLegacy = msgs[0].version === 2 || msgs[0].subVersion === 'v3.0';
+                if (isLegacy) {
+                    this.showNotification(`Loaded and upgraded legacy program "${this.activeTimbre.name}" to v3.1 from ${file.name}`, 'info');
                 } else {
                     this.showNotification(`Loaded program "${this.activeTimbre.name}" from ${file.name}`, 'success');
                 }
@@ -2411,8 +2339,7 @@ class App {
     exportPartSysEx(slot = this.activeSlot) {
         const timbre = this.getTimbre(slot);
         if (!timbre || !this.librarian) return false;
-        const { fwProfile, fwId } = this._getExportFirmwareInfo();
-        this.librarian.exportProgramFile(timbre, null, fwProfile, fwId);
+        this.librarian.exportProgramFile(timbre);
         return true;
     }
 
@@ -2563,37 +2490,26 @@ class App {
             return false;
         }
 
+        if (this.isUnsupportedFirmware) {
+            this._promptUnsupportedFirmware();
+            return false;
+        }
+
         const slotLabel = this.activeSlot === 0 ? 'Layer A' : 'Layer B';
         const progName = this.activeTimbre.name;
-        const incompat = this.isFirmwareV2
-            ? detectV3Incompatibilities(this.activeTimbre)
-            : (this.isFirmwareV30 ? detectV31Incompatibilities(this.activeTimbre) : { hasIncompatibilities: false, reasons: [] });
 
-        const confirmed = await this._promptPushConfirm(progName, slotLabel, this.midi.outPort.name, incompat);
+        const confirmed = await this._promptPushConfirm(progName, slotLabel, this.midi.outPort.name);
         if (!confirmed) return false;
 
         const sent = this._sendActiveProgramToHardware();
         if (sent) {
-            this.showNotification(`Successfully sent "${progName}" to MM2 ${slotLabel}!`, 'success');
+            this.showNotification(`Successfully sent "${progName}" to MM2 ${slotLabel}`, 'success');
         }
         return sent;
     }
 
-    async _promptPushConfirm(progName, slotLabel, portName, incompat) {
-        const result = await this._openDialog('push-confirm-dialog', () => {
-            const incompatEl = document.getElementById('push-confirm-incompat');
-            if (incompatEl) {
-                if (incompat && incompat.hasIncompatibilities) {
-                    const fwLabel = this.isFirmwareV2 ? 'Firmware v2.x' : 'Firmware v3.0';
-                    const featLabel = this.isFirmwareV2 ? 'v3-only' : 'v3.1-only';
-                    incompatEl.textContent = `${fwLabel} Note: The following ${featLabel} features will be omitted: ${incompat.reasons.join(', ')}.`;
-                    incompatEl.style.display = '';
-                } else {
-                    incompatEl.textContent = '';
-                    incompatEl.style.display = 'none';
-                }
-            }
-        }, null, {
+    async _promptPushConfirm(progName, slotLabel, portName) {
+        const result = await this._openDialog('push-confirm-dialog', null, null, {
             'push-confirm-desc': `Send program "${progName}" to MicroMonsta 2 (${slotLabel}) via port "${portName}"? This will overwrite the active edit buffer on the synth.`
         });
         return result === 'confirm';
@@ -2940,15 +2856,6 @@ class App {
                 this.midi.baseChannel = parseInt(selChan.value, 10);
                 this.midi.saveSettings();
                 this.updateSettingsTelemetry();
-            };
-        }
-
-        const selFwMode = document.getElementById('settings-fw-mode');
-        if (selFwMode) {
-            selFwMode.value = this.midi.firmwareOverride || 'auto';
-            selFwMode.onchange = () => {
-                this.midi.setFirmwareOverride(selFwMode.value);
-                this.updateFirmwareUI();
             };
         }
 

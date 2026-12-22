@@ -46,16 +46,6 @@ class LibrarianUI {
         return dest;
     }
 
-    _getExportFirmwareInfo() {
-        const midi = this.app.midi;
-        const fwProfile = midi ? midi.effectiveFirmwareProfile : 'v3.1';
-        return {
-            fwVer: midi ? midi.effectiveFirmwareVersion : 3,
-            fwProfile,
-            fwId: midi && midi.detectedFwId !== null ? midi.detectedFwId : SYSEX_V2_FW_ID
-        };
-    }
-
     _clearSelection() {
         this.selectedProgIndices.clear();
         this._lastSelectedProgIndex = null;
@@ -326,8 +316,7 @@ class LibrarianUI {
         const btnExportBank = document.getElementById('btn-export-bank');
         if (btnExportBank) {
             btnExportBank.onclick = async () => {
-                const { fwProfile, fwId } = this._getExportFirmwareInfo();
-                if (!this.app.librarian.exportBankFile(this.app.librarian.activeBankIndex, null, fwProfile, fwId)) {
+                if (!this.app.librarian.exportBankFile(this.app.librarian.activeBankIndex)) {
                     await this.app._alertDialog({
                         title: 'Empty Bank',
                         description: 'Current bank is empty.'
@@ -342,29 +331,20 @@ class LibrarianUI {
             btnImportBank.onclick = () => bankFileInput.click();
             bankFileInput.onchange = () => this.app._readSysExFile(bankFileInput, async (msgs) => {
                 const count = msgs.length;
-                const { fwVer, fwProfile } = this._getExportFirmwareInfo();
-                let incompatCount = 0;
+                let upgradedCount = 0;
                 for (const item of msgs) {
                     const prog = new MM2Program(item.bytes);
                     this.app.librarian.activeBank.addProgram(prog);
-                    if (fwVer === 2 && item.version === 3 && detectV3Incompatibilities(prog).hasIncompatibilities) {
-                        incompatCount++;
-                    } else if (fwProfile === 'v3.0' && detectV31Incompatibilities(prog).hasIncompatibilities) {
-                        incompatCount++;
+                    if (item.version === 2 || item.subVersion === 'v3.0') {
+                        upgradedCount++;
                     }
                 }
                 await this.app.librarian.saveAllBanks();
                 this.renderLibrarianBank();
-                if (incompatCount > 0) {
-                    const label = fwVer === 2 ? 'v2.x' : 'v3.0';
-                    const featureLabel = fwVer === 2 ? 'v3-only' : 'v3.1-only';
-                    this.app.showNotification(
-                        `Imported ${count} patches into "${this.app.librarian.activeBank.name}". Warning: ${incompatCount} patch(es) use ${featureLabel} features that will be omitted in ${label} mode.`,
-                        'warning'
-                    );
-                } else {
-                    this.app.showNotification(`Imported ${count} patches into "${this.app.librarian.activeBank.name}"`, 'success');
-                }
+                const suffix = upgradedCount > 0
+                    ? ` (upgraded ${upgradedCount} legacy ${upgradedCount === 1 ? 'patch' : 'patches'} to v3.1)`
+                    : '';
+                this.app.showNotification(`Imported ${count} patches into "${this.app.librarian.activeBank.name}"${suffix}`, 'success');
             });
         }
 
@@ -960,8 +940,7 @@ class LibrarianUI {
         }
 
         row.querySelector('[data-action="export"]').onclick = () => {
-            const { fwProfile, fwId } = this._getExportFirmwareInfo();
-            this.app.librarian.exportProgramFile(program, null, fwProfile, fwId);
+            this.app.librarian.exportProgramFile(program);
         };
 
         row.querySelector('[data-action="delete"]').onclick = async () => {

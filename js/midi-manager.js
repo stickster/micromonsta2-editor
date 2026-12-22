@@ -26,10 +26,9 @@ class MidiManager {
         this.isLeader = true; // Elected leader runs periodic hardware polling
         this.lastFetchedSlot = 0; // Tracks most recently requested slot (0=Part A, 1=Part B)
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
-        this.detectedFirmwareVersion = null; // null: undetected (defaults to 3), 2: v2.x, 3: v3.x
+        this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
         this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
-        this.firmwareOverride = 'auto';      // 'auto' | 'v3.1' | 'v3.0' | 'v2'
         this.detectedFwId = null; // Raw OFFSET_FW byte from hardware SysEx dump
         this.hardwareWavetableNames = null;  // string[48] | null from 0x71/0x31 query
         this.permissionError = null;
@@ -282,51 +281,11 @@ class MidiManager {
         this._bindPort('output', portId);
     }
 
-    /** Effective firmware profile ('v3.1' | 'v3.0' | 'v2'). Defaults to 'v3.1' offline. */
-    get effectiveFirmwareProfile() {
-        if (this.firmwareOverride && this.firmwareOverride !== 'auto') {
-            return this.firmwareOverride;
-        }
-        if (this.detectedFirmwareProfile) {
-            return this.detectedFirmwareProfile;
-        }
-        if (this.detectedFirmwareVersion === 2) {
-            return 'v2';
-        }
-        return 'v3.1';
-    }
-
-    /** Effective firmware version (`2` or `3`, defaulting to `3` before detection). */
-    get effectiveFirmwareVersion() {
-        return this.effectiveFirmwareProfile === 'v2' ? 2 : 3;
-    }
-
-    get isV31() {
-        return this.effectiveFirmwareProfile === 'v3.1';
-    }
-
-    get isV30() {
-        return this.effectiveFirmwareProfile === 'v3.0';
-    }
-
-    /** Sets the manual firmware profile override ('auto' | 'v3.1' | 'v3.0' | 'v2'). */
-    setFirmwareOverride(profile) {
-        const valid = ['auto', 'v3.1', 'v3.0', 'v2'];
-        const next = valid.includes(profile) ? profile : 'auto';
-        const changed = this.firmwareOverride !== next;
-        this.firmwareOverride = next;
-        this.saveSettings();
-        if (changed) {
-            this.emit('firmware-detected', {
-                version: this.effectiveFirmwareVersion,
-                profile: this.effectiveFirmwareProfile,
-                detectedVersion: this.detectedFirmwareVersion,
-                detectedProfile: this.detectedFirmwareProfile,
-                semver: this.detectedFirmwareSemver,
-                fwId: this.detectedFwId,
-                override: this.firmwareOverride
-            });
-        }
+    /** True when connected hardware reports firmware older than v3.1 (v2.x or v3.0). */
+    get isUnsupportedFirmware() {
+        return this.detectedFirmwareProfile === 'v2' ||
+            this.detectedFirmwareProfile === 'v3.0' ||
+            this.detectedFirmwareVersion === 2;
     }
 
     /**
@@ -374,13 +333,12 @@ class MidiManager {
 
         if (changed) {
             this.emit('firmware-detected', {
-                version: this.effectiveFirmwareVersion,
-                profile: this.effectiveFirmwareProfile,
+                version: this.detectedFirmwareVersion ?? 3,
+                profile: this.detectedFirmwareProfile ?? 'v3.1',
                 detectedVersion: this.detectedFirmwareVersion,
                 detectedProfile: this.detectedFirmwareProfile,
                 semver: this.detectedFirmwareSemver,
-                fwId: this.detectedFwId,
-                override: this.firmwareOverride
+                fwId: this.detectedFwId
             });
         }
     }
@@ -1000,9 +958,12 @@ class MidiManager {
                 this._pendingQuery.hasReply = true;
                 this._pendingQuery.replyData = fwId;
             } else {
-                const profile = (fwId.major > 3 || (fwId.major === 3 && fwId.minor >= 1)) ? 'v3.1' : 'v3.0';
+                const profile = fwId.major < 3
+                    ? 'v2'
+                    : ((fwId.major === 3 && fwId.minor < 1) ? 'v3.0' : 'v3.1');
                 this.markHardwareResponsive(true);
-                this.setDetectedFirmware(profile, profile === 'v3.1' ? SYSEX_V3_1_FW_ID : SYSEX_V3_0_FW_ID, fwId);
+                const replyFwId = profile === 'v2' ? SYSEX_V2_FW_ID : (profile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
+                this.setDetectedFirmware(profile, replyFwId, fwId);
             }
             return;
         }
@@ -1066,10 +1027,9 @@ class MidiManager {
         if (state.msb === null || state.lsb === null || state.dataMsb === null) {
             return;
         }
+        if (this.isUnsupportedFirmware) return;
         const nrpnNum = (state.msb << 7) | state.lsb;
-        const paramDef = this.effectiveFirmwareVersion === 2
-            ? V2_NRPN_TO_PARAM.get(nrpnNum)
-            : NRPN_TO_PARAM.get(nrpnNum);
+        const paramDef = NRPN_TO_PARAM.get(nrpnNum);
         if (!paramDef) return;
 
         let val;
@@ -1079,12 +1039,6 @@ class MidiManager {
         } else {
             if (isLsb) return; // Ignore CC 38 for 7-bit parameters
             val = state.dataMsb;
-        }
-
-        // Translate v3.0 wire modulation source indices into canonical v3.1 numbering
-        if (this.effectiveFirmwareProfile === 'v3.0' && ALL_MOD_SOURCE_KEY_SET.has(paramDef.key) && val >= 4) {
-            const maxVal = paramDef.values ? paramDef.values.length - 1 : 46;
-            val = clamp(val + 2, 0, maxVal);
         }
 
         const slot = this._slotForChannel(channel);
@@ -1175,43 +1129,17 @@ class MidiManager {
     sendParameter(paramKey, value, force = false) {
         if (!this.outPort) return false;
         if (!this.liveSync && !force) return false;
+        if (this.isUnsupportedFirmware) return false;
 
         const ch = this.targetChannel;
-        const fwProfile = this.effectiveFirmwareProfile;
-        const fwVer = fwProfile === 'v2' ? 2 : 3;
-        let wireVal = value;
-
-        if (fwProfile === 'v2') {
-            if (paramKey === 'MORPH_KNOB') {
-                const msg = new Uint8Array([MIDI_STATUS_CC | (ch & 0x0F), 70, wireVal & 127]);
-                return this._sendMidi(msg, { type: 'cc', key: paramKey, value: wireVal, cc: 70, bytes: msg }, 'MIDI CC');
-            }
-            if (V3_ONLY_PARAMS.has(paramKey)) return false;
-            if (ALL_MOD_SOURCE_KEY_SET.has(paramKey)) {
-                if (V3_ONLY_SOURCE_INDICES.has(wireVal)) return false;
-                wireVal = remapV2V3EnumValue('source', wireVal, false);
-            }
-            if ((paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO') && V3_1_ONLY_OSC23_ALGO_INDICES.has(wireVal)) return false;
-            if (paramKey === 'DLY_TYPE' && V3_1_ONLY_DELAY_TYPES.has(wireVal)) return false;
-            if (paramKey === 'ARP_TYPE' && V3_1_ONLY_ARP_TYPES.has(wireVal)) return false;
-        } else if (fwProfile === 'v3.0') {
-            if (ALL_MOD_SOURCE_KEY_SET.has(paramKey)) {
-                if (V3_1_ONLY_SOURCE_INDICES.has(wireVal)) return false;
-                if (wireVal >= 6) wireVal -= 2;
-            }
-            if ((paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO') && V3_1_ONLY_OSC23_ALGO_INDICES.has(wireVal)) return false;
-            if (paramKey === 'DLY_TYPE' && V3_1_ONLY_DELAY_TYPES.has(wireVal)) return false;
-            if (paramKey === 'ARP_TYPE' && V3_1_ONLY_ARP_TYPES.has(wireVal)) return false;
-        }
-
-        const def = fwVer === 2 ? V2_NRPN_MAP.get(paramKey) : PARAM_MAP.get(paramKey);
+        const def = PARAM_MAP.get(paramKey);
         if (!def || def.nrpn === undefined) return false;
 
         const msg = def.long
-            ? MidiManager.buildNRPN14(ch, def.nrpn, wireVal)
-            : MidiManager.buildNRPN7(ch, def.nrpn, wireVal);
+            ? MidiManager.buildNRPN14(ch, def.nrpn, value)
+            : MidiManager.buildNRPN7(ch, def.nrpn, value);
 
-        return this._sendMidi(msg, { type: 'nrpn', key: paramKey, value: wireVal, bytes: msg }, 'MIDI NRPN');
+        return this._sendMidi(msg, { type: 'nrpn', key: paramKey, value, bytes: msg }, 'MIDI NRPN');
     }
 
     /**
@@ -1223,12 +1151,11 @@ class MidiManager {
         if (!this.outPort) {
             throw new Error('No MIDI Output port selected');
         }
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
 
-        const fwProfile = this.effectiveFirmwareProfile;
-        const fwId = fwProfile === 'v2'
-            ? (this.detectedFwId ?? SYSEX_V2_FW_ID)
-            : (fwProfile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
-        const sysex = program.toSysEx(targetSlot, fwProfile, fwId);
+        const sysex = program.toSysEx(targetSlot);
         return this._sendMidi(
             sysex,
             { type: 'sysex', name: program.name, bytes: sysex },
@@ -1287,9 +1214,6 @@ class MidiManager {
                 this.liveSync = s.liveSync ?? false;
                 this.autoCapture = s.autoCapture ?? true;
                 this.periodicCheck = s.periodicCheck ?? false;
-                this.firmwareOverride = ['auto', 'v3.1', 'v3.0', 'v2'].includes(s.firmwareOverride)
-                    ? s.firmwareOverride
-                    : 'auto';
             }
         } catch (e) {
             console.warn('Failed to parse MIDI settings from localStorage', e);
@@ -1312,8 +1236,7 @@ class MidiManager {
                 baseChannel: this.baseChannel,
                 liveSync: this.liveSync,
                 autoCapture: this.autoCapture,
-                periodicCheck: this.periodicCheck,
-                firmwareOverride: this.firmwareOverride
+                periodicCheck: this.periodicCheck
             };
             window.localStorage.setItem(MidiManager.SETTINGS_KEY, JSON.stringify(s));
         } catch (e) {

@@ -237,6 +237,9 @@
                                     <span class="settings-telemetry-label">Firmware</span>
                                     <span class="settings-telemetry-value">
                                         <span id="settings-fw-value" class="settings-fw-unknown">—</span>
+                                        <a id="settings-fw-update-link" class="settings-fw-update-link settings-fw-update-hidden"
+                                            href="https://www.audiothingies.com/tools/micromonsta2_updater/"
+                                            target="_blank" rel="noopener noreferrer">Update</a>
                                     </span>
                                 </div>
                                 <div class="settings-telemetry-cell">
@@ -294,17 +297,6 @@
                                     <option value="15">MPE (A: Ch 1, B: Ch 16)</option>
                                 </select>
                             </div>
-
-                            <div class="setting-item">
-                                <label class="setting-label" for="settings-fw-mode">Firmware Mode</label>
-                                <select id="settings-fw-mode" class="control-select settings-control">
-                                    <option value="auto">Auto-Detect (Default v3.1 Offline)</option>
-                                    <option value="v3.1">Firmware v3.1.x</option>
-                                    <option value="v3.0">Firmware v3.0</option>
-                                    <option value="v2">Firmware v2.x (Legacy)</option>
-                                </select>
-                                <span class="setting-desc">Override target firmware for offline editing and SysEx export</span>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -356,7 +348,7 @@
                         <div class="synth-card-body settings-card-body">
                             <p class="settings-about-text">
                                 Unofficial, free, open-source hardware editor, wavetable studio, and SysEx patch librarian for the
-                                Audiothingies MicroMonsta 2 (firmware v3.0 and v3.1.x). Runs locally in your browser over Web MIDI.
+                                Audiothingies MicroMonsta 2 (firmware v3.1+). Runs locally in your browser over Web MIDI.
                             </p>
                             <div class="settings-about-links">
                                 <a class="settings-about-link"
@@ -412,11 +404,31 @@
         <div class="dialog-native-box">
             <h3 id="push-confirm-title" class="dialog-title">Push Patch to MicroMonsta 2?</h3>
             <p id="push-confirm-desc" class="dialog-desc"></p>
-            <div id="push-confirm-incompat" class="dialog-options-list" style="display: none;"></div>
             <form method="dialog" class="dialog-button-bar">
                 <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
                 <button type="submit" value="confirm" class="btn btn-warning">Push to MM2</button>
             </form>
+        </div>
+    </dialog>
+
+    <!-- Firmware Update Required Dialog -->
+    <dialog id="fw-update-required-dialog" class="modal-dialog-native" aria-labelledby="fw-update-dialog-title"
+        aria-describedby="fw-update-dialog-desc">
+        <div class="dialog-native-box">
+            <h3 id="fw-update-dialog-title" class="dialog-title">Firmware Update Required</h3>
+            <p id="fw-update-dialog-desc" class="dialog-desc">
+                MicroMonsta 2 Editor requires firmware v3.1 or newer for live editing and hardware sync. Update your
+                synth using the official Audiothingies Firmware Updater. Legacy v2.x and v3.0 .syx patches can still
+                be imported and converted locally.
+            </p>
+            <div class="dialog-button-bar">
+                <form method="dialog">
+                    <button type="submit" value="dismiss" class="btn btn-secondary">Dismiss</button>
+                </form>
+                <a id="fw-update-open-link" class="btn btn-primary"
+                    href="https://www.audiothingies.com/tools/micromonsta2_updater/"
+                    target="_blank" rel="noopener noreferrer">Open Official Updater</a>
+            </div>
         </div>
     </dialog>
 
@@ -603,7 +615,7 @@
             <h1>MicroMonsta 2 Editor and Patch Librarian</h1>
             <p>
                 A free, browser-based hardware editor, SysEx patch librarian, and duplicate manager for the
-                Audiothingies MicroMonsta 2 synthesizer (firmware v3.x). Uses Web MIDI, SysEx, and NRPN
+                Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+). Uses Web MIDI, SysEx, and NRPN
                 with zero installation and 100% local execution.
             </p>
             <p>

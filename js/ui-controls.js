@@ -374,8 +374,7 @@ const SECTION_DEFINITIONS = {
             mix: `MIX_OSC${idx}`
         }),
         randomize: (program, idx) => {
-            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
-            const maxAlgo = idx === 1 ? 15 : (fwProfile === 'v3.1' ? 59 : 19);
+            const maxAlgo = idx === 1 ? 15 : 59;
             return {
                 [`OSC${idx}_ALGO`]: Math.floor(Math.random() * (maxAlgo + 1)),
                 [`OSC${idx}_SHAPE`]: Math.floor(Math.random() * 128),
@@ -452,25 +451,11 @@ const SECTION_DEFINITIONS = {
             dst: `MTX${idx}_DST`,
             amt: `MTX${idx}_AMT`
         }),
-        randomize: (program, idx) => {
-            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
-            const validSrc = [];
-            for (let s = 1; s <= 46; s++) {
-                if (fwProfile === 'v2' && V3_ONLY_SOURCE_INDICES.has(s)) continue;
-                if (fwProfile === 'v3.0' && V3_1_ONLY_SOURCE_INDICES.has(s)) continue;
-                validSrc.push(s);
-            }
-            const validDst = [];
-            for (let d = 1; d <= 44; d++) {
-                if (fwProfile === 'v2' && V3_ONLY_DEST_INDICES.has(d)) continue;
-                validDst.push(d);
-            }
-            return {
-                [`MTX${idx}_SRC`]: validSrc[Math.floor(Math.random() * validSrc.length)],
-                [`MTX${idx}_DST`]: validDst[Math.floor(Math.random() * validDst.length)],
-                [`MTX${idx}_AMT`]: 128 + (Math.floor(Math.random() * 140) - 70)
-            };
-        }
+        randomize: (program, idx) => ({
+            [`MTX${idx}_SRC`]: Math.floor(Math.random() * 46) + 1,
+            [`MTX${idx}_DST`]: Math.floor(Math.random() * 44) + 1,
+            [`MTX${idx}_AMT`]: 128 + (Math.floor(Math.random() * 140) - 70)
+        })
     },
     mult: {
         count: 2,
@@ -478,19 +463,10 @@ const SECTION_DEFINITIONS = {
             a: `MULT_A${idx}`,
             b: `MULT_B${idx}`
         }),
-        randomize: (program, idx) => {
-            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
-            const validSrc = [];
-            for (let s = 0; s <= 42; s++) {
-                if (fwProfile === 'v2' && V3_ONLY_SOURCE_INDICES.has(s)) continue;
-                if (fwProfile === 'v3.0' && V3_1_ONLY_SOURCE_INDICES.has(s)) continue;
-                validSrc.push(s);
-            }
-            return {
-                [`MULT_A${idx}`]: validSrc[Math.floor(Math.random() * validSrc.length)],
-                [`MULT_B${idx}`]: validSrc[Math.floor(Math.random() * validSrc.length)]
-            };
-        }
+        randomize: (program, idx) => ({
+            [`MULT_A${idx}`]: Math.floor(Math.random() * 43),
+            [`MULT_B${idx}`]: Math.floor(Math.random() * 43)
+        })
     },
     arp_step: {
         count: 16,
@@ -516,21 +492,17 @@ const SECTION_DEFINITIONS = {
             eq: 'IFX_EQ',
             morph: 'MORPH_KNOB'
         }),
-        randomize: () => {
-            const fwProfile = (typeof window !== 'undefined' && window.app && window.app.firmwareProfile) || 'v3.1';
-            const maxDlyType = fwProfile === 'v3.1' ? 7 : 5;
-            return {
-                DLY_TYPE: Math.floor(Math.random() * maxDlyType),
-                DLY_PARAM1: Math.floor(Math.random() * 135),
-                DLY_PARAM2: Math.floor(Math.random() * 80) + 15,
-                DLY_PARAM3: Math.floor(Math.random() * 70),
-                REV_PARAM1: Math.floor(Math.random() * 90) + 20,
-                REV_PARAM2: Math.floor(Math.random() * 80),
-                REV_PARAM3: Math.floor(Math.random() * 70),
-                IFX_CHORUS: Math.floor(Math.random() * 4),
-                IFX_EQ: 128 + Math.floor(Math.random() * 40) - 20
-            };
-        }
+        randomize: () => ({
+            DLY_TYPE: Math.floor(Math.random() * 7),
+            DLY_PARAM1: Math.floor(Math.random() * 135),
+            DLY_PARAM2: Math.floor(Math.random() * 80) + 15,
+            DLY_PARAM3: Math.floor(Math.random() * 70),
+            REV_PARAM1: Math.floor(Math.random() * 90) + 20,
+            REV_PARAM2: Math.floor(Math.random() * 80),
+            REV_PARAM3: Math.floor(Math.random() * 70),
+            IFX_CHORUS: Math.floor(Math.random() * 4),
+            IFX_EQ: 128 + Math.floor(Math.random() * 40) - 20
+        })
     }
 };
 SECTION_DEFINITIONS.lfo_group = makeIndexedGroupSection(SECTION_DEFINITIONS.lfo);
@@ -1350,7 +1322,6 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     menu.setAttribute('aria-label', def.title || 'Oscillator Algorithm');
 
     let isDisabled = false;
-    let isV31 = true;
     let isMenuOpen = false;
     let isSubmenuOpen = false;
 
@@ -1623,7 +1594,6 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
         if (isDisabled) return false;
         const idx = parseInt(nextVal, 10);
         if (Number.isNaN(idx) || idx < 0 || idx >= totalCount) return false;
-        if (hasWavetables && idx >= VA_COUNT + 8 && !isV31) return false;
         commitAlgoValue(idx);
         return true;
     };
@@ -1710,21 +1680,6 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
             }
         }
         updateVisual();
-    };
-    container.setFirmwareV31 = (v31Enabled) => {
-        if (!hasWavetables) return;
-        isV31 = !!v31Enabled;
-        for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
-            const btn = wtButtons[slotIdx];
-            if (btn) {
-                const hide = !isV31 && slotIdx >= 8;
-                btn.hidden = hide;
-                btn.disabled = hide;
-            }
-        }
-        if (submenuCount) {
-            submenuCount.textContent = isV31 ? String(WT_COUNT) : '8 · v3.0';
-        }
     };
     container.setDisabled = (disabled) => {
         isDisabled = !!disabled;
@@ -3117,7 +3072,6 @@ function createArpStepColumn({
         title: `Step ${stepIndex} modulation level`,
         options: LOOKUPS.arpGates,
         shortLabels: { 3: 'Rnd' },
-        extraAttrs: { 'data-fw-v3-only': 'true' },
         onChange: (next) => {
             commitParamValue(getProg, modKey, next, onChangeCallback);
             updateStep();

@@ -265,11 +265,15 @@ header.app-header {
     background: rgba(245, 138, 51, 0.12);
 }
 
-.fw-badge.fw-v2[href] {
+.fw-badge.fw-v2[href],
+.fw-badge.fw-v30[href],
+.fw-badge.fw-outdated[href] {
     cursor: pointer;
 }
 
-.fw-badge.fw-v2[href]:hover {
+.fw-badge.fw-v2[href]:hover,
+.fw-badge.fw-v30[href]:hover,
+.fw-badge.fw-outdated[href]:hover {
     background: rgba(245, 138, 51, 0.22);
     border-color: var(--accent-amber);
 }
@@ -282,10 +286,6 @@ header.app-header {
 
 .fw-badge-hidden {
     display: none;
-}
-
-.fw-v3-only-hidden {
-    display: none !important;
 }
 
 .midi-status-box {
@@ -2862,6 +2862,30 @@ footer.audition-footer {
     color: var(--accent-amber);
 }
 
+.settings-fw-update-link {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(245, 138, 51, 0.45);
+    background: rgba(245, 138, 51, 0.12);
+    color: var(--accent-amber);
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-fw-update-link:hover {
+    background: rgba(245, 138, 51, 0.22);
+    border-color: var(--accent-amber);
+}
+
+.settings-fw-update-hidden {
+    display: none;
+}
+
 .settings-fw-unknown {
     color: var(--text-muted);
 }
@@ -3864,12 +3888,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     background: rgba(76, 195, 138, 0.12);
 }
 
-.fw-badge.fw-override {
-    color: var(--accent-cyan);
-    border-color: rgba(0, 210, 255, 0.4);
-    background: rgba(0, 210, 255, 0.1);
-}
-
 /* Wavetables View */
 .wavetables-container {
     display: flex;
@@ -3965,10 +3983,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 .wt-slot-tile.drop-hover {
     outline: 2px dashed var(--accent-amber);
-}
-
-.wt-slot-tile.fw-v31-dimmed {
-    opacity: 0.42;
 }
 
 .wt-slot-top {

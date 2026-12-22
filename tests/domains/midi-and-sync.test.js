@@ -545,7 +545,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         };
         document.registerMockElement('push-confirm-dialog', mockPushDialog);
         document.registerMockElement('push-confirm-desc', mockDesc);
-        document.registerMockElement('push-confirm-incompat', mockIncompat);
 
         nextReturnValue = 'cancel';
         const cancelResult = await pushApp.confirmAndSendProgram();
@@ -553,22 +552,51 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(sentCount, 0, 'Canceling push-confirm-dialog does not send MIDI SysEx');
         assert(mockDesc.textContent.includes('PAD_TEST'), 'Push dialog description includes patch name');
         assert(mockDesc.textContent.includes('Layer A'), 'Push dialog description includes layer name');
-        assertEqual(mockIncompat.style.display, 'none', 'Incompatibility notice hidden in v3 mode');
 
-        // Confirm with v2 incompatibilities
-        pushMidi.detectedFirmwareVersion = 2;
-        pushApp.activeTimbre.setValue('CHORD_TYPE1', 3);
+        // Confirm in supported v3.1+ mode sends SysEx
         nextReturnValue = 'confirm';
         const confirmResult = await pushApp.confirmAndSendProgram();
         assertEqual(confirmResult, true, 'Confirming push-confirm-dialog returns true');
         assertEqual(sentCount, 1, 'Confirming push-confirm-dialog sends MIDI SysEx');
         assertEqual(pushApp.syncStatus, 'synced', 'Confirming push updates syncStatus to synced');
-        assertEqual(mockIncompat.style.display, '', 'Incompatibility notice shown in v2 mode when v3 features present');
-        assert(mockIncompat.textContent.includes('Chorder'), 'Incompatibility notice mentions v3-only features');
+
+        // Outdated v2.x or v3.0 hardware blocks push and redirects to updater dialog
+        let updateDialogOpened = 0;
+        const mockUpdateDlg = {
+            open: false,
+            returnValue: '',
+            addEventListener: (ev, fn) => { listeners[`upd_${ev}`] = fn; },
+            removeEventListener: (ev, fn) => { if (listeners[`upd_${ev}`] === fn) delete listeners[`upd_${ev}`]; },
+            showModal: () => {
+                updateDialogOpened++;
+                mockUpdateDlg.returnValue = 'dismiss';
+                if (listeners.upd_close) listeners.upd_close();
+            }
+        };
+        const mockUpdateDesc = { textContent: '', style: {} };
+        document.registerMockElement('fw-update-required-dialog', mockUpdateDlg);
+        document.registerMockElement('fw-update-dialog-desc', mockUpdateDesc);
+
+        pushMidi.detectedFirmwareVersion = 2;
+        pushMidi.detectedFirmwareProfile = 'v2';
+        const blockedV2 = await pushApp.confirmAndSendProgram();
+        assertEqual(blockedV2, false, 'Outdated v2 hardware blocks confirmAndSendProgram');
+        assertEqual(sentCount, 1, 'Outdated v2 hardware does not transmit SysEx');
+        assertEqual(updateDialogOpened, 1, 'Outdated v2 hardware opens fw-update-required-dialog');
+        assert(mockUpdateDesc.textContent.includes('v2.x'), 'Update dialog mentions detected v2.x firmware');
+
+        pushMidi.detectedFirmwareVersion = 3;
+        pushMidi.detectedFirmwareProfile = 'v3.0';
+        const blockedV30 = await pushApp.confirmAndSendProgram();
+        assertEqual(blockedV30, false, 'Outdated v3.0 hardware blocks confirmAndSendProgram');
+        assertEqual(sentCount, 1, 'Outdated v3.0 hardware does not transmit SysEx');
+        assertEqual(updateDialogOpened, 2, 'Outdated v3.0 hardware opens fw-update-required-dialog');
+        assert(mockUpdateDesc.textContent.includes('v3.0'), 'Update dialog mentions detected v3.0 firmware');
 
         document.registerMockElement('push-confirm-dialog', null);
         document.registerMockElement('push-confirm-desc', null);
-        document.registerMockElement('push-confirm-incompat', null);
+        document.registerMockElement('fw-update-required-dialog', null);
+        document.registerMockElement('fw-update-dialog-desc', null);
     });
 
     await runSection('\n--- [41] Connection Sync Prompt Tests ---', async () => {
@@ -1688,10 +1716,10 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
 
             assertEqual(linkState.textContent, 'Connected', 'Telemetry shows Connected when verified');
             assertEqual(linkDot.className, 'status-dot connected', 'Telemetry dot class is connected');
-            assertEqual(fwVal.textContent, 'FW v3.x', 'Telemetry shows FW v3.x when verified');
+            assertEqual(fwVal.textContent, 'FW v3.1+', 'Telemetry shows FW v3.1+ when verified');
             assert(!fwVal.classList.contains('settings-fw-unknown'), 'Telemetry clears unknown class when verified');
             assert(!fwBadge.classList.contains('fw-badge-hidden'), 'Header firmware badge is visible when verified');
-            assertEqual(fwBadge.textContent, 'FW v3.x', 'Header firmware badge shows FW v3.x when verified');
+            assertEqual(fwBadge.textContent, 'FW v3.1+', 'Header firmware badge shows FW v3.1+ when verified');
             assertEqual(chA.textContent, 'A: Ch 10', 'Telemetry updates Part A channel');
             assertEqual(chB.textContent, 'B: Ch 11', 'Telemetry updates Part B channel');
             assert(!btnReconnect.classList.contains('btn-primary'), 'Scan MIDI drops btn-primary once connected');
@@ -1701,7 +1729,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             sApp.updateFirmwareUI();
             assertEqual(fwVal.textContent, 'FW v2.x', 'Telemetry reflects v2 firmware when verified');
             assert(fwVal.classList.contains('settings-fw-v2'), 'Telemetry flags v2 firmware class');
-            assertEqual(fwBadge.textContent, 'FW v2.x', 'Header firmware badge shows FW v2.x when verified');
+            assertEqual(fwBadge.textContent, 'FW v2.x · Update', 'Header firmware badge shows FW v2.x · Update when verified');
 
             // Dropping hardware responsiveness hides firmware info and re-highlights Test Connection
             sApp.midi.hardwareResponsive = false;
@@ -2003,7 +2031,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const fw = await m.queryFirmwareId(300);
         assertEqual(fw && fw.label, '3.1.1', 'queryFirmwareId resolves exact 3.1.1 semver');
         assertEqual(m.detectedFirmwareProfile, 'v3.1', 'queryFirmwareId sets detectedFirmwareProfile to v3.1');
-        assertEqual(m.isV31, true, 'isV31 is true for 3.1.1');
+        assertEqual(m.isUnsupportedFirmware, false, 'isUnsupportedFirmware is false for 3.1.1');
 
         // 2. Query 48 wavetable names (0x71 -> 536-byte 0x31 + 0x0F OK)
         const wtNames = await m.queryWavetableNames(400);
@@ -2042,24 +2070,27 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         m.onMidiMessage({ data: new Uint8Array([0xB0, 65, 55]) }); // LAG_AMT1
         assertEqual(events[2] && events[2].paramKey, 'LAG_AMT1', 'CC 65 maps to LAG_AMT1');
 
-        // 5. v3.0 NRPN source translation (outbound & inbound)
+        // 5. Outdated v3.0 hardware blocks writes, ignores inbound NRPN, and redirects to updater
         sent.length = 0;
-        m.setFirmwareOverride('v3.0');
-        assertEqual(m.isV30, true, 'setFirmwareOverride(v3.0) activates v3.0 profile');
-        assertEqual(m.sendParameter('MTX1_SRC', 4, true), false, 'v3.0 skips Release Velocity source');
-        assertEqual(m.sendParameter('OSC2_ALGO', 25, true), false, 'v3.0 skips WT14 algo');
-        assertEqual(m.sendParameter('DLY_TYPE', 5, true), false, 'v3.0 skips Ping-Pong 1 delay');
-        assertEqual(m.sendParameter('ARP_TYPE', 7, true), false, 'v3.0 skips Mod Only arp');
-        m.sendParameter('MTX1_SRC', 43, true); // Lag 43 -> 41 on v3.0 wire
-        assertEqual(sent[0] && sent[0][8], 41, 'v3.0 outbound NRPN shifts Lag 43 -> 41');
         events.length = 0;
+        m.setDetectedFirmware('v3.0', SYSEX_V3_0_FW_ID);
+        assertEqual(m.isUnsupportedFirmware, true, 'v3.0 hardware sets isUnsupportedFirmware to true');
+        assertEqual(m.sendParameter('MTX1_SRC', 43, true), false, 'v3.0 hardware blocks outbound sendParameter');
+        assertEqual(sent.length, 0, 'v3.0 hardware transmits no NRPN');
+        let v30SendThrew = false;
+        try {
+            m.sendProgram(new MM2Program(), 0);
+        } catch (err) {
+            v30SendThrew = err.message.includes('v3.1');
+        }
+        assertEqual(v30SendThrew, true, 'v3.0 hardware throws update-required error on sendProgram');
         m.onMidiMessage({ data: new Uint8Array([0xB0, 99, 0]) });
-        m.onMidiMessage({ data: new Uint8Array([0xB0, 98, 72]) }); // MTX1_SRC
-        m.onMidiMessage({ data: new Uint8Array([0xB0, 6, 4]) });   // Aftertouch in v3.0 -> 6 in v3.1
-        assertEqual(events[0] && events[0].value, 6, 'v3.0 inbound NRPN shifts Aftertouch 4 -> 6');
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 98, 72]) });
+        m.onMidiMessage({ data: new Uint8Array([0xB0, 6, 4]) });
+        assertEqual(events.length, 0, 'v3.0 hardware ignores incoming NRPN');
 
         // 6. MPE channel routing (baseChannel = 15)
-        m.setFirmwareOverride('auto');
+        m.setDetectedFirmware(null, null);
         m.baseChannel = 15;
         m.activeSlot = 0;
         assertEqual(m.targetChannel, 0, 'MPE mode routes Part A to Ch 1 (index 0)');
@@ -2070,40 +2101,53 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         m.onMidiMessage({ data: new Uint8Array([0xB2, 74, 50]) }); // Member Ch 3 must not clobber MPE baseChannel
         assertEqual(m.baseChannel, 15, 'MPE mode ignores channel auto-detect on member channels');
 
-        // 7. App firmware mode override badge, MPE telemetry, and v3.0 push warning
+        // 7. Outdated hardware updater badge, Settings telemetry link, and MPE telemetry
         const mockBadge = document.createElement('a');
         mockBadge.id = 'fw-version-badge';
         const mockFwVal = document.createElement('span');
         mockFwVal.id = 'settings-fw-value';
+        const mockFwLink = document.createElement('a');
+        mockFwLink.id = 'settings-fw-update-link';
         const mockChA = document.createElement('span');
         mockChA.id = 'settings-ch-a';
         const mockChB = document.createElement('span');
         mockChB.id = 'settings-ch-b';
-        const mockFwMode = document.createElement('select');
-        mockFwMode.id = 'settings-fw-mode';
         document.registerMockElement('fw-version-badge', mockBadge);
         document.registerMockElement('settings-fw-value', mockFwVal);
+        document.registerMockElement('settings-fw-update-link', mockFwLink);
         document.registerMockElement('settings-ch-a', mockChA);
         document.registerMockElement('settings-ch-b', mockChB);
-        document.registerMockElement('settings-fw-mode', mockFwMode);
         try {
             const ovApp = new App();
             ovApp.midi.baseChannel = 15;
-            ovApp.midi.setFirmwareOverride('v3.0');
             ovApp.updateFirmwareUI();
-            assertEqual(mockBadge.textContent, 'v3.0 Mode', 'Offline v3.0 override shows v3.0 Mode badge');
-            assert(mockBadge.classList.contains('fw-override'), 'Offline override applies fw-override class');
+            assert(mockBadge.classList.contains('fw-badge-hidden'), 'Badge hidden when disconnected');
             assertEqual(mockChA.textContent, 'A: Ch 1', 'MPE telemetry displays A: Ch 1');
             assertEqual(mockChB.textContent, 'B: Ch 16 (MPE)', 'MPE telemetry displays B: Ch 16 (MPE)');
-            ovApp.midi.setFirmwareOverride('auto');
-            ovApp.updateFirmwareUI();
-            assert(mockBadge.classList.contains('fw-badge-hidden'), 'Clearing offline override hides badge when disconnected');
+            assertEqual(mockFwLink.classList.contains('settings-fw-update-hidden'), true, 'Settings updater link hidden when disconnected');
+
+            ovApp.midi.inPort = { id: 'in', name: 'MicroMonsta 2' };
+            ovApp.midi.outPort = { id: 'out', name: 'MicroMonsta 2' };
+            ovApp.midi.hardwareResponsive = true;
+            ovApp.midi.permissionError = null;
+            ovApp.midi.liveSync = true;
+            ovApp.midi.setDetectedFirmware('v3.0', SYSEX_V3_0_FW_ID);
+            assertEqual(ovApp.midi.liveSync, false, 'Detecting v3.0 disables Live Sync automatically');
+            assertEqual(mockBadge.textContent, 'FW v3.0 · Update', 'Outdated v3.0 shows FW v3.0 · Update badge');
+            assertEqual(mockBadge.getAttribute('href'), 'https://www.audiothingies.com/tools/micromonsta2_updater/', 'v3.0 badge links to official updater');
+            assertEqual(mockFwVal.textContent, 'FW v3.0', 'Settings telemetry shows FW v3.0');
+            assertEqual(mockFwLink.classList.contains('settings-fw-update-hidden'), false, 'Settings updater link shown for outdated hardware');
+
+            ovApp.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 1, label: '3.1.1' });
+            assertEqual(mockBadge.textContent, 'FW v3.1.1', 'Supported v3.1.1 shows FW v3.1.1 badge');
+            assert(!mockBadge.hasAttribute('href'), 'Supported v3.1.1 badge has no updater href');
+            assertEqual(mockFwLink.classList.contains('settings-fw-update-hidden'), true, 'Settings updater link hidden for v3.1.1');
         } finally {
             document.registerMockElement('fw-version-badge', null);
             document.registerMockElement('settings-fw-value', null);
+            document.registerMockElement('settings-fw-update-link', null);
             document.registerMockElement('settings-ch-a', null);
             document.registerMockElement('settings-ch-b', null);
-            document.registerMockElement('settings-fw-mode', null);
         }
     });
 

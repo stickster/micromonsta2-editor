@@ -2628,18 +2628,10 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assertEqual(wt24Name.textContent, 'CustomWave', 'updateOptionLabels strips WT code prefix in submenu name');
         assertEqual(triggerText.textContent, 'WT24 · CustomWave', 'updateOptionLabels refreshes active trigger label');
 
-        // Firmware v3.0 hides/disables WT09..WT48 and keeps WT01..WT08 visible
-        picker.setFirmwareV31(false);
-        assertEqual(wtOpts[7].hidden, false, 'v3.0 keeps WT08 visible');
-        assertEqual(wtOpts[7].disabled, false, 'v3.0 keeps WT08 enabled');
-        assertEqual(wtOpts[8].hidden, true, 'v3.0 hides WT09');
-        assertEqual(wtOpts[8].disabled, true, 'v3.0 disables WT09');
-        assertEqual(submenuCount.textContent, '8 · v3.0', 'v3.0 updates submenu count label');
-
-        picker.setFirmwareV31(true);
-        assertEqual(wtOpts[8].hidden, false, 'v3.1 restores WT09 visibility');
-        assertEqual(wtOpts[8].disabled, false, 'v3.1 restores WT09 enabled state');
-        assertEqual(submenuCount.textContent, '48', 'v3.1 restores submenu count to 48');
+        // All 48 wavetables remain enabled by default (forward-only v3.1+ UI)
+        assertEqual(submenuCount.textContent, '48', 'Submenu count displays 48 wavetables');
+        assertEqual(wtOpts[8].disabled, undefined, 'WT09 is enabled by default');
+        assertEqual(wtOpts[47].disabled, undefined, 'WT48 is enabled by default');
 
         // 7. Oscillator 1 shares the same menu picker styling (12 VA + 4 FM, no submenu)
         prog.setValue('OSC1_ALGO', 6);
