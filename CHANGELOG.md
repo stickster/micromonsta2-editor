@@ -8,32 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Wavetables:** Add Wavetables tab studio UI and dual v3.0/v3.1 firmware mode.
-- **UI:** Add oscillator waveform visualizer with per-slice wavetable preview.
-- **Wavetables:** Add wavetable engine, RIFF WAV codec, DSP, and library storage.
-- **MIDI:** Add v3.1 firmware ID, wavetable name queries, and per-channel NRPN.
-- **Specs:** Add firmware v3.1 specs, SysEx parsers, and v3.0 conversion.
+- **Firmware:** Add MicroMonsta 2 firmware v3.1+ support and one-way v3.0 SysEx import upgrade.
+- **MIDI:** Add firmware version and wavetable name queries plus MPE per-channel NRPN routing.
+- **Wavetables:** Add Wavetables tab with local 33 x 512 creator, slice editor, auditioner, library, and WAV export.
+- **UI:** Add oscillator waveform visualizer with live hardware wavetable names and slice readout.
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
 
 ### Changed
-- **UI:** Remove redundant Shp readout from the oscillator waveform visualizer.
-- **Wavetables:** Move title box and Local Library into left sidebar column and remove editor format pill.
-- **Wavetables:** Refocus Wavetables view into a local 33 x 512 creator, editor, and library with official transfer utility handoff; remove hardware slot map and slot linking.
-- **UI:** Snap Wavetables studio, oscillator visualizer, and algorithm menu spacing onto a 4px grid with tabular numerals and tightened copy.
-- **MIDI:** Replace v2.x and v3.0 compatibility modes with outdated-firmware write blocking and updater redirect dialog.
-- **Docs:** Document mandatory forward-only v3.1+ firmware support policy in agent rules.
-- **Librarian:** Disable Part B loader buttons when in Monotimbral mode.
-- **UI:** Match oscillator algorithm button and menu styling across Oscillators 1 through 3.
-- **UI:** Move Oscillator 2 and 3 wavetables into a Wavetable submenu in the Algo picker.
-- **Docs:** Update project structure and test paths in README.
-- **Docs:** Require agents to verify and enable `.githooks` before committing or pushing.
-- **Docs:** Tighten wording in GitHub issue templates.
+- **UI:** Move Oscillator 2 and 3 wavetables into a submenu and unify algorithm menus across Oscillators 1 through 3.
+- **MIDI:** Require firmware v3.1+ for hardware writes and Live Sync, redirecting older firmware to the official updater.
+- **Librarian:** Disable Part B loader buttons in Monotimbral mode.
+- **Docs:** Update README structure and agent rules for forward-only v3.1+ support and `.githooks`.
 
 ### Removed
-- **SysEx:** Remove v2/v3.0 downgrade exporters, incompatibility checks, and legacy v2 NRPN tables (retaining one-way import upgrade).
-
-### Fixed
-- **Wavetables:** Eliminate crackles and audio gaps when scrubbing slices in audition mode using phase-locked PeriodicWave crossfading.
+- **SysEx:** Remove legacy firmware v2 runtime compatibility mode, v2 NRPN tables, and downgrade exporters.
 
 ---
 
