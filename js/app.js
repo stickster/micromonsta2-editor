@@ -527,7 +527,6 @@ class App {
             };
             this.wavetableLibrary.on('update', onWtChanged);
             this.wavetableLibrary.on('names-changed', onWtChanged);
-            this.wavetableLibrary.on('slot-links-changed', onWtChanged);
         }
 
         this.midi.on('port-change', () => this._handlePortChange());
@@ -844,13 +843,6 @@ class App {
             this.renderLibrarianBank();
         } else if (viewName === 'wavetables' && this.wavetableUI) {
             this.wavetableUI.render();
-        }
-    }
-
-    openWavetableSlot(slotIdx) {
-        this.switchView('wavetables');
-        if (this.wavetableUI) {
-            this.wavetableUI.selectSlot(slotIdx);
         }
     }
 

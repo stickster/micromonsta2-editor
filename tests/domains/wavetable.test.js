@@ -93,17 +93,20 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         assert(midHarm.mags[1] > 0.05, 'Spectral morph introduces intermediate harmonics');
     });
 
-    await runSection('\n--- [56] WavetableLibrary CRUD and 48-Slot Linking ---', async () => {
+    await runSection('\n--- [56] WavetableLibrary CRUD and Hardware Name Registry ---', async () => {
         const lib = new WavetableLibrary();
         assertEqual(lib.hardwareNames.length, 48, 'Initializes with 48 factory wavetable names');
         assertEqual(lib.getSlotDisplayName(0), 'Saw Fmt X4', 'Slot 0 defaults to factory name');
+        assertEqual(typeof lib.linkSlot, 'undefined', 'Slot linking API is removed');
 
         const wt = WavetableEngine.createBlankWavetable('PadTable', 'basic-morph');
         lib.addWavetable(wt);
         assertEqual(lib.wavetables.length, 1, 'addWavetable stores wavetable');
-        assertEqual(lib.linkSlot(0, wt.id), true, 'linkSlot links WT01 to wavetable');
-        assertEqual(lib.getLinkedWavetable(0).id, wt.id, 'getLinkedWavetable returns linked table');
-        assertEqual(lib.getSlotDisplayName(0), 'PadTable', 'Linked name overrides factory fallback when offline');
+        assertEqual(lib.getSlotDisplayName(0), 'Saw Fmt X4', 'Local wavetables do not override hardware slot names');
+
+        wt.name = 'PadEdited';
+        lib.updateWavetable(wt);
+        assertEqual(lib.getWavetable(wt.id).name, 'PadEdited', 'updateWavetable persists updated name');
 
         const hwNames = [...FACTORY_WAVETABLE_NAMES];
         hwNames[0] = 'HW_SawTbl';
@@ -117,28 +120,50 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         const copy = lib.duplicateWavetable(wt.id);
         assert(copy && copy.id !== wt.id, 'duplicateWavetable creates distinct copy');
         assertEqual(lib.deleteWavetable(wt.id), true, 'deleteWavetable removes wavetable');
-        assertEqual(lib.getLinkedWavetable(0), null, 'Deleting wavetable unlinks assigned slots');
+        assertEqual(lib.getWavetable(wt.id), null, 'Deleted wavetable is removed from library');
     });
 
-    await runSection('\n--- [58] WavetableUI Studio Rendering and Slot Selection ---', async () => {
+    await runSection('\n--- [58] WavetableUI Creator Rendering and Transfer Handoff ---', async () => {
         const mockContainer = document.createElement('div');
         mockContainer.id = 'wavetables-container';
         document.registerMockElement('wavetables-container', mockContainer);
         try {
             const wtApp = new App();
             wtApp.wavetableUI.render();
-            assert(mockContainer.children.length >= 2, 'WavetableUI renders slot map and studio layout');
+            assert(mockContainer.children.length >= 2, 'WavetableUI renders transfer banner and studio layout');
 
-            const wt = WavetableEngine.createBlankWavetable('StudioWT', 'basic-morph');
-            wtApp.wavetableLibrary.addWavetable(wt);
-            wtApp.wavetableLibrary.linkSlot(5, wt.id);
-            wtApp.wavetableUI.selectSlot(5);
-            assertEqual(wtApp.wavetableUI.selectedSlot, 5, 'selectSlot updates selectedSlot to WT06 (5)');
-            assertEqual(wtApp.wavetableUI.currentTable.name, 'StudioWT', 'selectSlot loads linked wavetable into editor');
+            const banner = mockContainer.querySelector('.wt-transfer-banner');
+            assert(!!banner, 'Renders transfer handoff banner');
+            const utilLink = mockContainer.querySelector('#btn-wt-official-utility');
+            assert(!!utilLink, 'Renders official transfer utility link');
+            assertEqual(utilLink.href, 'https://www.audiothingies.com/tools/micromonsta2_editor/', 'Links to Audiothingies transfer utility');
 
-            wtApp.openWavetableSlot(2);
-            assertEqual(wtApp.currentView, 'wavetables', 'openWavetableSlot switches view to wavetables');
-            assertEqual(wtApp.wavetableUI.selectedSlot, 2, 'openWavetableSlot selects requested slot');
+            assertEqual(mockContainer.querySelector('.wt-slot-grid'), null, 'Does not render hardware slot map grid');
+            assertEqual(mockContainer.querySelector('.wt-slot-tile'), null, 'Does not render hardware slot tiles');
+            assertEqual(mockContainer.querySelector('#btn-wt-refresh-names'), null, 'Does not render Refresh Names button');
+
+            // Save working table into local library
+            wtApp.wavetableUI.currentTable = WavetableEngine.createBlankWavetable('StudioWT', 'basic-morph');
+            wtApp.wavetableUI.render();
+            const saveBtn = mockContainer.querySelector('#btn-wt-save');
+            assert(!!saveBtn, 'Renders Save button');
+            saveBtn.onclick();
+            assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Save stores working wavetable in library');
+            assertEqual(wtApp.wavetableLibrary.wavetables[0].name, 'StudioWT', 'Saved wavetable retains name');
+
+            // Open Import WAV drawer and verify Import to Library button
+            const importBtn = mockContainer.querySelector('#btn-wt-import-wav');
+            assert(!!importBtn, 'Renders Import WAV button');
+            importBtn.onclick();
+            const confirmBtn = mockContainer.querySelector('#btn-wt-import-confirm');
+            assert(!!confirmBtn, 'Import drawer renders confirm button');
+            assertEqual(confirmBtn.textContent, 'Import to Library', 'Import confirm button targets local library');
+
+            // Load a library wavetable into editor
+            const other = WavetableEngine.createBlankWavetable('LoadedWT', 'basic-morph');
+            wtApp.wavetableLibrary.addWavetable(other);
+            wtApp.wavetableUI.loadWavetable(other);
+            assertEqual(wtApp.wavetableUI.currentTable.name, 'LoadedWT', 'loadWavetable opens selected table in editor');
         } finally {
             document.registerMockElement('wavetables-container', null);
         }

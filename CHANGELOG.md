@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
 
 ### Changed
+- **Wavetables:** Refocus Wavetables view into a local 33 x 512 creator, editor, and library with official transfer utility handoff; remove hardware slot map and slot linking.
 - **UI:** Snap Wavetables studio, oscillator visualizer, and algorithm menu spacing onto a 4px grid with tabular numerals and tightened copy.
 - **MIDI:** Replace v2.x and v3.0 compatibility modes with outdated-firmware write blocking and updater redirect dialog.
 - **Docs:** Document mandatory forward-only v3.1+ firmware support policy in agent rules.

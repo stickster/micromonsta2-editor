@@ -2528,46 +2528,38 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assertEqual(fmEval.mode, 'fm', 'OSC1 algo 12 evaluates as FM');
         assertEqual(fmEval.label, 'fmSi', 'FM sine label is fmSi');
 
-        // 2. Unlinked wavetable fallback
+        // 2. Hardware wavetable metadata and live slot names
         const lib = new WavetableLibrary();
-        const unlinkedEval = evaluateOscWaveform(2, 12, 64, lib);
-        assertEqual(unlinkedEval.mode, 'wavetable-unlinked', 'Unlinked OSC2 WT01 reports wavetable-unlinked');
-        assertEqual(unlinkedEval.wtSlot, 0, 'Unlinked WT01 reports slot 0');
-        assert(unlinkedEval.sliceInfo.text.includes('/ 33'), 'Unlinked WT01 shows slice readout out of 33');
+        const hwEval = evaluateOscWaveform(2, 12, 64, lib);
+        assertEqual(hwEval.mode, 'wavetable-hw', 'OSC2 WT01 reports wavetable-hw');
+        assertEqual(hwEval.wtSlot, 0, 'WT01 reports slot 0');
+        assert(hwEval.sliceInfo.text.includes('/ 33'), 'WT01 shows slice readout out of 33');
 
-        // 3. Linked wavetable exact per-slice interpolation
-        const wt = new MM2Wavetable({ name: 'ExactWT' });
-        wt.setSlice(0, new Float32Array(MM2_WT_SAMPLES).fill(0));
-        wt.setSlice(32, new Float32Array(MM2_WT_SAMPLES).fill(1));
-        WavetableEngine.morphSlices(wt, 0, 32, 'linear');
-        lib.addWavetable(wt);
-        lib.linkSlot(0, wt.id);
+        // 3. Live hardware names reflected in evaluator label
+        const hwNames = [...FACTORY_WAVETABLE_NAMES];
+        hwNames[0] = 'LiveHWWT';
+        lib.setHardwareNames(hwNames);
+        const liveEval = evaluateOscWaveform(2, 12, 0, lib);
+        assertEqual(liveEval.mode, 'wavetable-hw', 'Live hardware WT01 remains wavetable-hw mode');
+        assertEqual(liveEval.label, 'WT01 · LiveHWWT', 'Evaluator reflects live hardware slot name');
 
-        const linked0 = evaluateOscWaveform(2, 12, 0, lib);
-        assertEqual(linked0.mode, 'wavetable', 'Linked OSC2 WT01 reports wavetable mode');
-        assert(Math.abs(linked0.samples[0] - 0) < 1e-5, 'Linked WT01 shape=0 renders slice 0');
-        const linked127 = evaluateOscWaveform(2, 12, 127, lib);
-        assert(Math.abs(linked127.samples[0] - 1) < 1e-5, 'Linked WT01 shape=127 renders slice 32');
-
-        // 4. Visualizer DOM component and open-slot callback
+        // 4. Visualizer DOM component shows hardware wavetable note without Link WAV button
         const prog = new MM2Program();
-        prog.setValue('OSC2_ALGO', 13); // WT02 (unlinked)
+        prog.setValue('OSC2_ALGO', 13); // WT02
         prog.setValue('OSC2_SHAPE', 64);
-        let openedSlot = null;
         const viz = createOscWaveformVisualizer(2, prog, () => {}, {
-            onOpenWavetableSlot: (s) => { openedSlot = s; },
             getWavetableLibrary: () => lib
         });
-        assert(viz.classList.contains('is-unlinked'), 'Visualizer marks unlinked wavetable slot');
-        const linkBtn = viz.querySelector('.osc-viz-link-btn');
-        assert(!!linkBtn, 'Visualizer renders Link WAV button');
-        linkBtn.dispatchEvent({ type: 'click', stopPropagation: () => {} });
-        assertEqual(openedSlot, 1, 'Clicking Link WAV opens WT02 (slot 1)');
+        assert(viz.classList.contains('is-wavetable'), 'Visualizer marks wavetable mode');
+        assertEqual(viz.querySelector('.osc-viz-link-btn'), null, 'Visualizer does not render Link WAV button');
+        const hwNote = viz.querySelector('.osc-viz-hw-note');
+        assert(!!hwNote && hwNote.style.display === 'flex', 'Visualizer displays Hardware wavetable note');
 
-        // Switch to linked WT01 and refresh
-        prog.setValue('OSC2_ALGO', 12);
+        // Switch to VA Sawtooth and refresh
+        prog.setValue('OSC2_ALGO', 6);
         viz.refresh();
-        assert(!viz.classList.contains('is-unlinked'), 'Visualizer clears unlinked class for linked slot');
+        assert(!viz.classList.contains('is-wavetable'), 'Visualizer clears wavetable class for VA algo');
+        assertEqual(hwNote.style.display, 'none', 'Visualizer hides Hardware wavetable note for VA algo');
         const stroke = viz.querySelector('.osc-viz-stroke') ||
             (viz.children[0] && viz.children[0].children && viz.children[0].children.find(p => p.getAttribute && p.getAttribute('class') === 'osc-viz-stroke'));
         assert(stroke && stroke.getAttribute('d').startsWith('M '), 'Visualizer renders waveform SVG path');

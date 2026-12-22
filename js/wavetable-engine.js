@@ -12,9 +12,7 @@ const MM2_WT_NAME_MAX = 11;
 const MM2_WT_DB_NAME = 'MM2_Editor_Wavetables_DB';
 const MM2_WT_DB_VERSION = 1;
 const MM2_WT_STORE_TABLES = 'wavetables';
-const MM2_WT_STORE_LINKS = 'slot_links';
 const MM2_WT_LS_TABLES_KEY = 'mm2_wavetables_v1';
-const MM2_WT_LS_LINKS_KEY = 'mm2_wavetable_links_v1';
 
 /**
  * Sanitizes a wavetable name to printable ASCII (32..126), max 11 chars.
@@ -739,7 +737,7 @@ const WavetableEngine = (() => {
 })();
 
 /**
- * Local IndexedDB Wavetable Library and 48-Slot Hardware Link Registry.
+ * Local IndexedDB Wavetable Library and Hardware Wavetable Name Registry.
  * Stores user-imported and user-edited wavetables in `MM2_Editor_Wavetables_DB`,
  * completely separate from `MM2_Editor_Librarian_DB`.
  */
@@ -747,7 +745,6 @@ class WavetableLibrary {
     constructor() {
         this.db = null;
         this.wavetables = [];
-        this.slotLinks = new Map(); // slotIndex (0..47) -> wavetableId
         this.hardwareNames = [...(typeof FACTORY_WAVETABLE_NAMES !== 'undefined' ? FACTORY_WAVETABLE_NAMES : Array(48).fill(''))];
         this.hasHardwareNames = false;
         this._listeners = new Map();
@@ -789,9 +786,6 @@ class WavetableLibrary {
                     if (!db.objectStoreNames.contains(MM2_WT_STORE_TABLES)) {
                         db.createObjectStore(MM2_WT_STORE_TABLES, { keyPath: 'id' });
                     }
-                    if (!db.objectStoreNames.contains(MM2_WT_STORE_LINKS)) {
-                        db.createObjectStore(MM2_WT_STORE_LINKS, { keyPath: 'slotIndex' });
-                    }
                 };
                 req.onsuccess = (e) => {
                     this.db = e.target.result;
@@ -818,16 +812,6 @@ class WavetableLibrary {
                             }));
                         }
                     }
-                    const rawLinks = window.localStorage.getItem(MM2_WT_LS_LINKS_KEY);
-                    if (rawLinks) {
-                        const parsedLinks = JSON.parse(rawLinks);
-                        this.slotLinks = new Map();
-                        for (const entry of parsedLinks) {
-                            if (entry && Number.isInteger(entry.slotIndex) && entry.wavetableId) {
-                                this.slotLinks.set(entry.slotIndex, entry.wavetableId);
-                            }
-                        }
-                    }
                 } catch (e) {
                     console.warn('Failed to load wavetables from localStorage:', e);
                 }
@@ -837,23 +821,14 @@ class WavetableLibrary {
 
         await new Promise((resolve) => {
             try {
-                const tx = this.db.transaction([MM2_WT_STORE_TABLES, MM2_WT_STORE_LINKS], 'readonly');
+                const tx = this.db.transaction([MM2_WT_STORE_TABLES], 'readonly');
                 const tReq = tx.objectStore(MM2_WT_STORE_TABLES).getAll();
-                const lReq = tx.objectStore(MM2_WT_STORE_LINKS).getAll();
                 tReq.onsuccess = () => {
                     const recs = tReq.result || [];
                     this.wavetables = recs.map(r => new MM2Wavetable({
                         ...r,
                         samples: r.samples instanceof Float32Array ? r.samples : new Float32Array(r.samples || [])
                     }));
-                };
-                lReq.onsuccess = () => {
-                    this.slotLinks = new Map();
-                    for (const entry of (lReq.result || [])) {
-                        if (entry && Number.isInteger(entry.slotIndex) && entry.wavetableId) {
-                            this.slotLinks.set(entry.slotIndex, entry.wavetableId);
-                        }
-                    }
                 };
                 tx.oncomplete = () => resolve();
                 tx.onerror = () => resolve();
@@ -877,8 +852,6 @@ class WavetableLibrary {
                         updatedAt: wt.updatedAt
                     }));
                     window.localStorage.setItem(MM2_WT_LS_TABLES_KEY, JSON.stringify(tablesData));
-                    const linksData = Array.from(this.slotLinks.entries()).map(([slotIndex, wavetableId]) => ({ slotIndex, wavetableId }));
-                    window.localStorage.setItem(MM2_WT_LS_LINKS_KEY, JSON.stringify(linksData));
                 } catch (e) {
                     console.warn('Failed to persist wavetables to localStorage:', e);
                 }
@@ -888,9 +861,8 @@ class WavetableLibrary {
 
         await new Promise((resolve) => {
             try {
-                const tx = this.db.transaction([MM2_WT_STORE_TABLES, MM2_WT_STORE_LINKS], 'readwrite');
+                const tx = this.db.transaction([MM2_WT_STORE_TABLES], 'readwrite');
                 const tStore = tx.objectStore(MM2_WT_STORE_TABLES);
-                const lStore = tx.objectStore(MM2_WT_STORE_LINKS);
                 tStore.clear().onsuccess = () => {
                     for (const wt of this.wavetables) {
                         tStore.put({
@@ -902,11 +874,6 @@ class WavetableLibrary {
                             createdAt: wt.createdAt,
                             updatedAt: wt.updatedAt
                         });
-                    }
-                };
-                lStore.clear().onsuccess = () => {
-                    for (const [slotIndex, wavetableId] of this.slotLinks.entries()) {
-                        lStore.put({ slotIndex, wavetableId });
                     }
                 };
                 tx.oncomplete = () => resolve();
@@ -933,12 +900,9 @@ class WavetableLibrary {
 
     getSlotDisplayName(slotIdx) {
         const idx = _wtClamp(Math.round(slotIdx), 0, MM2_WT_SLOTS - 1);
-        const hwName = this.hardwareNames[idx];
-        const linked = this.getLinkedWavetable(idx);
-        if (this.hasHardwareNames && hwName) return hwName;
-        if (linked && linked.name) return linked.name;
-        if (hwName) return hwName;
-        return (typeof FACTORY_WAVETABLE_NAMES !== 'undefined' && FACTORY_WAVETABLE_NAMES[idx]) || '';
+        return this.hardwareNames[idx] ||
+            (typeof FACTORY_WAVETABLE_NAMES !== 'undefined' && FACTORY_WAVETABLE_NAMES[idx]) ||
+            '';
     }
 
     getOscAlgoLabels() {
@@ -991,48 +955,9 @@ class WavetableLibrary {
         const idx = this.wavetables.findIndex(w => w.id === id);
         if (idx === -1) return false;
         this.wavetables.splice(idx, 1);
-        for (const [slotIdx, linkedId] of Array.from(this.slotLinks.entries())) {
-            if (linkedId === id) this.slotLinks.delete(slotIdx);
-        }
         this._persist();
         this.emit('update', { type: 'delete', id });
-        this.emit('slot-links-changed', {});
         return true;
-    }
-
-    linkSlot(slotIdx, wavetableId) {
-        const idx = _wtClamp(Math.round(slotIdx), 0, MM2_WT_SLOTS - 1);
-        if (!this.getWavetable(wavetableId)) return false;
-        this.slotLinks.set(idx, wavetableId);
-        this._persist();
-        this.emit('slot-links-changed', { slotIndex: idx, wavetableId });
-        return true;
-    }
-
-    unlinkSlot(slotIdx) {
-        const idx = _wtClamp(Math.round(slotIdx), 0, MM2_WT_SLOTS - 1);
-        if (!this.slotLinks.has(idx)) return false;
-        this.slotLinks.delete(idx);
-        this._persist();
-        this.emit('slot-links-changed', { slotIndex: idx, wavetableId: null });
-        return true;
-    }
-
-    getLinkedSlotId(slotIdx) {
-        return this.slotLinks.get(slotIdx) || null;
-    }
-
-    getLinkedWavetable(slotIdx) {
-        const id = this.slotLinks.get(slotIdx);
-        return id ? this.getWavetable(id) : null;
-    }
-
-    getSlotsForWavetable(wavetableId) {
-        const out = [];
-        for (const [slotIdx, id] of this.slotLinks.entries()) {
-            if (id === wavetableId) out.push(slotIdx);
-        }
-        return out.sort((a, b) => a - b);
     }
 }
 

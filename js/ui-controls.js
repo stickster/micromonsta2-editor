@@ -2187,8 +2187,8 @@ const OSC_VA_SHORT_NAMES = [
 const OSC_FM_SHORT_NAMES = ['fmSi', 'fmTr', 'fmSw', 'fmSq'];
 
 /**
- * Evaluates accurate oscillator waveform samples for VA, FM, and linked/unlinked wavetable slots.
- * Mirrors MicroMonsta 2 Manual p. 20 diagrams and computes exact per-slice linear interpolation.
+ * Evaluates oscillator waveform samples for VA and FM algorithms, and metadata for hardware wavetables.
+ * Mirrors MicroMonsta 2 Manual p. 20 diagrams for VA/FM and displays live slot name and slice readout for wavetables.
  */
 function evaluateOscWaveform(oscNumber, algoIndex, shapeRaw, wavetableLibrary = null) {
     const shape = clamp(Number(shapeRaw) || 0, 0, 127);
@@ -2213,30 +2213,13 @@ function evaluateOscWaveform(oscNumber, algoIndex, shapeRaw, wavetableLibrary = 
             text: `Slice ${(sliceFloat + 1).toFixed(1)} / ${MM2_WT_SLICES}`
         };
 
-        const linked = wavetableLibrary && typeof wavetableLibrary.getLinkedWavetable === 'function'
-            ? wavetableLibrary.getLinkedWavetable(wtSlot)
-            : null;
-        if (linked && typeof linked.sampleAtShape === 'function') {
-            const sampled = linked.sampleAtShape(shape);
-            const ghostSlice = frac > 0.01 ? linked.getSlice(upperSlice) : null;
-            return {
-                mode: 'wavetable',
-                samples: sampled.samples,
-                ghostSamples: ghostSlice,
-                label,
-                sliceInfo,
-                wtSlot,
-                wtName: linked.name
-            };
-        }
         return {
-            mode: 'wavetable-unlinked',
+            mode: 'wavetable-hw',
             samples: null,
             ghostSamples: null,
             label,
             sliceInfo,
-            wtSlot,
-            wtName: null
+            wtSlot
         };
     }
 
@@ -2367,10 +2350,9 @@ function _buildOscWavePath(samples, closeFill = false) {
 }
 
 /**
- * Creates an interactive SVG Oscillator Waveform Visualizer with accurate per-slice wavetable display.
+ * Creates an interactive SVG Oscillator Waveform Visualizer with VA/FM preview and hardware wavetable readout.
  */
 function createOscWaveformVisualizer(oscNumber, program, onChange, {
-    onOpenWavetableSlot = null,
     getWavetableLibrary = null
 } = {}) {
     const { container, svg } = createVisualizerBox(
@@ -2422,27 +2404,11 @@ function createOscWaveformVisualizer(oscNumber, program, onChange, {
     overlay.appendChild(sliceBadge);
     container.appendChild(overlay);
 
-    const unlinkedBanner = document.createElement('div');
-    unlinkedBanner.className = 'osc-viz-unlinked';
-    unlinkedBanner.style.display = 'none';
-    const unlinkedText = document.createElement('span');
-    unlinkedText.className = 'osc-viz-unlinked-text';
-    unlinkedText.textContent = 'No local WAV linked';
-    const linkBtn = document.createElement('button');
-    linkBtn.type = 'button';
-    linkBtn.className = 'osc-viz-link-btn';
-    linkBtn.textContent = 'Link WAV';
-    unlinkedBanner.appendChild(unlinkedText);
-    unlinkedBanner.appendChild(linkBtn);
-    container.appendChild(unlinkedBanner);
-
-    let currentSlot = null;
-    linkBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (currentSlot !== null && typeof onOpenWavetableSlot === 'function') {
-            onOpenWavetableSlot(currentSlot);
-        }
-    });
+    const hwNote = document.createElement('div');
+    hwNote.className = 'osc-viz-hw-note';
+    hwNote.style.display = 'none';
+    hwNote.textContent = 'Hardware wavetable';
+    container.appendChild(hwNote);
 
     const getProg = () => resolveProgram(program);
     const getLib = () => (typeof getWavetableLibrary === 'function'
@@ -2458,10 +2424,8 @@ function createOscWaveformVisualizer(oscNumber, program, onChange, {
         const shape = prog.getValue(shapeKey);
         const info = evaluateOscWaveform(oscNumber, algo, shape, getLib());
 
-        currentSlot = info.wtSlot;
         algoBadge.textContent = info.label;
-        container.classList.toggle('is-unlinked', info.mode === 'wavetable-unlinked');
-        container.classList.toggle('is-wavetable', info.mode === 'wavetable' || info.mode === 'wavetable-unlinked');
+        container.classList.toggle('is-wavetable', info.mode === 'wavetable-hw');
 
         const innerW = OSC_VIZ_W - OSC_VIZ_PAD_X * 2;
         if (info.sliceInfo) {
@@ -2481,13 +2445,13 @@ function createOscWaveformVisualizer(oscNumber, program, onChange, {
             railThumb.style.display = 'none';
         }
 
-        if (info.mode === 'wavetable-unlinked') {
+        if (info.mode === 'wavetable-hw') {
             fillPath.setAttribute('d', '');
             strokePath.setAttribute('d', '');
             ghostPath.setAttribute('d', '');
-            unlinkedBanner.style.display = 'flex';
+            hwNote.style.display = 'flex';
         } else {
-            unlinkedBanner.style.display = 'none';
+            hwNote.style.display = 'none';
             ghostPath.setAttribute('d', info.ghostSamples ? _buildOscWavePath(info.ghostSamples, false) : '');
             fillPath.setAttribute('d', _buildOscWavePath(info.samples, true));
             strokePath.setAttribute('d', _buildOscWavePath(info.samples, false));

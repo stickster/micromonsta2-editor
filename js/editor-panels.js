@@ -207,11 +207,6 @@ class EditorPanelBuilder {
         soloBtns[i] = soloBtn;
 
         const viz = createOscWaveformVisualizer(i, timbre, onChange, {
-            onOpenWavetableSlot: (wtSlot) => {
-                if (this.app && typeof this.app.openWavetableSlot === 'function') {
-                    this.app.openWavetableSlot(wtSlot);
-                }
-            },
             getWavetableLibrary: () => (this.app ? this.app.wavetableLibrary : null)
         });
         if (oscVisualizers) oscVisualizers[i] = viz;

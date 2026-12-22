@@ -1,7 +1,6 @@
 /**
- * Wavetable Library and Studio UI Controller for MicroMonsta 2 Editor.
- * Provides a 48-slot Hardware Slot Map (WT01..WT48 grouped in 4-slot flash blocks),
- * local IndexedDB Wavetable Library, multi-format WAV importer, interactive
+ * Wavetable Creator, Editor, and Local Library UI Controller for MicroMonsta 2 Editor.
+ * Provides a local IndexedDB Wavetable Library, multi-format WAV importer, interactive
  * 33 x 512 multi-slice editor (waterfall, freehand draw, 64-partial harmonics,
  * generators, DSP transforms, linear/spectral morph), Web Audio auditioning,
  * and compliant 33 x 512 WAV export for Audiothingies' official transfer utility.
@@ -10,7 +9,6 @@
 class WavetableUI {
     constructor(app) {
         this.app = app;
-        this.selectedSlot = 0; // 0..47 (WT01..WT48)
         this.activeSlice = 0;  // 0..32
         this.editorMode = 'draw'; // 'draw' | 'harmonics'
         this.harmonicView = 'mag'; // 'mag' | 'phase'
@@ -29,7 +27,6 @@ class WavetableUI {
             normalize: 'table',
             zeroCrossAlign: false
         };
-        this._dragTableId = null;
     }
 
     get library() {
@@ -38,10 +35,7 @@ class WavetableUI {
 
     _ensureWorkingTable() {
         if (!this.currentTable) {
-            const linked = this.library ? this.library.getLinkedWavetable(this.selectedSlot) : null;
-            this.currentTable = linked
-                ? linked.clone()
-                : WavetableEngine.createBlankWavetable(this.library ? this.library.getSlotDisplayName(this.selectedSlot) : 'New Table', 'basic-morph');
+            this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
         }
         return this.currentTable;
     }
@@ -50,14 +44,17 @@ class WavetableUI {
         return 440 * Math.pow(2, (note - 69) / 12);
     }
 
-    selectSlot(slotIdx) {
-        const idx = Math.min(Math.max(Math.round(slotIdx), 0), MM2_WT_SLOTS - 1);
-        this.selectedSlot = idx;
-        const linked = this.library ? this.library.getLinkedWavetable(idx) : null;
-        if (linked) {
-            this.currentTable = linked.clone();
+    _exportWavetable(wt) {
+        if (!wt) return;
+        const bytes = WavetableEngine.encodeWavBuffer(wt, { bitDepth: 16, sampleRate: 44100 });
+        const safe = (wt.name || 'wavetable').replace(/[^a-zA-Z0-9_-]/g, '_');
+        if (typeof PatchLibrarian !== 'undefined' && PatchLibrarian.downloadBlob) {
+            PatchLibrarian.downloadBlob(bytes, `${safe}_33x512.wav`);
         }
-        this.render();
+        this.app && this.app.showNotification && this.app.showNotification(
+            `Exported "${safe}_33x512.wav". Load it onto hardware with the Audiothingies Transfer Utility.`,
+            'success'
+        );
     }
 
     loadWavetable(wt) {
@@ -99,158 +96,39 @@ class WavetableUI {
         return svg;
     }
 
-    _renderSlotMap() {
-        const panel = document.createElement('div');
-        panel.className = 'synth-card wt-slots-card';
+    _renderTransferBanner() {
+        const banner = document.createElement('div');
+        banner.className = 'synth-card wt-transfer-banner';
 
-        const head = document.createElement('div');
-        head.className = 'synth-card-header';
-        const title = document.createElement('span');
-        title.textContent = 'Hardware Slot Map (WT01–WT48)';
-        head.appendChild(title);
+        const copy = document.createElement('div');
+        copy.className = 'wt-transfer-copy';
+
+        const title = document.createElement('div');
+        title.className = 'wt-transfer-title';
+        title.textContent = 'Wavetable Creator';
+
+        const desc = document.createElement('div');
+        desc.className = 'wt-transfer-desc';
+        desc.textContent = "Design, import, and audition 33 x 512 mono wavetables locally. Export a WAV file, then load it onto your MicroMonsta 2 using Audiothingies' official transfer utility.";
+
+        copy.appendChild(title);
+        copy.appendChild(desc);
 
         const actions = document.createElement('div');
-        actions.className = 'wt-slot-toolbar';
+        actions.className = 'wt-transfer-actions';
 
-        const btnRefresh = document.createElement('button');
-        btnRefresh.type = 'button';
-        btnRefresh.className = 'btn btn-sm';
-        btnRefresh.id = 'btn-wt-refresh-names';
-        const canQuery = !!(this.app && this.app.isConnectionGood && this.app.midi && this.app.midi.detectedFirmwareProfile === 'v3.1');
-        btnRefresh.disabled = !canQuery;
-        btnRefresh.title = canQuery
-            ? 'Read all 48 wavetable names from MicroMonsta 2 (0x71) without muting audio'
-            : 'Connect to MicroMonsta 2 firmware v3.1 to read hardware wavetable names';
-        btnRefresh.textContent = 'Refresh Names';
-        btnRefresh.onclick = () => this.app && this.app.refreshHardwareWavetableNames && this.app.refreshHardwareWavetableNames();
-
-        const btnNew = document.createElement('button');
-        btnNew.type = 'button';
-        btnNew.className = 'btn btn-sm';
-        btnNew.textContent = 'New Table';
-        btnNew.onclick = () => {
-            this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
-            this.activeSlice = 0;
-            this.render();
-        };
-
-        const btnImport = document.createElement('button');
-        btnImport.type = 'button';
-        btnImport.className = 'btn btn-sm btn-primary';
-        btnImport.id = 'btn-wt-import-wav';
-        btnImport.textContent = 'Import WAV';
-        btnImport.onclick = () => {
-            this._importState.open = !this._importState.open;
-            this.render();
-        };
-
-        actions.appendChild(btnRefresh);
-        actions.appendChild(btnNew);
-        actions.appendChild(btnImport);
-        head.appendChild(actions);
-        panel.appendChild(head);
-
-        const body = document.createElement('div');
-        body.className = 'synth-card-body wt-slots-body';
-
-        const note = document.createElement('div');
-        note.className = 'wt-flash-note';
         const utilLink = document.createElement('a');
+        utilLink.id = 'btn-wt-official-utility';
+        utilLink.className = 'btn btn-sm btn-primary wt-transfer-link';
         utilLink.href = 'https://www.audiothingies.com/tools/micromonsta2_editor/';
         utilLink.target = '_blank';
         utilLink.rel = 'noopener noreferrer';
-        utilLink.textContent = 'Audiothingies Transfer Utility';
-        const makeSpan = (txt) => {
-            const s = document.createElement('span');
-            s.textContent = txt;
-            return s;
-        };
-        note.appendChild(makeSpan('Hardware wavetable audio cannot be read over MIDI. Export 33x512 WAV files and send via '));
-        note.appendChild(utilLink);
-        note.appendChild(makeSpan('. Slots are grouped in 4-slot flash blocks.'));
-        body.appendChild(note);
+        utilLink.textContent = 'Open Official Transfer Utility';
+        actions.appendChild(utilLink);
 
-        const grid = document.createElement('div');
-        grid.className = 'wt-slot-grid';
-
-        for (let b = 0; b < 12; b++) {
-            const block = document.createElement('div');
-            block.className = 'wt-flash-block';
-            const bStart = b * 4;
-            const bLabel = document.createElement('div');
-            bLabel.className = 'wt-flash-block-label';
-            bLabel.textContent = `WT${String(bStart + 1).padStart(2, '0')}–${String(bStart + 4).padStart(2, '0')}`;
-            block.appendChild(bLabel);
-
-            const blockRow = document.createElement('div');
-            blockRow.className = 'wt-flash-block-tiles';
-            for (let offset = 0; offset < 4; offset++) {
-                const slotIdx = bStart + offset;
-                const linked = this.library ? this.library.getLinkedWavetable(slotIdx) : null;
-                const displayName = this.library ? this.library.getSlotDisplayName(slotIdx) : '';
-                const hwName = this.library && this.library.hasHardwareNames ? this.library.hardwareNames[slotIdx] : '';
-                const nameDiffers = !!(linked && hwName && linked.name !== hwName);
-
-                const tile = document.createElement('button');
-                tile.type = 'button';
-                tile.className = 'wt-slot-tile' +
-                    (slotIdx === this.selectedSlot ? ' active' : '') +
-                    (linked ? ' linked' : '');
-                tile.setAttribute('data-wt-slot', String(slotIdx));
-                tile.title = `WT${String(slotIdx + 1).padStart(2, '0')} · ${displayName}` +
-                    (linked ? ' (Linked local WAV)' : ' (No local WAV linked)');
-
-                const top = document.createElement('div');
-                top.className = 'wt-slot-top';
-                const idSpan = document.createElement('span');
-                idSpan.className = 'wt-slot-id';
-                idSpan.textContent = `WT${String(slotIdx + 1).padStart(2, '0')}`;
-                const dot = document.createElement('span');
-                dot.className = 'wt-slot-dot' + (linked ? (nameDiffers ? ' diff' : ' linked') : '');
-                top.appendChild(idSpan);
-                top.appendChild(dot);
-                tile.appendChild(top);
-
-                const nameEl = document.createElement('div');
-                nameEl.className = 'wt-slot-name';
-                nameEl.textContent = displayName || '—';
-                tile.appendChild(nameEl);
-
-                if (linked) {
-                    tile.appendChild(this._makeSparklineSvg(linked.getSlice(0), 68, 16));
-                }
-
-                tile.onclick = () => this.selectSlot(slotIdx);
-
-                if (typeof tile.addEventListener === 'function') {
-                    tile.addEventListener('dragover', (e) => {
-                        if (!this._dragTableId) return;
-                        e.preventDefault();
-                        tile.classList.add('drop-hover');
-                    });
-                    tile.addEventListener('dragleave', () => tile.classList.remove('drop-hover'));
-                    tile.addEventListener('drop', (e) => {
-                        e.preventDefault();
-                        tile.classList.remove('drop-hover');
-                        const id = this._dragTableId || (e.dataTransfer && e.dataTransfer.getData ? e.dataTransfer.getData('text/plain') : null);
-                        if (id && this.library && this.library.linkSlot(slotIdx, id)) {
-                            this.selectedSlot = slotIdx;
-                            this.app && this.app.showNotification && this.app.showNotification(`Linked WT${String(slotIdx + 1).padStart(2, '0')}`, 'success');
-                            this.render();
-                        }
-                        this._dragTableId = null;
-                    });
-                }
-
-                blockRow.appendChild(tile);
-            }
-            block.appendChild(blockRow);
-            grid.appendChild(block);
-        }
-
-        body.appendChild(grid);
-        panel.appendChild(body);
-        return panel;
+        banner.appendChild(copy);
+        banner.appendChild(actions);
+        return banner;
     }
 
     _renderImportDrawer() {
@@ -353,9 +231,10 @@ class WavetableUI {
 
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
+        confirmBtn.id = 'btn-wt-import-confirm';
         confirmBtn.className = 'btn btn-sm btn-primary';
         confirmBtn.disabled = !this._importState.decoded;
-        confirmBtn.textContent = `Convert and Link to WT${String(this.selectedSlot + 1).padStart(2, '0')}`;
+        confirmBtn.textContent = 'Import to Library';
         confirmBtn.onclick = () => {
             if (!this._importState.decoded || !this.library) return;
             try {
@@ -369,11 +248,12 @@ class WavetableUI {
                     sampleRate: this._importState.decoded.sampleRate
                 });
                 this.library.addWavetable(wt);
-                this.library.linkSlot(this.selectedSlot, wt.id);
                 this.currentTable = wt.clone();
+                this.activeSlice = 0;
+                this.previewShape = 0;
                 this._importState.open = false;
                 this._importState.decoded = null;
-                this.app && this.app.showNotification && this.app.showNotification(`Imported "${wt.name}" into WT${String(this.selectedSlot + 1).padStart(2, '0')}`, 'success');
+                this.app && this.app.showNotification && this.app.showNotification(`Imported "${wt.name}" into library`, 'success');
                 this.render();
             } catch (err) {
                 this.app && this.app.showNotification && this.app.showNotification(`Conversion failed: ${err.message}`, 'error');
@@ -550,9 +430,9 @@ class WavetableUI {
 
         const nameWrap = document.createElement('div');
         nameWrap.className = 'wt-name-wrap';
-        const slotTag = document.createElement('span');
-        slotTag.className = 'wt-active-slot-tag';
-        slotTag.textContent = `WT${String(this.selectedSlot + 1).padStart(2, '0')}`;
+        const formatTag = document.createElement('span');
+        formatTag.className = 'wt-format-tag';
+        formatTag.textContent = '33 x 512';
         const nameInput = document.createElement('input');
         nameInput.type = 'text';
         nameInput.className = 'input-name wt-name-input';
@@ -562,38 +442,48 @@ class WavetableUI {
         nameInput.oninput = () => {
             wt.name = sanitizeWavetableName(nameInput.value) || 'Untitled';
         };
-        nameWrap.appendChild(slotTag);
+        nameWrap.appendChild(formatTag);
         nameWrap.appendChild(nameInput);
         head.appendChild(nameWrap);
 
         const headBtns = document.createElement('div');
         headBtns.className = 'wt-editor-actions';
 
+        const btnNew = document.createElement('button');
+        btnNew.type = 'button';
+        btnNew.id = 'btn-wt-new';
+        btnNew.className = 'btn btn-sm btn-subtle';
+        btnNew.textContent = 'New';
+        btnNew.onclick = () => {
+            this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
+            this.activeSlice = 0;
+            this.previewShape = 0;
+            this.render();
+        };
+
+        const btnImport = document.createElement('button');
+        btnImport.type = 'button';
+        btnImport.id = 'btn-wt-import-wav';
+        btnImport.className = 'btn btn-sm';
+        btnImport.textContent = 'Import WAV';
+        btnImport.onclick = () => {
+            this._importState.open = !this._importState.open;
+            this.render();
+        };
+
         const btnSave = document.createElement('button');
         btnSave.type = 'button';
+        btnSave.id = 'btn-wt-save';
         btnSave.className = 'btn btn-sm btn-primary';
-        btnSave.textContent = 'Save and Link';
+        btnSave.textContent = 'Save';
         btnSave.onclick = () => {
             if (!this.library) return;
             wt.name = sanitizeWavetableName(nameInput.value) || 'Untitled';
             const exists = !!this.library.getWavetable(wt.id);
             const saved = exists ? this.library.updateWavetable(wt.clone()) : this.library.addWavetable(wt.clone());
             this.currentTable = saved.clone();
-            this.library.linkSlot(this.selectedSlot, saved.id);
-            this.app && this.app.showNotification && this.app.showNotification(`Saved "${saved.name}" and linked to WT${String(this.selectedSlot + 1).padStart(2, '0')}`, 'success');
+            this.app && this.app.showNotification && this.app.showNotification(`Saved "${saved.name}" to library`, 'success');
             this.render();
-        };
-
-        const btnUnlink = document.createElement('button');
-        btnUnlink.type = 'button';
-        btnUnlink.className = 'btn btn-sm btn-subtle';
-        btnUnlink.textContent = 'Unlink';
-        btnUnlink.disabled = !(this.library && this.library.getLinkedSlotId(this.selectedSlot));
-        btnUnlink.onclick = () => {
-            if (this.library) {
-                this.library.unlinkSlot(this.selectedSlot);
-                this.render();
-            }
         };
 
         const btnExport = document.createElement('button');
@@ -601,17 +491,11 @@ class WavetableUI {
         btnExport.className = 'btn btn-sm';
         btnExport.id = 'btn-wt-export-wav';
         btnExport.textContent = 'Export WAV';
-        btnExport.onclick = () => {
-            const bytes = WavetableEngine.encodeWavBuffer(wt, { bitDepth: 16, sampleRate: 44100 });
-            const safe = (wt.name || 'wavetable').replace(/[^a-zA-Z0-9_-]/g, '_');
-            if (typeof PatchLibrarian !== 'undefined' && PatchLibrarian.downloadBlob) {
-                PatchLibrarian.downloadBlob(bytes, `${safe}_33x512.wav`);
-            }
-            this.app && this.app.showNotification && this.app.showNotification(`Exported "${safe}_33x512.wav"`, 'success');
-        };
+        btnExport.onclick = () => this._exportWavetable(wt);
 
         const btnAudition = document.createElement('button');
         btnAudition.type = 'button';
+        btnAudition.id = 'btn-wt-audition';
         btnAudition.className = 'btn btn-sm' + (this.auditioner && this.auditioner.isPlaying ? ' active' : '');
         btnAudition.textContent = this.auditioner && this.auditioner.isPlaying ? 'Stop' : 'Audition';
         btnAudition.onclick = () => {
@@ -624,8 +508,9 @@ class WavetableUI {
             this.render();
         };
 
+        headBtns.appendChild(btnNew);
+        headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);
-        headBtns.appendChild(btnUnlink);
         headBtns.appendChild(btnExport);
         headBtns.appendChild(btnAudition);
         head.appendChild(headBtns);
@@ -845,9 +730,16 @@ class WavetableUI {
         const card = document.createElement('div');
         card.className = 'synth-card wt-library-card';
 
+        const tables = this.library ? this.library.wavetables : [];
         const head = document.createElement('div');
-        head.className = 'synth-card-header';
-        head.textContent = 'Local Library';
+        head.className = 'synth-card-header wt-library-header';
+        const headTitle = document.createElement('span');
+        headTitle.textContent = 'Local Library';
+        const headCount = document.createElement('span');
+        headCount.className = 'wt-library-count';
+        headCount.textContent = String(tables.length);
+        head.appendChild(headTitle);
+        head.appendChild(headCount);
         card.appendChild(head);
 
         const body = document.createElement('div');
@@ -866,7 +758,6 @@ class WavetableUI {
 
         const list = document.createElement('div');
         list.className = 'wt-library-list';
-        const tables = this.library ? this.library.wavetables : [];
         const q = this.searchQuery.trim().toLowerCase();
         const filtered = q ? tables.filter(t => t.name.toLowerCase().includes(q)) : tables;
 
@@ -874,38 +765,27 @@ class WavetableUI {
             const empty = document.createElement('div');
             empty.className = 'wt-library-empty';
             empty.textContent = tables.length === 0
-                ? 'No saved wavetables yet. Click Import WAV or Save and Link to build your library.'
+                ? 'No saved wavetables yet. Use Import WAV or Save to build your local library.'
                 : 'No wavetables match your search.';
             list.appendChild(empty);
         } else {
             for (const wt of filtered) {
                 const row = document.createElement('div');
                 row.className = 'wt-library-item' + (this.currentTable && this.currentTable.id === wt.id ? ' active' : '');
-                row.draggable = true;
-
-                if (typeof row.addEventListener === 'function') {
-                    row.addEventListener('dragstart', (e) => {
-                        this._dragTableId = wt.id;
-                        if (e.dataTransfer && typeof e.dataTransfer.setData === 'function') {
-                            e.dataTransfer.setData('text/plain', wt.id);
-                        }
-                    });
-                    row.addEventListener('dragend', () => { this._dragTableId = null; });
-                }
 
                 const meta = document.createElement('div');
                 meta.className = 'wt-library-meta';
                 const nameEl = document.createElement('div');
                 nameEl.className = 'wt-library-name';
                 nameEl.textContent = wt.name;
-                const slots = this.library ? this.library.getSlotsForWavetable(wt.id) : [];
-                const slotsEl = document.createElement('div');
-                slotsEl.className = 'wt-library-slots';
-                slotsEl.textContent = slots.length > 0
-                    ? slots.map(s => `WT${String(s + 1).padStart(2, '0')}`).join(', ')
-                    : 'Unassigned';
+                const fmt = wt.sourceInfo && wt.sourceInfo.format;
+                const subEl = document.createElement('div');
+                subEl.className = 'wt-library-meta-sub';
+                subEl.textContent = fmt === 'native-33x512'
+                    ? 'Native 33 x 512'
+                    : (fmt === 'wav-import' ? 'WAV import' : 'Custom');
                 meta.appendChild(nameEl);
-                meta.appendChild(slotsEl);
+                meta.appendChild(subEl);
                 meta.onclick = () => this.loadWavetable(wt);
                 row.appendChild(meta);
 
@@ -913,6 +793,15 @@ class WavetableUI {
 
                 const btns = document.createElement('div');
                 btns.className = 'wt-library-item-btns';
+                const wavBtn = document.createElement('button');
+                wavBtn.type = 'button';
+                wavBtn.className = 'btn btn-sm btn-subtle';
+                wavBtn.title = 'Export 33 x 512 WAV';
+                wavBtn.textContent = 'WAV';
+                wavBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    this._exportWavetable(wt);
+                };
                 const dupBtn = document.createElement('button');
                 dupBtn.type = 'button';
                 dupBtn.className = 'btn btn-sm btn-subtle';
@@ -933,6 +822,7 @@ class WavetableUI {
                     this.library && this.library.deleteWavetable(wt.id);
                     this.render();
                 };
+                btns.appendChild(wavBtn);
                 btns.appendChild(dupBtn);
                 btns.appendChild(delBtn);
                 row.appendChild(btns);
@@ -951,7 +841,7 @@ class WavetableUI {
         if (!container) return;
         container.innerHTML = '';
 
-        container.appendChild(this._renderSlotMap());
+        container.appendChild(this._renderTransferBanner());
         const importDrawer = this._renderImportDrawer();
         if (importDrawer) container.appendChild(importDrawer);
 
