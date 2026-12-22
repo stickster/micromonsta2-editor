@@ -966,6 +966,10 @@ class App {
             btnCopyOther.style.display = isMono ? 'none' : 'inline-flex';
             this.updateCopyPartButtonUI();
         }
+
+        if (this.librarianUI && typeof this.librarianUI.updateTimbralModeUI === 'function') {
+            this.librarianUI.updateTimbralModeUI();
+        }
     }
 
     updateCopyPartButtonUI() {

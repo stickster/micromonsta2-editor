@@ -1072,4 +1072,111 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         }
     });
 
+    await runSection('\n--- [72] Librarian Part B Loader State in Monotimbral Mode ---', async () => {
+        const app = new App();
+        const bank = new MM2Bank('Test Bank', 0);
+        const testProg = new MM2Program();
+        testProg.name = 'MONOTEST';
+        bank.addProgram(testProg);
+        app.librarian.banks = [bank];
+        app.librarian.activeBankIndex = 0;
+        app.timbreB.name = 'ORIG_B';
+        app.currentView = 'librarian';
+        app.synthTimbralMode = 'monotimbral';
+
+        const makeBtnMock = () => {
+            const attrs = new Map();
+            return {
+                disabled: false,
+                title: '',
+                onclick: null,
+                setAttribute(k, v) { attrs.set(k, v); },
+                getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+                hasAttribute(k) { return attrs.has(k); },
+                removeAttribute(k) { attrs.delete(k); }
+            };
+        };
+
+        const bankTabsEl = { innerHTML: '', children: [], appendChild(c) { this.children.push(c); } };
+        const renderedRows = [];
+        const progListEl = {
+            innerHTML: '',
+            children: renderedRows,
+            appendChild(c) { renderedRows.push(c); },
+            querySelectorAll(sel) {
+                if (sel === '[data-action="load-b"]') {
+                    return renderedRows.map(r => r._loadB).filter(Boolean);
+                }
+                return [];
+            }
+        };
+
+        document.registerMockElement('bank-tabs', bankTabsEl);
+        document.registerMockElement('librarian-prog-list', progListEl);
+
+        const prevCreateEl = document.createElement;
+        document.createElement = () => {
+            const loadA = makeBtnMock();
+            const loadB = makeBtnMock();
+            const el = {
+                className: '',
+                dataset: {},
+                style: {},
+                innerHTML: '',
+                children: [],
+                _loadA: loadA,
+                _loadB: loadB,
+                setAttribute() {},
+                appendChild(c) { this.children.push(c); },
+                querySelector(sel) {
+                    if (sel === '[data-action="load-a"]') return loadA;
+                    if (sel === '[data-action="load-b"]') return loadB;
+                    return { onclick: null, onchange: null, onmousedown: null };
+                }
+            };
+            return el;
+        };
+
+        try {
+            // 1. Monotimbral mode renders Part B button disabled while Part A stays enabled
+            app.renderLibrarianBank();
+            assertEqual(renderedRows.length, 1, 'Rendered 1 program row');
+            const rowMono = renderedRows[0];
+            assert(rowMono.innerHTML.includes('data-action="load-b" disabled aria-disabled="true"'), 'Part B button HTML includes disabled and aria-disabled in monotimbral mode');
+            assertEqual(rowMono._loadB.disabled, true, 'Part B button property disabled is true in monotimbral mode');
+            assertEqual(rowMono._loadA.disabled, false, 'Part A button remains enabled in monotimbral mode');
+
+            // 2. Defensive guard blocks _loadProgramIntoPart(prog, 1) in monotimbral mode
+            app.librarianUI._loadProgramIntoPart(testProg, 1);
+            assertEqual(app.timbreB.name, 'ORIG_B', 'timbreB unchanged when Part B load attempted in monotimbral mode');
+            assertEqual(app.currentView, 'librarian', 'View remains on librarian when Part B load is blocked');
+
+            // 3. Switching to bitimbral mode enables existing Part B buttons dynamically
+            app.setTimbralMode('bitimbral');
+            assertEqual(rowMono._loadB.disabled, false, 'setTimbralMode(bitimbral) enables existing Part B button');
+            assertEqual(rowMono._loadB.hasAttribute('disabled'), false, 'setTimbralMode(bitimbral) removes disabled attribute');
+            assertEqual(rowMono._loadB.hasAttribute('aria-disabled'), false, 'setTimbralMode(bitimbral) removes aria-disabled attribute');
+            assertEqual(rowMono._loadB.title, 'Load into Part B', 'setTimbralMode(bitimbral) restores Part B tooltip');
+
+            // 4. Switching back to monotimbral mode disables existing Part B buttons dynamically
+            app.setTimbralMode('monotimbral');
+            assertEqual(rowMono._loadB.disabled, true, 'setTimbralMode(monotimbral) disables existing Part B button');
+            assertEqual(rowMono._loadB.getAttribute('aria-disabled'), 'true', 'setTimbralMode(monotimbral) sets aria-disabled="true"');
+
+            // 5. Re-rendering in bitimbral mode enables Part B button and loads Part B
+            app.setTimbralMode('bitimbral');
+            renderedRows.length = 0;
+            app.renderLibrarianBank();
+            assert(!renderedRows[0].innerHTML.includes('data-action="load-b" disabled'), 'Part B button HTML omits disabled in bitimbral mode');
+            assertEqual(renderedRows[0]._loadB.disabled, false, 'Part B button enabled on render in bitimbral mode');
+            app.librarianUI._loadProgramIntoPart(testProg, 1);
+            assertEqual(app.timbreB.name, 'MONOTEST', 'Part B loads program in bitimbral mode');
+            assertEqual(app.activeSlot, 1, 'Active slot switches to Part B (1) in bitimbral mode');
+        } finally {
+            document.createElement = prevCreateEl;
+            document.registerMockElement('bank-tabs', null);
+            document.registerMockElement('librarian-prog-list', null);
+        }
+    });
+
 });

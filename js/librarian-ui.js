@@ -851,6 +851,10 @@ class LibrarianUI {
     }
 
     _loadProgramIntoPart(program, slot) {
+        if (slot === 1 && this.app.synthTimbralMode === 'monotimbral') {
+            this.app.showNotification('MM2 is in Monotimbral Mode. Switch to Bitimbral or Combi mode on MM2 hardware to load Part B.', 'info');
+            return;
+        }
         const partLabel = slot === 1 ? 'B' : 'A';
         this.app.replacePartWithRawData(slot, program.rawData, `Load "${program.name}" into Part ${partLabel}`, {
             sendToHardware: false,
@@ -864,10 +868,31 @@ class LibrarianUI {
         this.app.showNotification(`Loaded "${program.name}" into Part ${partLabel}!`, 'info');
     }
 
+    updateTimbralModeUI() {
+        if (typeof document === 'undefined') return;
+        const progList = document.getElementById('librarian-prog-list');
+        if (!progList || typeof progList.querySelectorAll !== 'function') return;
+        const isMono = this.app.synthTimbralMode === 'monotimbral';
+        progList.querySelectorAll('[data-action="load-b"]').forEach((btn) => {
+            btn.disabled = isMono;
+            if (typeof btn.setAttribute === 'function') {
+                if (isMono) {
+                    btn.setAttribute('aria-disabled', 'true');
+                    btn.setAttribute('disabled', '');
+                } else if (typeof btn.removeAttribute === 'function') {
+                    btn.removeAttribute('aria-disabled');
+                    btn.removeAttribute('disabled');
+                }
+            }
+            btn.title = isMono ? 'Part B is unavailable in Monotimbral Mode' : 'Load into Part B';
+        });
+    }
+
     _createProgramRow(program, originalIndex, { activeBank, progList, dupInfo, visiblePrograms, dragCtx }) {
         const row = document.createElement('div');
         const isDup = dupInfo.duplicateIndices.has(originalIndex);
         const isSelected = this.selectedProgIndices && this.selectedProgIndices.has(originalIndex);
+        const isMono = this.app.synthTimbralMode === 'monotimbral';
         row.className = `prog-row${isDup ? ' is-duplicate' : ''}${isSelected ? ' selected' : ''}`;
         row.setAttribute('draggable', 'true');
         if (row.dataset) row.dataset.progIndex = String(originalIndex);
@@ -889,7 +914,7 @@ class LibrarianUI {
             ${isDup ? '<div class="prog-dup-badge" title="Identical sound parameters detected">Duplicate</div>' : ''}
             <div class="prog-actions">
                 <button class="btn btn-sm btn-action" data-action="load-a" title="Load into Part A">Part A</button>
-                <button class="btn btn-sm btn-action" data-action="load-b" title="Load into Part B">Part B</button>
+                <button class="btn btn-sm btn-action" data-action="load-b"${isMono ? ' disabled aria-disabled="true"' : ''} title="${isMono ? 'Part B is unavailable in Monotimbral Mode' : 'Load into Part B'}">Part B</button>
                 <button class="btn btn-sm btn-action" data-action="export" title="Export .syx">Export</button>
                 <button class="btn btn-sm btn-danger" data-action="delete" title="Delete">✕</button>
             </div>
@@ -928,7 +953,11 @@ class LibrarianUI {
         }
 
         row.querySelector('[data-action="load-a"]').onclick = () => this._loadProgramIntoPart(program, 0);
-        row.querySelector('[data-action="load-b"]').onclick = () => this._loadProgramIntoPart(program, 1);
+        const loadBBtn = row.querySelector('[data-action="load-b"]');
+        if (loadBBtn) {
+            loadBBtn.disabled = isMono;
+            loadBBtn.onclick = () => this._loadProgramIntoPart(program, 1);
+        }
 
         row.querySelector('[data-action="export"]').onclick = () => {
             const { fwProfile, fwId } = this._getExportFirmwareInfo();
