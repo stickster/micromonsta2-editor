@@ -130,14 +130,21 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         try {
             const wtApp = new App();
             wtApp.wavetableUI.render();
-            assert(mockContainer.children.length >= 2, 'WavetableUI renders transfer banner and studio layout');
+            const layout = mockContainer.querySelector('.wt-studio-layout');
+            assert(!!layout && layout.children.length === 2, 'WavetableUI renders two-column studio layout');
+            assert(layout.children[0].classList.contains('wt-sidebar-col'), 'Left column holds sidebar stack');
+            assert(layout.children[1].classList.contains('wt-editor-card'), 'Right column holds editor card');
 
-            const banner = mockContainer.querySelector('.wt-transfer-banner');
-            assert(!!banner, 'Renders transfer handoff banner');
+            const sidebarCol = layout.children[0];
+            assert(sidebarCol.children.length === 2, 'Sidebar column contains title box and Local Library');
+            assert(sidebarCol.children[0].classList.contains('wt-transfer-banner'), 'Title box renders above Local Library');
+            assert(sidebarCol.children[1].classList.contains('wt-library-card'), 'Local Library renders below title box');
+
             const utilLink = mockContainer.querySelector('#btn-wt-official-utility');
             assert(!!utilLink, 'Renders official transfer utility link');
             assertEqual(utilLink.href, 'https://www.audiothingies.com/tools/micromonsta2_editor/', 'Links to Audiothingies transfer utility');
 
+            assertEqual(mockContainer.querySelector('.wt-format-tag'), null, 'Does not render 33 x 512 format pill');
             assertEqual(mockContainer.querySelector('.wt-slot-grid'), null, 'Does not render hardware slot map grid');
             assertEqual(mockContainer.querySelector('.wt-slot-tile'), null, 'Does not render hardware slot tiles');
             assertEqual(mockContainer.querySelector('#btn-wt-refresh-names'), null, 'Does not render Refresh Names button');

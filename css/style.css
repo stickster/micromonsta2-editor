@@ -3876,9 +3876,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 .wt-transfer-banner {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 12px;
     padding: 12px 16px;
 }
@@ -3887,8 +3885,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    min-width: 240px;
-    flex: 1;
+    min-width: 0;
 }
 
 .wt-transfer-title {
@@ -3909,6 +3906,9 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .wt-transfer-link {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
     text-decoration: none;
     white-space: nowrap;
 }
@@ -3927,9 +3927,16 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 .wt-studio-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 288px;
+    grid-template-columns: 300px minmax(0, 1fr);
     gap: 16px;
     align-items: start;
+}
+
+.wt-sidebar-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
 }
 
 .wt-editor-header {
@@ -3943,17 +3950,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     display: flex;
     align-items: center;
     gap: 8px;
-}
-
-.wt-format-tag {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    color: var(--text-secondary);
-    background: var(--bg-card-inner);
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    padding: 2px 8px;
 }
 
 .wt-name-input {

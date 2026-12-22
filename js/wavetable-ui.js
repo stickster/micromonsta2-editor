@@ -430,9 +430,6 @@ class WavetableUI {
 
         const nameWrap = document.createElement('div');
         nameWrap.className = 'wt-name-wrap';
-        const formatTag = document.createElement('span');
-        formatTag.className = 'wt-format-tag';
-        formatTag.textContent = '33 x 512';
         const nameInput = document.createElement('input');
         nameInput.type = 'text';
         nameInput.className = 'input-name wt-name-input';
@@ -442,7 +439,6 @@ class WavetableUI {
         nameInput.oninput = () => {
             wt.name = sanitizeWavetableName(nameInput.value) || 'Untitled';
         };
-        nameWrap.appendChild(formatTag);
         nameWrap.appendChild(nameInput);
         head.appendChild(nameWrap);
 
@@ -841,14 +837,19 @@ class WavetableUI {
         if (!container) return;
         container.innerHTML = '';
 
-        container.appendChild(this._renderTransferBanner());
         const importDrawer = this._renderImportDrawer();
         if (importDrawer) container.appendChild(importDrawer);
 
         const layout = document.createElement('div');
         layout.className = 'wt-studio-layout';
+
+        const sidebarCol = document.createElement('div');
+        sidebarCol.className = 'wt-sidebar-col';
+        sidebarCol.appendChild(this._renderTransferBanner());
+        sidebarCol.appendChild(this._renderLibrarySidebar());
+
+        layout.appendChild(sidebarCol);
         layout.appendChild(this._renderEditor());
-        layout.appendChild(this._renderLibrarySidebar());
         container.appendChild(layout);
     }
 }
