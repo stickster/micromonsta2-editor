@@ -175,4 +175,110 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             document.registerMockElement('wavetables-container', null);
         }
     });
+
+    await runSection('\n--- [59] PeriodicWave FFT and Click-Free WavetableAuditioner ---', async () => {
+        // 1. FFT PeriodicWave coefficients for pure sine and cosine
+        const sine = WavetableEngine.generateWave('sine');
+        const sineCoeffs = WavetableEngine.computePeriodicWaveCoeffs(sine);
+        assertEqual(sineCoeffs.real.length, 256, 'PeriodicWave real array has 256 bins');
+        assertEqual(sineCoeffs.imag.length, 256, 'PeriodicWave imag array has 256 bins');
+        assertEqual(sineCoeffs.real[0], 0, 'DC real bin is zero');
+        assertEqual(sineCoeffs.imag[0], 0, 'DC imag bin is zero');
+        assert(Math.abs(sineCoeffs.real[1]) < 1e-5, 'Pure sine real[1] is ~0');
+        assert(Math.abs(sineCoeffs.imag[1] - 1) < 1e-5, 'Pure sine imag[1] is ~1');
+        assert(Math.abs(sineCoeffs.imag[2]) < 1e-5, 'Pure sine 2nd harmonic is ~0');
+
+        const cosine = new Float32Array(MM2_WT_SAMPLES);
+        for (let i = 0; i < MM2_WT_SAMPLES; i++) {
+            cosine[i] = Math.cos((2 * Math.PI * i) / MM2_WT_SAMPLES);
+        }
+        const cosCoeffs = WavetableEngine.computePeriodicWaveCoeffs(cosine);
+        assert(Math.abs(cosCoeffs.real[1] - 1) < 1e-5, 'Pure cosine real[1] is ~1');
+        assert(Math.abs(cosCoeffs.imag[1]) < 1e-5, 'Pure cosine imag[1] is ~0');
+
+        // 2. Phase-locked two-oscillator auditioner with mock AudioContext
+        const createdOscs = [];
+        const createdWaves = [];
+        const makeParam = () => ({
+            calls: [],
+            setValueAtTime(v, t) { this.calls.push({ fn: 'setValueAtTime', v, t }); },
+            setTargetAtTime(v, t, tau) { this.calls.push({ fn: 'setTargetAtTime', v, t, tau }); }
+        });
+        const mockCtx = {
+            currentTime: 1.0,
+            state: 'running',
+            destination: {},
+            createPeriodicWave(real, imag, opts) {
+                const w = { real, imag, opts };
+                createdWaves.push(w);
+                return w;
+            },
+            createGain() {
+                return { gain: makeParam(), connect() {}, disconnect() {} };
+            },
+            createOscillator() {
+                const osc = {
+                    frequency: makeParam(),
+                    waveCalls: [],
+                    startCalls: [],
+                    stopCalls: [],
+                    onended: null,
+                    setPeriodicWave(w) { this.waveCalls.push(w); },
+                    connect() {},
+                    disconnect() {},
+                    start(t) { this.startCalls.push(t); },
+                    stop(t) { this.stopCalls.push(t); }
+                };
+                createdOscs.push(osc);
+                return osc;
+            }
+        };
+
+        const aud = new WavetableAuditioner();
+        aud.ctx = mockCtx;
+        const wt = WavetableEngine.createBlankWavetable('MorphAud', 'basic-morph');
+
+        assertEqual(aud.start(wt, 0, 130.81), true, 'start returns true');
+        assertEqual(createdOscs.length, 2, 'start creates exactly 2 oscillators');
+        assertEqual(createdOscs[0].startCalls[0], createdOscs[1].startCalls[0], 'Both oscillators start at the exact same timestamp');
+        const waveCountAfterStart = createdOscs[0].waveCalls.length + createdOscs[1].waveCalls.length;
+        assertEqual(waveCountAfterStart, 2, 'Each oscillator receives one initial PeriodicWave');
+
+        // Sweeping within slice pair [0, 1] (shape 1, 2, 3 -> sliceFloat 0.25, 0.50, 0.76)
+        mockCtx.currentTime = 1.1;
+        aud.update(wt, 1);
+        aud.update(wt, 2);
+        aud.update(wt, 3);
+        assertEqual(createdOscs.length, 2, 'Sweeping within slice pair creates 0 new oscillators');
+        assertEqual(createdOscs[0].waveCalls.length + createdOscs[1].waveCalls.length, 2, 'Sweeping within slice pair calls setPeriodicWave 0 additional times');
+        assert(aud.voices[0].gain.gain.calls.some(c => c.fn === 'setTargetAtTime'), 'Sweeping updates gain via setTargetAtTime');
+
+        // Crossing boundary into slice pair [1, 2] (shape 5 -> sliceFloat 1.26)
+        const v0WavesBefore = createdOscs[0].waveCalls.length;
+        const v1WavesBefore = createdOscs[1].waveCalls.length;
+        mockCtx.currentTime = 1.2;
+        aud.update(wt, 5);
+        assertEqual(createdOscs.length, 2, 'Boundary crossing creates 0 new oscillators');
+        assertEqual(createdOscs[1].waveCalls.length, v1WavesBefore, 'Matching slice-1 oscillator stays untouched');
+        assertEqual(createdOscs[0].waveCalls.length, v0WavesBefore + 1, 'Only the swapped oscillator receives a new PeriodicWave');
+
+        // Editing slice 1 increments revision and crossfades without restarting oscillators
+        const revBefore = wt._sliceRevisions[1];
+        wt.setSlice(1, WavetableEngine.generateWave('square'));
+        assertEqual(wt._sliceRevisions[1], revBefore + 1, 'setSlice increments _sliceRevisions[1]');
+        mockCtx.currentTime = 1.3;
+        aud.update(wt, 4); // sliceFloat ~1.008 -> inside [1, 2] but slice 1 revision is stale
+        assertEqual(createdOscs.length, 2, 'Editing active slice does not restart oscillators');
+        assert(createdOscs[0].waveCalls.length + createdOscs[1].waveCalls.length > v0WavesBefore + v1WavesBefore + 1, 'Editing active slice updates PeriodicWave on a voice');
+
+        // stop() fades master gain toward 0 and schedules delayed osc.stop(t > now)
+        const masterGain = aud.masterGain;
+        mockCtx.currentTime = 1.5;
+        aud.stop();
+        assertEqual(aud.isPlaying, false, 'stop marks auditioner inactive');
+        const fadeCall = masterGain.gain.calls.find(c => c.fn === 'setTargetAtTime' && c.v === 0);
+        assert(!!fadeCall, 'stop fades master gain toward 0');
+        assert(createdOscs[0].stopCalls[0] > 1.5, 'osc 0 stop scheduled after fade time');
+        assert(createdOscs[1].stopCalls[0] > 1.5, 'osc 1 stop scheduled after fade time');
+    });
 });

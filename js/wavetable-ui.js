@@ -57,12 +57,16 @@ class WavetableUI {
         );
     }
 
+    _syncAuditioner() {
+        if (this.auditioner && this.auditioner.isPlaying && this.currentTable) {
+            this.auditioner.update(this.currentTable, this.previewShape, this._midiNoteToHz(this.auditionNote));
+        }
+    }
+
     loadWavetable(wt) {
         if (!wt) return;
         this.currentTable = wt.clone();
-        if (this.auditioner && this.auditioner.isPlaying) {
-            this.auditioner.update(this.currentTable, this.previewShape, this._midiNoteToHz(this.auditionNote));
-        }
+        this._syncAuditioner();
         this.render();
     }
 
@@ -454,6 +458,7 @@ class WavetableUI {
             this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
             this.activeSlice = 0;
             this.previewShape = 0;
+            this._syncAuditioner();
             this.render();
         };
 
@@ -543,9 +548,7 @@ class WavetableUI {
             this.previewShape = parseInt(shapeSlider.value, 10) || 0;
             this.activeSlice = Math.round((this.previewShape / 127) * (MM2_WT_SLICES - 1));
             updateShapeLabel();
-            if (this.auditioner && this.auditioner.isPlaying) {
-                this.auditioner.update(wt, this.previewShape, this._midiNoteToHz(this.auditionNote));
-            }
+            this._syncAuditioner();
             this._drawWaterfallCanvas(waterfall, wt);
             this._drawSliceEditorCanvas(sliceCanvas, wt);
         };
@@ -566,6 +569,7 @@ class WavetableUI {
             sb.onclick = () => {
                 this.activeSlice = s;
                 this.previewShape = Math.round((s / (MM2_WT_SLICES - 1)) * 127);
+                this._syncAuditioner();
                 this.render();
             };
             sliceStrip.appendChild(sb);
@@ -593,6 +597,7 @@ class WavetableUI {
         btnMorphLin.textContent = 'Morph Linear';
         btnMorphLin.onclick = () => {
             WavetableEngine.morphAllKeyframes(wt, 'linear');
+            this._syncAuditioner();
             this.render();
         };
 
@@ -602,6 +607,7 @@ class WavetableUI {
         btnMorphSpec.textContent = 'Morph Spectral';
         btnMorphSpec.onclick = () => {
             WavetableEngine.morphAllKeyframes(wt, 'spectral');
+            this._syncAuditioner();
             this.render();
         };
 
@@ -619,6 +625,7 @@ class WavetableUI {
         btnPasteSlice.onclick = () => {
             if (!this.sliceClipboard) return;
             wt.setSlice(this.activeSlice, this.sliceClipboard, { markKeyframe: true });
+            this._syncAuditioner();
             this.render();
         };
 
@@ -662,9 +669,7 @@ class WavetableUI {
         this._wireSliceCanvasInteraction(sliceCanvas, wt, () => {
             this._drawSliceEditorCanvas(sliceCanvas, wt);
             this._drawWaterfallCanvas(waterfall, wt);
-            if (this.auditioner && this.auditioner.isPlaying) {
-                this.auditioner.update(wt, this.previewShape, this._midiNoteToHz(this.auditionNote));
-            }
+            this._syncAuditioner();
         });
         body.appendChild(sliceCanvas);
 
@@ -682,6 +687,7 @@ class WavetableUI {
             b.textContent = label;
             b.onclick = () => {
                 wt.setSlice(this.activeSlice, WavetableEngine.generateWave(type, 0.5), { markKeyframe: true });
+                this._syncAuditioner();
                 this.render();
             };
             genRow.appendChild(b);
@@ -712,6 +718,7 @@ class WavetableUI {
             b.textContent = label;
             b.onclick = () => {
                 wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
+                this._syncAuditioner();
                 this.render();
             };
             dspRow.appendChild(b);

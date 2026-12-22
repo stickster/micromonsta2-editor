@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **SysEx:** Remove v2/v3.0 downgrade exporters, incompatibility checks, and legacy v2 NRPN tables (retaining one-way import upgrade).
 
+### Fixed
+- **Wavetables:** Eliminate crackles and audio gaps when scrubbing slices in audition mode using phase-locked PeriodicWave crossfading.
+
 ---
 
 ## [0.9.1] - 2026-12-14

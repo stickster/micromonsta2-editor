@@ -54,6 +54,7 @@ class MM2Wavetable {
         this.id = id || _wtGenerateId();
         this.name = sanitizeWavetableName(name) || 'Untitled';
         this.samples = new Float32Array(MM2_WT_TOTAL_SAMPLES);
+        this._sliceRevisions = new Uint32Array(MM2_WT_SLICES);
         if (samples) {
             const copyLen = Math.min(samples.length, MM2_WT_TOTAL_SAMPLES);
             for (let i = 0; i < copyLen; i++) {
@@ -88,6 +89,7 @@ class MM2Wavetable {
         if (markKeyframe) {
             this.keyframeMask[idx] = true;
         }
+        this._sliceRevisions[idx]++;
         this.updatedAt = Date.now();
     }
 
@@ -706,6 +708,72 @@ const WavetableEngine = (() => {
         return wt;
     }
 
+    /**
+     * Iterative 512-point radix-2 Cooley-Tukey DIT FFT returning Web Audio PeriodicWave
+     * coefficients `{ real: Float32Array(256), imag: Float32Array(256) }` with DC removed.
+     */
+    function computePeriodicWaveCoeffs(slice512) {
+        const N = MM2_WT_SAMPLES; // 512
+        const half = N >> 1;      // 256
+        const re = new Float64Array(N);
+        const im = new Float64Array(N);
+        const copyLen = Math.min(slice512 ? slice512.length : 0, N);
+        for (let i = 0; i < copyLen; i++) {
+            const v = slice512[i];
+            re[i] = Number.isFinite(v) ? v : 0;
+        }
+
+        // Bit-reversal permutation
+        for (let i = 1, j = 0; i < N; i++) {
+            let bit = N >> 1;
+            for (; j & bit; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) {
+                const tmp = re[i];
+                re[i] = re[j];
+                re[j] = tmp;
+            }
+        }
+
+        // Cooley-Tukey butterfly stages
+        for (let len = 2; len <= N; len <<= 1) {
+            const ang = (-2 * Math.PI) / len;
+            const wLenRe = Math.cos(ang);
+            const wLenIm = Math.sin(ang);
+            const halfLen = len >> 1;
+            for (let i = 0; i < N; i += len) {
+                let wRe = 1;
+                let wIm = 0;
+                for (let j = 0; j < halfLen; j++) {
+                    const uIdx = i + j;
+                    const vIdx = uIdx + halfLen;
+                    const uRe = re[uIdx];
+                    const uIm = im[uIdx];
+                    const tRe = re[vIdx] * wRe - im[vIdx] * wIm;
+                    const tIm = re[vIdx] * wIm + im[vIdx] * wRe;
+                    re[uIdx] = uRe + tRe;
+                    im[uIdx] = uIm + tIm;
+                    re[vIdx] = uRe - tRe;
+                    im[vIdx] = uIm - tIm;
+                    const nextRe = wRe * wLenRe - wIm * wLenIm;
+                    wIm = wRe * wLenIm + wIm * wLenRe;
+                    wRe = nextRe;
+                }
+            }
+        }
+
+        const real = new Float32Array(half);
+        const imag = new Float32Array(half);
+        const scale = 2 / N;
+        real[0] = 0;
+        imag[0] = 0;
+        for (let k = 1; k < half; k++) {
+            real[k] = re[k] * scale;
+            imag[k] = -im[k] * scale;
+        }
+        return { real, imag };
+    }
+
     return {
         MM2_WT_SLICES,
         MM2_WT_SAMPLES,
@@ -726,6 +794,7 @@ const WavetableEngine = (() => {
         foldSlice,
         generateWave,
         computeHarmonics,
+        computePeriodicWaveCoeffs,
         synthesizeFromHarmonics,
         morphSlices,
         morphAllKeyframes,
@@ -962,17 +1031,22 @@ class WavetableLibrary {
 }
 
 /**
- * Lightweight on-demand Web Audio API single-cycle auditioner for previewing wavetables.
+ * Click-free, phase-locked Web Audio API wavetable auditioner using two
+ * continuously running OscillatorNodes with cached PeriodicWaves and
+ * audio-rate GainNode crossfading.
  */
 class WavetableAuditioner {
     constructor() {
         this.ctx = null;
-        this.osc = null;
-        this.gain = null;
+        this.masterGain = null;
+        this.voices = []; // [{ osc, gain, sliceIdx, rev, targetGain }]
         this.isPlaying = false;
         this.wavetable = null;
         this.shape = 0;
         this.frequency = 130.81; // C3
+        this._cachedWavetable = null;
+        this._waveCache = new Array(MM2_WT_SLICES).fill(null);
+        this._waveCacheRev = new Uint32Array(MM2_WT_SLICES);
     }
 
     _ensureContext() {
@@ -983,16 +1057,37 @@ class WavetableAuditioner {
         return this.ctx;
     }
 
-    _buildBuffer(ctx, slice512) {
-        const buf = ctx.createBuffer(1, MM2_WT_SAMPLES, MM2_WT_SAMPLES * this.frequency);
-        const ch = buf.getChannelData(0);
-        ch.set(slice512);
-        return buf;
+    _createPeriodicWave(ctx, samples512) {
+        const { real, imag } = WavetableEngine.computePeriodicWaveCoeffs(samples512);
+        return ctx.createPeriodicWave(real, imag, { disableNormalization: true });
+    }
+
+    _getSliceWave(ctx, wt, sliceIdx) {
+        if (this._cachedWavetable !== wt) {
+            this._cachedWavetable = wt;
+            this._waveCache = new Array(MM2_WT_SLICES).fill(null);
+            this._waveCacheRev = new Uint32Array(MM2_WT_SLICES);
+        }
+        const rev = wt._sliceRevisions ? wt._sliceRevisions[sliceIdx] : 0;
+        if (!this._waveCache[sliceIdx] || this._waveCacheRev[sliceIdx] !== rev) {
+            this._waveCache[sliceIdx] = this._createPeriodicWave(ctx, wt.getSlice(sliceIdx));
+            this._waveCacheRev[sliceIdx] = rev;
+        }
+        return this._waveCache[sliceIdx];
+    }
+
+    _shapeToSlicePos(shape) {
+        const clamped = _wtClamp(Number(shape) || 0, 0, 127);
+        const sliceFloat = (clamped / 127) * (MM2_WT_SLICES - 1);
+        const lower = Math.floor(sliceFloat);
+        const upper = Math.min(MM2_WT_SLICES - 1, lower + 1);
+        const frac = sliceFloat - lower;
+        return { sliceFloat, lower, upper, frac };
     }
 
     start(wavetable, shape = 0, frequency = 130.81) {
         const ctx = this._ensureContext();
-        if (!ctx) return false;
+        if (!ctx || !wavetable) return false;
         this.stop();
         if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
             ctx.resume().catch(() => {});
@@ -1000,20 +1095,34 @@ class WavetableAuditioner {
         this.wavetable = wavetable;
         this.shape = shape;
         this.frequency = frequency;
-        const { samples } = wavetable.sampleAtShape(shape);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.03);
-        gain.connect(ctx.destination);
 
-        const src = ctx.createBufferSource();
-        src.buffer = this._buildBuffer(ctx, samples);
-        src.loop = true;
-        src.connect(gain);
-        src.start();
+        const t0 = ctx.currentTime + 0.005;
+        const { lower, upper, frac } = this._shapeToSlicePos(shape);
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0, t0);
+        masterGain.gain.setTargetAtTime(0.22, t0, 0.006);
+        masterGain.connect(ctx.destination);
 
-        this.osc = src;
-        this.gain = gain;
+        const specs = [
+            { sliceIdx: lower, initGain: lower !== upper ? (1 - frac) : 1 },
+            { sliceIdx: upper, initGain: lower !== upper ? frac : 0 }
+        ];
+
+        const voices = specs.map(({ sliceIdx, initGain }) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const rev = wavetable._sliceRevisions ? wavetable._sliceRevisions[sliceIdx] : 0;
+            osc.setPeriodicWave(this._getSliceWave(ctx, wavetable, sliceIdx));
+            osc.frequency.setValueAtTime(frequency, t0);
+            gain.gain.setValueAtTime(initGain, t0);
+            osc.connect(gain);
+            gain.connect(masterGain);
+            osc.start(t0);
+            return { osc, gain, sliceIdx, rev, targetGain: initGain };
+        });
+
+        this.masterGain = masterGain;
+        this.voices = voices;
         this.isPlaying = true;
         return true;
     }
@@ -1022,30 +1131,158 @@ class WavetableAuditioner {
         if (wavetable) this.wavetable = wavetable;
         if (shape !== null) this.shape = shape;
         if (frequency !== null) this.frequency = frequency;
-        if (!this.isPlaying || !this.ctx || !this.wavetable) return;
-        // Refresh looping buffer cleanly
-        const { samples } = this.wavetable.sampleAtShape(this.shape);
-        const nextSrc = this.ctx.createBufferSource();
-        nextSrc.buffer = this._buildBuffer(this.ctx, samples);
-        nextSrc.loop = true;
-        nextSrc.connect(this.gain);
-        nextSrc.start();
-        if (this.osc) {
-            try { this.osc.stop(); this.osc.disconnect(); } catch (e) {}
+        if (!this.isPlaying || !this.ctx || !this.wavetable || this.voices.length < 2) return;
+
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const tau = 0.005;
+        const setGain = (voice, target) => {
+            voice.targetGain = target;
+            voice.gain.gain.setTargetAtTime(target, now, tau);
+        };
+
+        if (frequency !== null) {
+            this.voices[0].osc.frequency.setTargetAtTime(this.frequency, now, tau);
+            this.voices[1].osc.frequency.setTargetAtTime(this.frequency, now, tau);
         }
-        this.osc = nextSrc;
+
+        const wt = this.wavetable;
+        const { lower, upper, frac } = this._shapeToSlicePos(this.shape);
+        const [v0, v1] = this.voices;
+        const sameWt = this._cachedWavetable === wt;
+        const sliceRev = (idx) => (wt._sliceRevisions ? wt._sliceRevisions[idx] : 0);
+        const matches = (v, idx) => sameWt && v.sliceIdx === idx && v.rev === sliceRev(idx);
+
+        // Case 1: Single exact slice
+        if (lower === upper || frac < 1e-4) {
+            if (matches(v0, lower)) {
+                setGain(v0, 1);
+                setGain(v1, 0);
+            } else if (matches(v1, lower)) {
+                setGain(v1, 1);
+                setGain(v0, 0);
+            } else {
+                const vQuiet = v0.targetGain <= v1.targetGain ? v0 : v1;
+                const vLoud = vQuiet === v0 ? v1 : v0;
+                vQuiet.osc.setPeriodicWave(this._getSliceWave(ctx, wt, lower));
+                vQuiet.sliceIdx = lower;
+                vQuiet.rev = sliceRev(lower);
+                setGain(vQuiet, 1);
+                setGain(vLoud, 0);
+            }
+            return;
+        }
+
+        const v0Lower = matches(v0, lower);
+        const v1Lower = matches(v1, lower);
+        const v0Upper = matches(v0, upper);
+        const v1Upper = matches(v1, upper);
+
+        // Case 2: Both adjacent slices already loaded with matching revisions
+        if ((v0Lower && v1Upper) || (v1Lower && v0Upper)) {
+            const vLower = v0Lower ? v0 : v1;
+            const vUpper = v0Lower ? v1 : v0;
+            setGain(vLower, 1 - frac);
+            setGain(vUpper, frac);
+            return;
+        }
+
+        // Case 3: Exactly one of lower/upper is already loaded (boundary crossing)
+        if (v0Lower || v1Lower) {
+            const vKeep = v0Lower ? v0 : v1;
+            const vSwap = v0Lower ? v1 : v0;
+            vSwap.osc.setPeriodicWave(this._getSliceWave(ctx, wt, upper));
+            vSwap.sliceIdx = upper;
+            vSwap.rev = sliceRev(upper);
+            setGain(vKeep, 1 - frac);
+            setGain(vSwap, frac);
+            return;
+        }
+        if (v0Upper || v1Upper) {
+            const vKeep = v0Upper ? v0 : v1;
+            const vSwap = v0Upper ? v1 : v0;
+            vSwap.osc.setPeriodicWave(this._getSliceWave(ctx, wt, lower));
+            vSwap.sliceIdx = lower;
+            vSwap.rev = sliceRev(lower);
+            setGain(vSwap, 1 - frac);
+            setGain(vKeep, frac);
+            return;
+        }
+
+        // Case 4: Neither slice loaded (large jump, wavetable swap, or live edit of active slice)
+        const vQuiet = v0.targetGain <= v1.targetGain ? v0 : v1;
+        const vLoud = vQuiet === v0 ? v1 : v0;
+        if (frac > 0.99) {
+            vQuiet.osc.setPeriodicWave(this._getSliceWave(ctx, wt, upper));
+            vQuiet.sliceIdx = upper;
+            vQuiet.rev = sliceRev(upper);
+        } else {
+            const { samples } = wt.sampleAtShape(this.shape);
+            vQuiet.osc.setPeriodicWave(this._createPeriodicWave(ctx, samples));
+            vQuiet.sliceIdx = -1;
+            vQuiet.rev = 0;
+        }
+        setGain(vQuiet, 1);
+        setGain(vLoud, 0);
     }
 
     stop() {
-        if (this.osc) {
-            try { this.osc.stop(); this.osc.disconnect(); } catch (e) {}
-            this.osc = null;
-        }
-        if (this.gain) {
-            try { this.gain.disconnect(); } catch (e) {}
-            this.gain = null;
-        }
+        const oldVoices = this.voices;
+        const oldMaster = this.masterGain;
+        this.voices = [];
+        this.masterGain = null;
         this.isPlaying = false;
+
+        if (!oldMaster || !this.ctx) {
+            for (const v of oldVoices) {
+                try { v.osc.stop(); v.osc.disconnect(); } catch (e) {}
+                try { v.gain.disconnect(); } catch (e) {}
+            }
+            if (oldMaster) {
+                try { oldMaster.disconnect(); } catch (e) {}
+            }
+            return;
+        }
+
+        const now = this.ctx.currentTime;
+        const stopAt = now + 0.045;
+        oldMaster.gain.setTargetAtTime(0, now, 0.005);
+
+        let remaining = oldVoices.length;
+        const cleanupAll = () => {
+            for (const v of oldVoices) {
+                try { v.osc.disconnect(); } catch (e) {}
+                try { v.gain.disconnect(); } catch (e) {}
+            }
+            try { oldMaster.disconnect(); } catch (e) {}
+        };
+
+        if (remaining === 0) {
+            cleanupAll();
+            return;
+        }
+
+        for (const v of oldVoices) {
+            let handled = false;
+            try {
+                if ('onended' in v.osc) {
+                    v.osc.onended = () => {
+                        remaining--;
+                        if (remaining <= 0) cleanupAll();
+                    };
+                    handled = true;
+                }
+            } catch (e) {}
+            try {
+                v.osc.stop(stopAt);
+            } catch (e) {
+                try { v.osc.stop(); } catch (_) {}
+            }
+            if (!handled) {
+                remaining--;
+                if (remaining <= 0) cleanupAll();
+            }
+        }
     }
 }
 
