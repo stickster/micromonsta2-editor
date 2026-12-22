@@ -1609,7 +1609,16 @@ main.app-main {
     min-width: 0;
 }
 
-.osc-algo-trigger.is-wavetable {
+.osc-algo-trigger:hover {
+    border-color: var(--border-highlight);
+}
+
+.osc-algo-trigger[aria-expanded="true"] {
+    border-color: var(--accent-cyan);
+}
+
+.osc-algo-trigger.is-wavetable,
+.osc-algo-trigger.is-fm {
     color: var(--accent-cyan);
     border-color: rgba(0, 210, 255, 0.38);
 }
@@ -1655,6 +1664,7 @@ main.app-main {
     gap: 8px;
     padding: 5px 10px;
     font-size: 11px;
+    font-family: var(--font-mono);
     color: var(--text-primary);
     background: transparent;
     border: none;
@@ -1673,10 +1683,6 @@ main.app-main {
     color: var(--accent-cyan);
     background: rgba(0, 210, 255, 0.12);
     font-weight: 600;
-}
-
-.osc-algo-wt-row {
-    position: relative;
 }
 
 .osc-algo-wt-trigger-label {
@@ -1773,6 +1779,7 @@ main.app-main {
     gap: 8px;
     padding: 4px 10px;
     font-size: 11px;
+    font-family: var(--font-mono);
     color: var(--text-primary);
     background: transparent;
     border: none;

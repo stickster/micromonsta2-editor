@@ -2640,6 +2640,35 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assertEqual(wtOpts[8].hidden, false, 'v3.1 restores WT09 visibility');
         assertEqual(wtOpts[8].disabled, false, 'v3.1 restores WT09 enabled state');
         assertEqual(submenuCount.textContent, '48', 'v3.1 restores submenu count to 48');
+
+        // 7. Oscillator 1 shares the same menu picker styling (12 VA + 4 FM, no submenu)
+        prog.setValue('OSC1_ALGO', 6);
+        const osc1Picker = createOscAlgoSelect('OSC1_ALGO', prog, (k, v) => {
+            prog.setValue(k, v);
+        });
+        const osc1Trigger = osc1Picker.querySelector('.osc-algo-trigger');
+        const osc1TriggerText = osc1Picker.querySelector('.osc-algo-trigger-text');
+        const osc1Menu = osc1Picker.querySelector('.osc-algo-menu');
+        const osc1Items = osc1Menu.children.filter(ch => ch.classList && ch.classList.contains('osc-algo-item'));
+        assert(!!osc1Trigger && !!osc1Menu, 'OSC1_ALGO renders shared custom trigger and menu');
+        assertEqual(osc1Picker.querySelector('.osc-algo-submenu'), null, 'OSC1_ALGO has no wavetable submenu');
+        assertEqual(osc1Items.length, 16, 'OSC1_ALGO menu contains 12 VA + 4 FM items');
+        osc1Trigger.click();
+        assert(osc1Menu.classList.contains('open'), 'Clicking OSC1_ALGO trigger opens menu');
+        const fmSineItem = osc1Items.find(ch => ch.getAttribute('data-algo-value') === '12');
+        fmSineItem.click();
+        assertEqual(prog.getValue('OSC1_ALGO'), 12, 'Clicking FM Sine commits OSC1_ALGO = 12');
+        assertEqual(osc1TriggerText.textContent, 'FM Sine', 'OSC1_ALGO trigger text displays FM Sine');
+        assert(osc1Trigger.classList.contains('is-fm'), 'OSC1_ALGO trigger marked .is-fm when FM active');
+        assert(!osc1Menu.classList.contains('open'), 'OSC1_ALGO menu closes after selection');
+
+        // Oscillator panel renders .osc-algo-picker across all three oscillators
+        const unifiedApp = new App();
+        const unifiedOscPanel = new EditorPanelBuilder(unifiedApp).createOscillatorPanel(unifiedApp.activeTimbre, () => {});
+        for (let n = 1; n <= 3; n++) {
+            const ctrl = unifiedOscPanel.querySelector(`[data-param="OSC${n}_ALGO"]`);
+            assert(!!ctrl && ctrl.classList.contains('osc-algo-picker'), `OSC${n}_ALGO uses unified .osc-algo-picker`);
+        }
     });
 
 });

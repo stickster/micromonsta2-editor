@@ -1306,16 +1306,19 @@ function _parseWavetableOptionName(rawLabel, slotIdx) {
 }
 
 /**
- * Creates a grouped algorithm menu picker for Oscillators 2 and 3.
- * Shows the 12 VA algorithms at the top level plus a single Wavetable submenu item.
+ * Creates a grouped algorithm menu picker for Oscillators 1, 2, and 3.
+ * Shows the 12 VA algorithms at the top level, followed by 4 FM algorithms on
+ * Oscillator 1 or a single Wavetable submenu item on Oscillators 2 and 3.
  */
 function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     const { def, container, getProg } = initParamControl(paramKey, program, 'select-container osc-algo-picker');
     if (!def) return container;
 
+    const hasWavetables = paramKey === 'OSC2_ALGO' || paramKey === 'OSC3_ALGO';
     const VA_COUNT = 12;
     const WT_COUNT = 48;
     const labels = Array.isArray(def.values) ? [...def.values] : [];
+    const totalCount = labels.length || (hasWavetables ? VA_COUNT + WT_COUNT : 16);
 
     const label = document.createElement('label');
     label.className = 'control-label';
@@ -1351,9 +1354,13 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     let isMenuOpen = false;
     let isSubmenuOpen = false;
 
-    const vaButtons = [];
+    const topButtons = [];
     const wtButtons = [];
     const wtNameSpans = [];
+    let wtTriggerBtn = null;
+    let wtActiveBadge = null;
+    let submenu = null;
+    let submenuCount = null;
 
     const commitAlgoValue = (val) => {
         commitParamValue(getProg, paramKey, val, onChangeCallback);
@@ -1361,6 +1368,7 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     };
 
     const setSubmenuOpen = (open) => {
+        if (!hasWavetables || !submenu || !wtTriggerBtn) return;
         const nextOpen = !!open && isMenuOpen;
         isSubmenuOpen = nextOpen;
         submenu.classList.toggle('open', nextOpen);
@@ -1388,9 +1396,9 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
         if (!isMenuOpen && !isSubmenuOpen) return;
         isSubmenuOpen = false;
         isMenuOpen = false;
-        submenu.classList.remove('open');
+        if (submenu) submenu.classList.remove('open');
         menu.classList.remove('open');
-        wtTriggerBtn.setAttribute('aria-expanded', 'false');
+        if (wtTriggerBtn) wtTriggerBtn.setAttribute('aria-expanded', 'false');
         triggerBtn.setAttribute('aria-expanded', 'false');
         if (activeOscAlgoMenuClose === closeMenu) {
             activeOscAlgoMenuClose = null;
@@ -1420,14 +1428,14 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
         isMenuOpen = true;
         menu.classList.add('open');
         triggerBtn.setAttribute('aria-expanded', 'true');
-        setSubmenuOpen(false);
+        if (hasWavetables) setSubmenuOpen(false);
         activeOscAlgoMenuClose = closeMenu;
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('click', handleOutsideClick);
         }
     };
 
-    for (let idx = 0; idx < VA_COUNT; idx++) {
+    const appendTopLevelItem = (idx) => {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'osc-algo-item';
@@ -1445,7 +1453,11 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
             closeMenu();
         });
         menu.appendChild(item);
-        vaButtons.push(item);
+        topButtons[idx] = item;
+    };
+
+    for (let idx = 0; idx < Math.min(VA_COUNT, totalCount); idx++) {
+        appendTopLevelItem(idx);
     }
 
     const divider = document.createElement('div');
@@ -1453,125 +1465,165 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     divider.setAttribute('role', 'separator');
     menu.appendChild(divider);
 
-    const wtRowWrap = document.createElement('div');
-    wtRowWrap.className = 'osc-algo-wt-row';
+    if (hasWavetables) {
+        const wtRowWrap = document.createElement('div');
+        wtRowWrap.className = 'osc-algo-wt-row';
 
-    const wtTriggerBtn = document.createElement('button');
-    wtTriggerBtn.type = 'button';
-    wtTriggerBtn.className = 'osc-algo-item osc-algo-wt-trigger';
-    wtTriggerBtn.setAttribute('role', 'menuitem');
-    wtTriggerBtn.setAttribute('aria-haspopup', 'menu');
-    wtTriggerBtn.setAttribute('aria-expanded', 'false');
+        wtTriggerBtn = document.createElement('button');
+        wtTriggerBtn.type = 'button';
+        wtTriggerBtn.className = 'osc-algo-item osc-algo-wt-trigger';
+        wtTriggerBtn.setAttribute('role', 'menuitem');
+        wtTriggerBtn.setAttribute('aria-haspopup', 'menu');
+        wtTriggerBtn.setAttribute('aria-expanded', 'false');
 
-    const wtTriggerLabel = document.createElement('span');
-    wtTriggerLabel.className = 'osc-algo-wt-trigger-label';
-    wtTriggerLabel.textContent = 'Wavetable';
+        const wtTriggerLabel = document.createElement('span');
+        wtTriggerLabel.className = 'osc-algo-wt-trigger-label';
+        wtTriggerLabel.textContent = 'Wavetable';
 
-    const wtActiveBadge = document.createElement('span');
-    wtActiveBadge.className = 'osc-algo-wt-active-badge';
-    wtActiveBadge.textContent = '';
+        wtActiveBadge = document.createElement('span');
+        wtActiveBadge.className = 'osc-algo-wt-active-badge';
+        wtActiveBadge.textContent = '';
 
-    const wtArrow = document.createElement('span');
-    wtArrow.className = 'osc-algo-submenu-arrow';
-    wtArrow.setAttribute('aria-hidden', 'true');
-    wtArrow.textContent = '▸';
+        const wtArrow = document.createElement('span');
+        wtArrow.className = 'osc-algo-submenu-arrow';
+        wtArrow.setAttribute('aria-hidden', 'true');
+        wtArrow.textContent = '▸';
 
-    wtTriggerBtn.appendChild(wtTriggerLabel);
-    wtTriggerBtn.appendChild(wtActiveBadge);
-    wtTriggerBtn.appendChild(wtArrow);
+        wtTriggerBtn.appendChild(wtTriggerLabel);
+        wtTriggerBtn.appendChild(wtActiveBadge);
+        wtTriggerBtn.appendChild(wtArrow);
 
-    const submenu = document.createElement('div');
-    submenu.className = 'osc-algo-submenu';
-    submenu.setAttribute('role', 'menu');
-    submenu.setAttribute('aria-label', 'Wavetables');
+        submenu = document.createElement('div');
+        submenu.className = 'osc-algo-submenu';
+        submenu.setAttribute('role', 'menu');
+        submenu.setAttribute('aria-label', 'Wavetables');
 
-    const submenuHeader = document.createElement('div');
-    submenuHeader.className = 'osc-algo-submenu-header';
-    const submenuTitle = document.createElement('span');
-    submenuTitle.className = 'osc-algo-submenu-title';
-    submenuTitle.textContent = 'Wavetables';
-    const submenuCount = document.createElement('span');
-    submenuCount.className = 'osc-algo-submenu-count';
-    submenuCount.textContent = String(WT_COUNT);
-    submenuHeader.appendChild(submenuTitle);
-    submenuHeader.appendChild(submenuCount);
-    submenu.appendChild(submenuHeader);
+        const submenuHeader = document.createElement('div');
+        submenuHeader.className = 'osc-algo-submenu-header';
+        const submenuTitle = document.createElement('span');
+        submenuTitle.className = 'osc-algo-submenu-title';
+        submenuTitle.textContent = 'Wavetables';
+        submenuCount = document.createElement('span');
+        submenuCount.className = 'osc-algo-submenu-count';
+        submenuCount.textContent = String(WT_COUNT);
+        submenuHeader.appendChild(submenuTitle);
+        submenuHeader.appendChild(submenuCount);
+        submenu.appendChild(submenuHeader);
 
-    const submenuList = document.createElement('div');
-    submenuList.className = 'osc-algo-submenu-list';
+        const submenuList = document.createElement('div');
+        submenuList.className = 'osc-algo-submenu-list';
 
-    for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
-        const algoVal = VA_COUNT + slotIdx;
-        const wtCode = `WT${String(slotIdx + 1).padStart(2, '0')}`;
-        const optBtn = document.createElement('button');
-        optBtn.type = 'button';
-        optBtn.className = 'osc-algo-wt-option';
-        optBtn.setAttribute('role', 'menuitemradio');
-        optBtn.setAttribute('aria-checked', 'false');
-        optBtn.setAttribute('data-algo-value', String(algoVal));
-        optBtn.setAttribute('data-wt-slot', String(slotIdx));
+        for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
+            const algoVal = VA_COUNT + slotIdx;
+            const wtCode = `WT${String(slotIdx + 1).padStart(2, '0')}`;
+            const optBtn = document.createElement('button');
+            optBtn.type = 'button';
+            optBtn.className = 'osc-algo-wt-option';
+            optBtn.setAttribute('role', 'menuitemradio');
+            optBtn.setAttribute('aria-checked', 'false');
+            optBtn.setAttribute('data-algo-value', String(algoVal));
+            optBtn.setAttribute('data-wt-slot', String(slotIdx));
 
-        const codeSpan = document.createElement('span');
-        codeSpan.className = 'osc-algo-wt-code';
-        codeSpan.textContent = wtCode;
+            const codeSpan = document.createElement('span');
+            codeSpan.className = 'osc-algo-wt-code';
+            codeSpan.textContent = wtCode;
 
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'osc-algo-wt-name';
-        nameSpan.textContent = _parseWavetableOptionName(labels[algoVal], slotIdx);
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'osc-algo-wt-name';
+            nameSpan.textContent = _parseWavetableOptionName(labels[algoVal], slotIdx);
 
-        optBtn.appendChild(codeSpan);
-        optBtn.appendChild(nameSpan);
+            optBtn.appendChild(codeSpan);
+            optBtn.appendChild(nameSpan);
 
-        optBtn.addEventListener('click', (e) => {
-            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-            if (isDisabled || optBtn.disabled) return;
-            commitAlgoValue(algoVal);
-            closeMenu();
+            optBtn.addEventListener('click', (e) => {
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                if (isDisabled || optBtn.disabled) return;
+                commitAlgoValue(algoVal);
+                closeMenu();
+            });
+
+            submenuList.appendChild(optBtn);
+            wtButtons.push(optBtn);
+            wtNameSpans.push(nameSpan);
+        }
+
+        submenu.appendChild(submenuList);
+
+        wtTriggerBtn.addEventListener('mouseenter', () => {
+            if (isMenuOpen) setSubmenuOpen(true);
         });
 
-        submenuList.appendChild(optBtn);
-        wtButtons.push(optBtn);
-        wtNameSpans.push(nameSpan);
+        wtTriggerBtn.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (!isMenuOpen) return;
+            setSubmenuOpen(!isSubmenuOpen);
+        });
+
+        wtTriggerBtn.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (isMenuOpen) setSubmenuOpen(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                if (isSubmenuOpen) setSubmenuOpen(false);
+                else closeMenu();
+            }
+        });
+
+        submenu.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'Escape') {
+                e.preventDefault();
+                if (e.stopPropagation) e.stopPropagation();
+                setSubmenuOpen(false);
+            }
+        });
+
+        wtRowWrap.appendChild(wtTriggerBtn);
+        wtRowWrap.appendChild(submenu);
+        menu.appendChild(wtRowWrap);
+    } else {
+        for (let idx = VA_COUNT; idx < totalCount; idx++) {
+            appendTopLevelItem(idx);
+        }
     }
-
-    submenu.appendChild(submenuList);
-
-    wtRowWrap.appendChild(wtTriggerBtn);
-    wtRowWrap.appendChild(submenu);
-    menu.appendChild(wtRowWrap);
 
     function updateVisual() {
         const prog = getProg();
         const rawVal = prog ? prog.getValue(paramKey) : (def.default !== undefined ? def.default : 0);
         const val = typeof rawVal === 'number' ? rawVal : parseInt(rawVal, 10) || 0;
         const displayLabel = labels[val] !== undefined ? labels[val] : String(val);
-        const isWt = val >= VA_COUNT;
+        const isWt = hasWavetables && val >= VA_COUNT;
+        const isFm = !hasWavetables && val >= VA_COUNT;
 
         triggerText.textContent = displayLabel;
         triggerBtn.title = displayLabel || def.title || paramKey;
         triggerBtn.classList.toggle('is-wavetable', isWt);
+        triggerBtn.classList.toggle('is-fm', isFm);
 
-        vaButtons.forEach((btn, idx) => {
+        topButtons.forEach((btn, idx) => {
+            if (!btn) return;
             const selected = idx === val;
             btn.classList.toggle('is-selected', selected);
             btn.setAttribute('aria-checked', selected ? 'true' : 'false');
         });
 
-        wtTriggerBtn.classList.toggle('is-selected', isWt);
-        wtActiveBadge.textContent = isWt ? `WT${String(val - VA_COUNT + 1).padStart(2, '0')}` : '';
+        if (hasWavetables && wtTriggerBtn && wtActiveBadge) {
+            wtTriggerBtn.classList.toggle('is-selected', isWt);
+            wtActiveBadge.textContent = isWt ? `WT${String(val - VA_COUNT + 1).padStart(2, '0')}` : '';
 
-        wtButtons.forEach((btn, slotIdx) => {
-            const selected = (VA_COUNT + slotIdx) === val;
-            btn.classList.toggle('is-selected', selected);
-            btn.setAttribute('aria-checked', selected ? 'true' : 'false');
-        });
+            wtButtons.forEach((btn, slotIdx) => {
+                const selected = (VA_COUNT + slotIdx) === val;
+                btn.classList.toggle('is-selected', selected);
+                btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+            });
+        }
     }
 
     const selectValue = (nextVal) => {
         if (isDisabled) return false;
         const idx = parseInt(nextVal, 10);
-        if (Number.isNaN(idx) || idx < 0 || idx >= VA_COUNT + WT_COUNT) return false;
-        if (idx >= VA_COUNT + 8 && !isV31) return false;
+        if (Number.isNaN(idx) || idx < 0 || idx >= totalCount) return false;
+        if (hasWavetables && idx >= VA_COUNT + 8 && !isV31) return false;
         commitAlgoValue(idx);
         return true;
     };
@@ -1579,10 +1631,9 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
     const stepAlgorithm = (delta) => {
         const prog = getProg();
         const curVal = prog ? prog.getValue(paramKey) : (def.default || 0);
-        const total = VA_COUNT + WT_COUNT;
         let nextIdx = curVal + delta;
-        while (nextIdx >= 0 && nextIdx < total) {
-            if (nextIdx >= VA_COUNT && wtButtons[nextIdx - VA_COUNT] && wtButtons[nextIdx - VA_COUNT].disabled) {
+        while (nextIdx >= 0 && nextIdx < totalCount) {
+            if (hasWavetables && nextIdx >= VA_COUNT && wtButtons[nextIdx - VA_COUNT] && wtButtons[nextIdx - VA_COUNT].disabled) {
                 nextIdx += delta;
                 continue;
             }
@@ -1623,41 +1674,12 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
         }
     });
 
-    wtTriggerBtn.addEventListener('mouseenter', () => {
-        if (isMenuOpen) setSubmenuOpen(true);
-    });
-
-    wtTriggerBtn.addEventListener('click', (e) => {
-        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        if (!isMenuOpen) return;
-        setSubmenuOpen(!isSubmenuOpen);
-    });
-
-    wtTriggerBtn.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            if (isMenuOpen) setSubmenuOpen(true);
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            if (isSubmenuOpen) setSubmenuOpen(false);
-            else closeMenu();
-        }
-    });
-
     menu.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (isSubmenuOpen) setSubmenuOpen(false);
             else closeMenu();
-        }
-    });
-
-    submenu.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'Escape') {
-            e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            setSubmenuOpen(false);
         }
     });
 
@@ -1675,19 +1697,22 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
                 labels[i] = nextLabels[i];
             }
         }
-        for (let idx = 0; idx < VA_COUNT; idx++) {
-            if (labels[idx] !== undefined && vaButtons[idx]) {
-                vaButtons[idx].textContent = labels[idx];
+        topButtons.forEach((btn, idx) => {
+            if (btn && labels[idx] !== undefined) {
+                btn.textContent = labels[idx];
             }
-        }
-        for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
-            if (wtNameSpans[slotIdx]) {
-                wtNameSpans[slotIdx].textContent = _parseWavetableOptionName(labels[VA_COUNT + slotIdx], slotIdx);
+        });
+        if (hasWavetables) {
+            for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
+                if (wtNameSpans[slotIdx]) {
+                    wtNameSpans[slotIdx].textContent = _parseWavetableOptionName(labels[VA_COUNT + slotIdx], slotIdx);
+                }
             }
         }
         updateVisual();
     };
     container.setFirmwareV31 = (v31Enabled) => {
+        if (!hasWavetables) return;
         isV31 = !!v31Enabled;
         for (let slotIdx = 0; slotIdx < WT_COUNT; slotIdx++) {
             const btn = wtButtons[slotIdx];
@@ -1697,7 +1722,9 @@ function createOscAlgoSelect(paramKey, program, onChangeCallback) {
                 btn.disabled = hide;
             }
         }
-        submenuCount.textContent = isV31 ? String(WT_COUNT) : '8 · v3.0';
+        if (submenuCount) {
+            submenuCount.textContent = isV31 ? String(WT_COUNT) : '8 · v3.0';
+        }
     };
     container.setDisabled = (disabled) => {
         isDisabled = !!disabled;

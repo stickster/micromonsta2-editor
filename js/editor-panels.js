@@ -168,7 +168,7 @@ class EditorPanelBuilder {
             }
             if (onChange) onChange(k, v, meta);
         };
-        const algoCtrl = (i >= 2 && typeof createOscAlgoSelect === 'function')
+        const algoCtrl = (typeof createOscAlgoSelect === 'function')
             ? createOscAlgoSelect(`OSC${i}_ALGO`, timbre, onAlgoChange)
             : createSelect(`OSC${i}_ALGO`, timbre, onAlgoChange);
         algoRow.appendChild(algoCtrl);
