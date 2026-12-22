@@ -33,7 +33,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
 ## Features
 
 - **Single-Screen Synthesis Rack**: View and edit all synthesis sections at once, without hunting through deep menus or modal tabs.
-- **Interactive Visualizers**: Real-time response curves and waveform previews for the Filter, Envelopes, and LFOs update as you shape a sound.
+- **Interactive Visualizers**: Real-time response curves and waveform previews for the Oscillators, Filter, Envelopes, and LFOs update as you shape a sound.
 - **Drag-and-Drop Modulation**: Drag LFOs, Envelopes, or Math Multipliers directly onto destination controls to wire up modulation slots
 - **Drag-and-Drop Copy**: Drag Oscillators, LFOs, Envelopes, Math Multipliers, Mod Matrix (sources, destinations, or whole slots) to copy. Reorder Mod Matrix slots by dragging them around.
 - **Fast Parameter Editing**: Click any knob value to type an exact number (or hold `Shift`/`Ctrl` for fine control).
@@ -46,6 +46,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
 - **Full Multi-step Undo / Redo:** Uses `Cmd/Ctrl+Z`, `Cmd/Ctrl+Y`, and a click-and-hold history popup on the Undo/Redo buttons to rewind or replay changes.
 - **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic, pitch/mod wheels, and per-part voice/chord highlighting.
 - **Patch Librarian and Duplicate Manager**: Organize and duplicate banks locally, drag-and-drop to reorder, copy, or move patches (including multi-select) across banks with Undo/Redo, search and filter by category, import/export `.syx` files, and detect or condense redundant duplicate patches.
+- **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), audition, and save 33 x 512 mono wavetables locally, and export WAV files for Audiothingies' official transfer utility.
 - **Privacy Respecting and Zero Setup**: Runs **100% LOCALLY** in your browser with zero dependencies, no account, and no data leaving your machine. 
 - **Multi-window coordination**: Supports multiple instances in case you want to see Parts A and B simultaneously. Extra browser windows don't collide over MIDI.
 
@@ -60,7 +61,7 @@ Due to the MicroMonsta 2 firmware implementation, certain settings cannot be rea
 
 ## Requirements
 
-- A MicroMonsta 2 (firmware v3.x) connected over USB or MIDI.
+- A MicroMonsta 2 (firmware v3.1+) connected over USB or MIDI.
 - A Chromium-based browser (Chrome, Edge, Opera) with Web MIDI support. Firefox and Safari are not yet supported.
 
 ## Getting Started
@@ -91,6 +92,7 @@ js/
   mm2-specs.js        Parameter definitions and MM2 program model
   sysex-parser.js     SysEx parsing and building
   patch-librarian.js  Patch storage, search, and duplicates
+  wavetable-engine.js 33 x 512 wavetable engine, WAV codec, FFT auditioner, and library
   tab-sync.js         Cross-tab state sync and multi-window coordination
   midi-manager.js     Web MIDI I/O
   ui-controls.js      Reusable UI controls (knobs, visualizers, etc.)
@@ -98,6 +100,7 @@ js/
   memory-manager.js   Patch (M1-M4) and arp/seq (S1-S8) memory slots
   history-manager.js  Undo/redo history stacks and A/B compare
   librarian-ui.js     Librarian view, bank tabs, drag-and-drop, and duplicates
+  wavetable-ui.js     Wavetable creator, slice editor, and local library UI
   editor-panels.js    Declarative synth rack panel builders
   app.js              Main application controller
 tests/                Automated test suite

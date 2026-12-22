@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.10.0] - 2026-12-21
+
 ### Added
 - **Firmware:** Add MicroMonsta 2 firmware v3.1+ support and one-way v3.0 SysEx import upgrade.
 - **MIDI:** Add firmware version and wavetable name queries plus MPE per-channel NRPN routing.
