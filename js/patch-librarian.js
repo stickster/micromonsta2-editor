@@ -488,22 +488,22 @@ class PatchLibrarian {
     }
 
     /**
-     * Export a single program as .syx file download
+     * Export a single program as a canonical v3.1 .syx file download
      */
-    exportProgramFile(program, fileName = null, targetVersion = 3, fwId = SYSEX_V2_FW_ID) {
-        const sysex = program.toSysEx(-1, targetVersion, fwId);
+    exportProgramFile(program, fileName = null) {
+        const sysex = program.toSysEx(-1);
         const cleanName = PatchLibrarian._sanitizeFilename(program.name, 'patch');
         const finalName = fileName || `${cleanName}.MM2-PGM.syx`;
         PatchLibrarian.downloadBlob(sysex, finalName);
     }
 
     /**
-     * Export an entire bank as a .syx file download
+     * Export an entire bank as a canonical v3.1 .syx file download
      */
-    exportBankFile(bankIndex, fileName = null, targetVersion = 3, fwId = SYSEX_V2_FW_ID) {
+    exportBankFile(bankIndex, fileName = null) {
         const bank = this.banks[bankIndex];
         if (!bank || bank.length === 0) return false;
-        const sysex = bank.toBankSysEx(targetVersion, fwId);
+        const sysex = bank.toBankSysEx();
         const cleanName = PatchLibrarian._sanitizeFilename(bank.name, `bank_${bankIndex + 1}`);
         const finalName = fileName || `${cleanName}.MM2-BANK.syx`;
         PatchLibrarian.downloadBlob(sysex, finalName);

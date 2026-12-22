@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docs:** Require agents to verify and enable `.githooks` before committing or pushing.
 - **Docs:** Tighten wording in GitHub issue templates.
 
+### Removed
+- **SysEx:** Remove v2/v3.0 downgrade exporters, incompatibility checks, and legacy v2 NRPN tables (retaining one-way import upgrade).
+
 ---
 
 ## [0.9.1] - 2026-12-14

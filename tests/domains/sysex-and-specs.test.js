@@ -185,75 +185,65 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         }
     });
 
-    await runSection('\n--- [39] Firmware 2.x Compatibility Tests ---', async () => {
-        // 1. v3 -> v2 conversion and round-trip
-        const p3 = new MM2Program();
-        p3.name = 'V2TEST';
-        p3.category = 4; // Organ
-        p3.setValue('OSC1_SHAPE', 77);
-        p3.setValue('FILTER_FREQ', 210);
-        p3.setValue('FILTER_RESO', 68);
-        p3.setValue('FILTER_CHARACTER', 1); // Vintage in v3
-        p3.setValue('DRIVE_VOICE', 45);
-        p3.setValue('MTX1_SRC', 43); // Lag (v2 index 36, v3.0 index 41, v3.1 index 43)
-        p3.setValue('MTX1_DST', 9);  // Mix 1 (v2 index 8)
-        p3.setValue('MTX1_AMT', 175);
-        p3.setValue('MTX2_DST', 32); // Release 1 (v2 index 27)
-        p3.setValue('LAY_POT1_ASSIGN', 48); // Lag (v2 index 46)
-        p3.setValue('LAG_SRC1', 6); // Aftertouch (v2 index 4, v3.0 index 4, v3.1 index 6)
-        p3.setValue('MULT_A1', 14); // Env1 (v2 index 12, v3.0 index 12, v3.1 index 14)
-        p3.setValue('MULT_B1', 20); // LFO1 (v2 index 18, v3.0 index 18, v3.1 index 20)
+    await runSection('\n--- [39] Legacy v2.x Import Upgrade and Outdated Hardware Detection ---', async () => {
+        // 1. Construct synthetic 176-byte v2.x dump directly and verify one-way upgrade to canonical v3.1
+        const v2Out = new Uint8Array(SYSEX_V2_LEN);
+        v2Out.set(SYSEX_HEADER, 0);
+        v2Out[OFFSET_CMD] = CMD_LOAD_A;
+        v2Out[OFFSET_FW] = SYSEX_V2_FW_ID;
+        const nameStr = 'V2TEST  ';
+        for (let i = 0; i < 8; i++) v2Out[8 + i] = nameStr.charCodeAt(i);
+        v2Out[16] = 4; // Organ
+        v2Out[17] = 46; // LAY_POT1_ASSIGN: Lag in v2 -> 48 in v3.1
+        v2Out[36] = 77; // OSC1_SHAPE
+        v2Out[51] = (210 >> 7) & 127; // FILTER_FREQ MSB
+        v2Out[52] = 210 & 127;        // FILTER_FREQ LSB
+        v2Out[53] = 68; // FILTER_RESO
+        v2Out[58] = 45; // DRIVE_VOICE
+        v2Out[83] = 36; // MTX1_SRC: Lag in v2 -> 43 in v3.1
+        v2Out[84] = 8;  // MTX1_DST: Mix 1 in v2 -> 9 in v3.1
+        v2Out[85] = (175 >> 7) & 127; // MTX1_AMT MSB
+        v2Out[86] = 175 & 127;        // MTX1_AMT LSB
+        v2Out[88] = 27; // MTX2_DST: Release 1 in v2 -> 32 in v3.1
+        v2Out[123] = 4; // LAG_SRC1: Aftertouch in v2 -> 6 in v3.1
+        v2Out[125] = 12; // MULT_A1: Env1 in v2 -> 14 in v3.1
+        v2Out[126] = 18; // MULT_B1: LFO1 in v2 -> 20 in v3.1
+        v2Out[151] = 2;  // v2 FILTER_CHARACTER (ignored; defaults to MM2=0 in v3.1)
+        v2Out[SYSEX_V2_LEN - 1] = SYSEX_END;
 
-        const v2Out = p3.toSysEx(0, 2, SYSEX_V2_FW_ID);
-        assertEqual(v2Out.length, SYSEX_V2_LEN, 'v3->v2 SysEx is 176 bytes');
-        assertEqual(validateSysEx(v2Out), 2, 'v3->v2 SysEx validates as firmware v2');
-        assertEqual(v2Out[OFFSET_FW], SYSEX_V2_FW_ID, 'v3->v2 SysEx sets OFFSET_FW to 0x10');
-        assertEqual(v2Out[151], 2, 'v3->v2 sets v2 FILTER_CHARACTER (offset 151) to Hard (2)');
-
+        assertEqual(validateSysEx(v2Out), 2, 'Synthetic v2 SysEx validates as firmware v2');
         const rt = new MM2Program(v2Out);
-        assertEqual(rt.name, 'V2TEST', 'v3->v2->v3 round-trip preserves name');
-        assertEqual(rt.category, 4, 'v3->v2->v3 round-trip preserves category');
-        assertEqual(rt.getValue('OSC1_SHAPE'), 77, 'v3->v2->v3 round-trip preserves OSC1_SHAPE');
-        assertEqual(rt.getValue('FILTER_FREQ'), 210, 'v3->v2->v3 round-trip preserves 14-bit FILTER_FREQ');
-        assertEqual(rt.getValue('FILTER_RESO'), 68, 'v3->v2->v3 round-trip preserves FILTER_RESO');
-        assertEqual(rt.getValue('FILTER_CHARACTER'), 0, 'v2->v3 sets FILTER_CHARACTER to MM2 (0)');
-        assertEqual(rt.getValue('DRIVE_VOICE'), 45, 'v3->v2->v3 round-trip preserves DRIVE_VOICE');
-        assertEqual(rt.getValue('MTX1_SRC'), 43, 'v3->v2->v3 round-trip preserves shifted mod source (Lag)');
-        assertEqual(rt.getValue('MTX1_DST'), 9, 'v3->v2->v3 round-trip preserves shifted mod dest (Mix 1)');
-        assertEqual(rt.getValue('MTX1_AMT'), 175, 'v3->v2->v3 round-trip preserves MTX1_AMT');
-        assertEqual(rt.getValue('MTX2_DST'), 32, 'v3->v2->v3 round-trip preserves shifted mod dest (Release 1)');
-        assertEqual(rt.getValue('LAY_POT1_ASSIGN'), 48, 'v3->v2->v3 round-trip preserves shifted pot assign (Lag)');
-        assertEqual(rt.getValue('LAG_SRC1'), 6, 'v3->v2->v3 round-trip preserves shifted LAG_SRC1 (Aftertouch)');
-        assertEqual(rt.getValue('MULT_A1'), 14, 'v3->v2->v3 round-trip preserves shifted MULT_A1 (Env1)');
-        assertEqual(rt.getValue('MULT_B1'), 20, 'v3->v2->v3 round-trip preserves shifted MULT_B1 (LFO1)');
+        assertEqual(rt.name, 'V2TEST', 'v2->v3.1 import preserves name');
+        assertEqual(rt.category, 4, 'v2->v3.1 import preserves category');
+        assertEqual(rt.getValue('OSC1_SHAPE'), 77, 'v2->v3.1 import preserves OSC1_SHAPE');
+        assertEqual(rt.getValue('FILTER_FREQ'), 210, 'v2->v3.1 import preserves 14-bit FILTER_FREQ');
+        assertEqual(rt.getValue('FILTER_RESO'), 68, 'v2->v3.1 import preserves FILTER_RESO');
+        assertEqual(rt.getValue('FILTER_CHARACTER'), 0, 'v2->v3.1 import defaults FILTER_CHARACTER to MM2 (0)');
+        assertEqual(rt.getValue('DRIVE_VOICE'), 45, 'v2->v3.1 import preserves DRIVE_VOICE');
+        assertEqual(rt.getValue('MTX1_SRC'), 43, 'v2->v3.1 import shifts MTX1_SRC (Lag)');
+        assertEqual(rt.getValue('MTX1_DST'), 9, 'v2->v3.1 import shifts MTX1_DST (Mix 1)');
+        assertEqual(rt.getValue('MTX1_AMT'), 175, 'v2->v3.1 import preserves MTX1_AMT');
+        assertEqual(rt.getValue('MTX2_DST'), 32, 'v2->v3.1 import shifts MTX2_DST (Release 1)');
+        assertEqual(rt.getValue('LAY_POT1_ASSIGN'), 48, 'v2->v3.1 import shifts LAY_POT1_ASSIGN (Lag)');
+        assertEqual(rt.getValue('LAG_SRC1'), 6, 'v2->v3.1 import shifts LAG_SRC1 (Aftertouch)');
+        assertEqual(rt.getValue('MULT_A1'), 14, 'v2->v3.1 import shifts MULT_A1 (Env1)');
+        assertEqual(rt.getValue('MULT_B1'), 20, 'v2->v3.1 import shifts MULT_B1 (LFO1)');
 
-        // 2. v3-only feature detection and safe clamping
-        const pIncompat = new MM2Program();
-        pIncompat.setValue('CHORD_TYPE1', 3);
-        pIncompat.setValue('MTX11_SRC', 5);
-        pIncompat.setValue('MTX1_SRC', 38); // Arp (v3-only in v3.1 numbering)
-        pIncompat.setValue('MTX1_DST', 28); // Sustain 1 (v3-only)
-        pIncompat.setValue('LAY_POT1_ASSIGN', 46); // Matrix 11 (v3-only)
-        const incompatInfo = detectV3Incompatibilities(pIncompat);
-        assert(incompatInfo.hasIncompatibilities, 'detectV3Incompatibilities flags v3-only features');
-        assert(incompatInfo.reasons.includes('Chorder and Scaler Engine'), 'Detects Chorder and Scaler incompatibility');
-        assert(incompatInfo.reasons.includes('Mod Matrix Slots 11–12'), 'Detects Matrix 11–12 incompatibility');
+        // 2. Program and bank exports always emit canonical 216-byte v3.1 (0x31) SysEx
+        const canonicalOut = rt.toSysEx(0);
+        assertEqual(canonicalOut.length, SYSEX_V3_LEN, 'toSysEx always outputs 216 bytes');
+        assertEqual(canonicalOut[OFFSET_FW], SYSEX_V3_1_FW_ID, 'toSysEx always sets OFFSET_FW to 0x31');
+        const exportBank = new MM2Bank('CanonicalBank', 0);
+        exportBank.addProgram(rt);
+        exportBank.addProgram(new MM2Program());
+        const bankBytes = exportBank.toBankSysEx();
+        assertEqual(bankBytes.length, 2 * SYSEX_V3_LEN, 'toBankSysEx always outputs 216-byte v3.1 programs');
 
-        const downgraded = new MM2Program(pIncompat.toSysEx(-1, 2));
-        assertEqual(downgraded.getValue('MTX1_SRC'), 0, 'v3-only Arp mod source clamps to Off (0) in v2');
-        assertEqual(downgraded.getValue('MTX1_DST'), 0, 'v3-only Sustain 1 mod dest clamps to Off (0) in v2');
-        assertEqual(downgraded.getValue('LAY_POT1_ASSIGN'), 0, 'v3-only Matrix 11 assign clamps to SYSTEM (0) in v2');
-
-        // 3. Bank v2 export & extractSysExMessagesWithMeta
-        const v2Bank = new MM2Bank('V2Bank', 0);
-        v2Bank.addProgram(p3);
-        v2Bank.addProgram(new MM2Program());
-        const bankV2Bytes = v2Bank.toBankSysEx(2, 0x10);
-        assertEqual(bankV2Bytes.length, 2 * SYSEX_V2_LEN, 'toBankSysEx(2) produces 2 * 176 bytes');
-        const metaMsgs = extractSysExMessagesWithMeta(bankV2Bytes);
-        assertEqual(metaMsgs.length, 2, 'extractSysExMessagesWithMeta extracts 2 messages');
+        // 3. extractSysExMessagesWithMeta preserves legacy v2 version and fwId metadata for import detection
+        const metaMsgs = extractSysExMessagesWithMeta(v2Out);
+        assertEqual(metaMsgs.length, 1, 'extractSysExMessagesWithMeta extracts legacy v2 message');
         assertEqual(metaMsgs[0].version, 2, 'extractSysExMessagesWithMeta preserves version 2');
-        assertEqual(metaMsgs[0].fwId, 0x10, 'extractSysExMessagesWithMeta preserves fwId 0x10');
+        assertEqual(metaMsgs[0].fwId, SYSEX_V2_FW_ID, 'extractSysExMessagesWithMeta preserves fwId 0x10');
 
         // 4. MidiManager v2 outdated-firmware detection, write blocking, and disconnect reset
         const sentMidiPackets = [];
@@ -276,7 +266,7 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         sentMidiPackets.length = 0;
         let v2SendThrew = false;
         try {
-            v2Midi.sendProgram(p3, 0);
+            v2Midi.sendProgram(rt, 0);
         } catch (err) {
             v2SendThrew = err.message.includes('v3.1');
         }
@@ -348,31 +338,7 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         assertEqual(pFrom30.getValue('MULT_A1'), 38, 'v3.0->v3.1 shifts MULT_A1 Arp 36 -> 38');
         assertEqual(pFrom30.getValue('MULT_B1'), 20, 'v3.0->v3.1 shifts MULT_B1 LFO1 18 -> 20');
 
-        // 2. v3.1 -> v3.0 conversion, clamping, and incompatibility checks
-        const p31 = new MM2Program();
-        p31.setValue('MTX1_SRC', 4); // Release Velocity (v3.1 only)
-        p31.setValue('MTX2_SRC', 5); // MPE Slide (v3.1 only)
-        p31.setValue('MTX3_SRC', 43); // Lag (v3.0 = 41)
-        p31.setValue('OSC2_ALGO', 35); // WT24 (v3.1 only)
-        p31.setValue('DLY_TYPE', 5);   // Ping-Pong 1 (v3.1 only)
-        p31.setValue('ARP_TYPE', 7);   // Mod Only (v3.1 only)
-        p31.setValue('LAG_SRC1', 20);  // LFO1 (v3.0 = 18)
-
-        const v31Incompat = detectV31Incompatibilities(p31);
-        assert(v31Incompat.hasIncompatibilities, 'detectV31Incompatibilities flags v3.1-only features');
-        assertEqual(v31Incompat.reasons.length, 4, 'Detects all 4 v3.1-only incompatibility categories');
-
-        const v30Out = p31.toSysEx(0, 'v3.0');
-        assertEqual(v30Out[OFFSET_FW], SYSEX_V3_0_FW_ID, 'toSysEx(v3.0) sets OFFSET_FW to 0x30');
-        assertEqual(v30Out[PARAM_MAP.get('MTX1_SRC').sysEx], 0, 'v3.1->v3.0 resets Release Velocity to Off');
-        assertEqual(v30Out[PARAM_MAP.get('MTX2_SRC').sysEx], 0, 'v3.1->v3.0 resets MPE Slide to Off');
-        assertEqual(v30Out[PARAM_MAP.get('MTX3_SRC').sysEx], 41, 'v3.1->v3.0 shifts Lag 43 -> 41');
-        assertEqual(v30Out[PARAM_MAP.get('OSC2_ALGO').sysEx], 19, 'v3.1->v3.0 clamps OSC2_ALGO WT24 -> WT08 (19)');
-        assertEqual(v30Out[PARAM_MAP.get('DLY_TYPE').sysEx], 0, 'v3.1->v3.0 resets Ping-Pong 1 to Clean (0)');
-        assertEqual(v30Out[PARAM_MAP.get('ARP_TYPE').sysEx], 0, 'v3.1->v3.0 resets Mod Only arp to Up (0)');
-        assertEqual(v30Out[PARAM_MAP.get('LAG_SRC1').sysEx], 18, 'v3.1->v3.0 shifts LAG_SRC1 LFO1 20 -> 18');
-
-        // 3. v3.1 SysEx metadata parsers (0x3F, 0x0F, 0x31)
+        // 2. Canonical v3.1 SysEx parsers (0x3F, 0x0F, 0x31)
         const fwReply = new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x3F, 3, 1, 1, 0xF7]);
         const fwParsed = parseFirmwareIdSysEx(fwReply);
         assertEqual(fwParsed && fwParsed.label, '3.1.1', 'parseFirmwareIdSysEx parses 3.1.1');
