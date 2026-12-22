@@ -2560,6 +2560,8 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         viz.refresh();
         assert(!viz.classList.contains('is-wavetable'), 'Visualizer clears wavetable class for VA algo');
         assertEqual(hwNote.style.display, 'none', 'Visualizer hides Hardware wavetable note for VA algo');
+        const sliceBadge = viz.querySelector('.osc-viz-slice');
+        assert(!!sliceBadge && sliceBadge.textContent === '' && sliceBadge.style.display === 'none', 'Visualizer hides redundant Shp readout for VA algo');
         const stroke = viz.querySelector('.osc-viz-stroke') ||
             (viz.children[0] && viz.children[0].children && viz.children[0].children.find(p => p.getAttribute && p.getAttribute('class') === 'osc-viz-stroke'));
         assert(stroke && stroke.getAttribute('d').startsWith('M '), 'Visualizer renders waveform SVG path');

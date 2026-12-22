@@ -2438,8 +2438,8 @@ function createOscWaveformVisualizer(oscNumber, program, onChange, {
             railFill.setAttribute('x2', px);
             railThumb.setAttribute('cx', px);
         } else {
-            sliceBadge.textContent = algo <= 2 && oscNumber >= 1 ? '' : `Shp ${shape}`;
-            sliceBadge.style.display = algo <= 2 ? 'none' : '';
+            sliceBadge.textContent = '';
+            sliceBadge.style.display = 'none';
             railBg.style.display = 'none';
             railFill.style.display = 'none';
             railThumb.style.display = 'none';
