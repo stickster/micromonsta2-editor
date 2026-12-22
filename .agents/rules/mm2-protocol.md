@@ -1,7 +1,18 @@
-# MicroMonsta 2 Hardware & Protocol Specifications
+# MicroMonsta 2 Hardware and Protocol Specifications
+
+## Forward-Only Firmware Policy (Mandatory)
+
+- **Target Firmware:** The editor targets the current MicroMonsta 2 firmware (**v3.1.x+**) exclusively for all UI, parameter ranges, NRPN control, SysEx transmission, and `.syx` export.
+- **Strictly Prohibited:** Do NOT add or restore firmware-mode overrides or selectors, UI feature hiding or dimming for older firmware, legacy outbound or inbound NRPN or CC translation tables (such as `V2_NRPN_MAP` or v3.0 source-index shift shims), incompatibility detectors, or SysEx downgrade converters (`convertV3toV2`, `convertV31toV30`).
+- **Strictly Permitted Legacy Scope (2 exceptions only):**
+  1. One-way import and upgrade conversion of legacy `.syx` patch and bank files (v2.x 176-byte and v3.0 `0x30` or `0x11`) into canonical v3.1 (`0x31`).
+  2. Hardware firmware detection on incoming SysEx or `0x3F` replies solely to block unsafe outbound writes, disable Live Sync, and direct users to the official Audiothingies Firmware Updater (`https://www.audiothingies.com/tools/micromonsta2_updater/`).
+- **Future Firmware Releases:** When a newer MicroMonsta 2 firmware ships, advance the canonical internal format to the newest firmware and add a one-way import upgrade converter only. Never introduce dual-firmware runtime modes.
+
+## Protocol Details
 
 - **SysEx Preset Size:** Official MM2 sound program dumps are strictly **216 bytes** long (v2.x legacy dumps are 176 bytes).
-- **Firmware Format Bytes:** Canonical internal format is **v3.1 (`0x31`)**; v3.0 (`0x30`) and pre-release (`0x11`) shift modulation source indices `>= 4` by `+2` to accommodate `Release Velocity` (4) and `MPE Slide` (5).
+- **Firmware Format Bytes:** Canonical internal format is **v3.1 (`0x31`)**; one-way import upgrades v3.0 (`0x30`) and pre-release (`0x11`) dumps by shifting modulation source indices `>= 4` by `+2` to accommodate `Release Velocity` (4) and `MPE Slide` (5).
 - **v3.1 Public Queries and Responses:**
   - `0x7F` -> `0x3F` (11 bytes, major/minor/patch) + `0x0F` STATUS (`00 OK`, `01 BUSY`, `02 INVALID`, `03 ERROR`).
   - `0x71` -> `0x31` (536 bytes, 48 x 11-byte printable ASCII wavetable names) + `0x0F` STATUS; non-blocking (no audio mute).

@@ -5,7 +5,7 @@
 - **Global Script Loading:** Scripts are loaded in the browser as plain globals in the explicit sequence defined in `index.html`:
   1. `js/version.js` — Semantic application version definition.
   2. `js/mm2-specs.js` — Hardware parameter definitions, value ranges, and MM2 sound program model.
-  3. `js/sysex-parser.js` — SysEx binary encoder/decoder (v3.1 canonical, v3.0, and v2 converter).
+  3. `js/sysex-parser.js` — SysEx binary encoder/decoder (canonical v3.1, with one-way v2 and v3.0 import upgrade).
   4. `js/patch-librarian.js` — Patch storage, bank management, search, and duplicate detection.
   5. `js/wavetable-engine.js` — 33x512 wavetable model, RIFF WAV codec, DSP/harmonics, IndexedDB library, and Web Audio auditioner.
   6. `js/tab-sync.js` — Cross-tab state synchronization via `BroadcastChannel`.

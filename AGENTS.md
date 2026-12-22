@@ -1,13 +1,13 @@
-# Agent Guidelines: MicroMonsta 2 Editor & Patch Librarian
+# Agent Guidelines: MicroMonsta 2 Editor and Patch Librarian
 
-This repository contains a browser-based hardware editor, patch librarian, and duplicate manager for the [Audiothingies MicroMonsta 2](https://audiothingies.com/) synthesizer (firmware v3.x).
+This repository contains a browser-based hardware editor, patch librarian, and duplicate manager for the [Audiothingies MicroMonsta 2](https://audiothingies.com/) synthesizer (firmware v3.1+).
 
 ## Canonical Project Rules
 
 All agents working in this repository MUST follow the shared, agent-agnostic rules in `.agents/rules/`:
 
-- **Architecture & Tech Stack:** [`.agents/rules/architecture.md`](.agents/rules/architecture.md) — Pure Vanilla HTML5/CSS3/ES2022+, zero build step, zero external dependencies, strict script load order in `index.html`, and global namespace integrity.
-- **Hardware & MIDI Protocol:** [`.agents/rules/mm2-protocol.md`](.agents/rules/mm2-protocol.md) — 216-byte single-layer SysEx dumps, 7-bit/14-bit NRPN control, display-only timbral mode detection, and hardware-only combi/system limitations.
+- **Architecture and Tech Stack:** [`.agents/rules/architecture.md`](.agents/rules/architecture.md) — Pure Vanilla HTML5/CSS3/ES2022+, zero build step, zero external dependencies, strict script load order in `index.html`, and global namespace integrity.
+- **Hardware and MIDI Protocol:** [`.agents/rules/mm2-protocol.md`](.agents/rules/mm2-protocol.md) — Mandatory **Forward-Only Firmware Policy** (v3.1+ target only; no backward-compatibility modes, UI gating, legacy NRPN maps, or SysEx downgrades; only one-way legacy patch import/conversion and outdated-hardware update redirects), 216-byte single-layer SysEx dumps, 7-bit/14-bit NRPN control, display-only timbral mode detection, and hardware-only combi/system limitations.
 - **Testing & Verification:** [`.agents/rules/testing.md`](.agents/rules/testing.md) — Run `node tests/cli-runner.js` (0 failures required) and add regression tests to `tests/test-suite.js`.
 - **Git & Versioning Hygiene:** [`.agents/rules/git-hygiene.md`](.agents/rules/git-hygiene.md) — Atomic commits, Conventional Commits format, minimal diffs, a short `CHANGELOG.md` (`[Unreleased]`) entry on every commit, and `js/version.js` as the single source of truth for Semantic Versioning.
 - **Issues and Bug Reporting:** [`.agents/rules/issues.md`](.agents/rules/issues.md) — Actionable bug and feature report structure, duplicate and hardware-limitation checks, and automated triage alignment.
@@ -15,6 +15,7 @@ All agents working in this repository MUST follow the shared, agent-agnostic rul
 ## Essential Quick Reference
 
 - **Verify changes:** `node tests/cli-runner.js` (or `npm test`)
+- **Firmware policy:** Target only the latest firmware (v3.1+); never add backward-compatibility modes, UI hiding, legacy NRPN maps, or downgrade exports (see `.agents/rules/mm2-protocol.md`).
 - **Git hooks:** Before committing or pushing, verify `git config --get core.hooksPath` is `.githooks` (run `git config core.hooksPath .githooks` if not set).
 - **Changelog:** Add a short, single-line bullet to `## [Unreleased]` in `CHANGELOG.md` for every commit.
 - **Filing issues:** Follow `.agents/rules/issues.md` and `.github/ISSUE_TEMPLATE/` (check duplicates and hardware limits first; omit `triage:*` labels).

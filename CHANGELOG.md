@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docs:** Add GitHub issue templates and agent issue-filing guidelines.
 
 ### Changed
+- **Docs:** Document mandatory forward-only v3.1+ firmware support policy in agent rules.
 - **Librarian:** Disable Part B loader buttons when in Monotimbral mode.
 - **UI:** Match oscillator algorithm button and menu styling across Oscillators 1 through 3.
 - **UI:** Move Oscillator 2 and 3 wavetables into a Wavetable submenu in the Algo picker.
