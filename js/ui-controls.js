@@ -2431,7 +2431,7 @@ function createOscWaveformVisualizer(oscNumber, program, onChange, {
     const linkBtn = document.createElement('button');
     linkBtn.type = 'button';
     linkBtn.className = 'osc-viz-link-btn';
-    linkBtn.textContent = 'Link WAV...';
+    linkBtn.textContent = 'Link WAV';
     unlinkedBanner.appendChild(unlinkedText);
     unlinkedBanner.appendChild(linkBtn);
     container.appendChild(unlinkedBanner);

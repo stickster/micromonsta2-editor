@@ -347,7 +347,7 @@ class WavetableUI {
             const hint = d.detectedFrameSize ? ` · Serum clm frame ${d.detectedFrameSize}` : '';
             status.textContent = `Loaded "${this._importState.fileName}": ${d.samples.length} samples, ${d.bitsPerSample}-bit, ${d.sampleRate} Hz${hint}`;
         } else {
-            status.textContent = 'Select a mono or stereo RIFF WAV file (PCM 8/16/24/32-bit or IEEE Float 32-bit).';
+            status.textContent = 'Select a mono or stereo RIFF WAV file (PCM 8/16/24/32-bit or IEEE Float 32-bit)';
         }
         body.appendChild(status);
 
