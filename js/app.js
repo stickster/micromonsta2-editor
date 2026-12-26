@@ -567,6 +567,7 @@ class App {
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
         if (!hasBothPorts) {
             this._hasPromptedUnsupportedFirmware = false;
+            this._hasAttemptedFwProbe = false;
         }
         if (hasBothPorts && !this._hadBothPortsConnected) {
             this._hadBothPortsConnected = true;
@@ -719,6 +720,7 @@ class App {
             }
             if (success) {
                 this._syncHardwareSystemChannel({ autoSyncChannel: true });
+                this.probeFirmwareAndWavetables();
             }
             if (this.tabSync && this.tabSync.isLeader) {
                 this.tabSync.broadcast('HARDWARE_PROBE_END', { success });
@@ -806,6 +808,10 @@ class App {
             syncStatus: this.syncIdleStatus,
             source: 'hardware'
         });
+        const loadedTimbre = this.getTimbre(slot);
+        if (loadedTimbre && typeof loadedTimbre.setHardwareAddress === 'function') {
+            loadedTimbre.setHardwareAddress(program.hardwareBank, program.hardwareProgram);
+        }
         this._setOriginalSnapshot(slot);
         // When loading Editor or working in Editor, do not add patch to Librarian!
         // Only capture while the Librarian view is open; dumps go to the currently selected bank
@@ -842,6 +848,122 @@ class App {
                 updateSync: true
             });
         });
+
+        // Unsolicited 0x19 panel state notifications (NRPN + SysEx feedback mode)
+        this.midi.on('panel-state-received', (activeRam) => {
+            this._handlePanelStateNotification(activeRam);
+        });
+    }
+
+    _canUseV31SysEx() {
+        return !!(
+            this.midi &&
+            this.midi.inPort &&
+            this.midi.outPort &&
+            this.midi.detectedFirmwareProfile === 'v3.1' &&
+            this.midi.detectedFirmwareSemver &&
+            !this.isUnsupportedFirmware &&
+            typeof this.midi.queryActiveRamState === 'function'
+        );
+    }
+
+    _modeNameFromSystemMode(systemMode) {
+        if (systemMode === SYSTEM_MODE_COMBI) return 'combi';
+        if (systemMode === SYSTEM_MODE_BITIMBRAL) return 'bitimbral';
+        return 'monotimbral';
+    }
+
+    _applyActiveRamPart(slot, partInfo, labelPrefix = 'Hardware Update') {
+        if (!partInfo || !partInfo.rawBytes) return null;
+        const prog = new MM2Program(partInfo.rawBytes);
+        prog.setHardwareAddress(partInfo.bank ?? 0, partInfo.program ?? 0);
+        const partLabel = slot === 1 ? 'B' : 'A';
+        this.replacePartWithRawData(slot, prog.rawData, `${labelPrefix} Part ${partLabel} (${prog.name})`, {
+            sendToHardware: false,
+            syncStatus: this.syncIdleStatus,
+            source: 'hardware'
+        });
+        const timbre = this.getTimbre(slot);
+        if (timbre && typeof timbre.setHardwareAddress === 'function') {
+            timbre.setHardwareAddress(prog.hardwareBank, prog.hardwareProgram);
+        }
+        this._setOriginalSnapshot(slot);
+        if (this.currentView === 'librarian' && this.librarian) {
+            this.librarian.handleIncomingProgram(prog);
+        }
+        return prog;
+    }
+
+    _activeRamDiffersFromEditor(activeRam) {
+        if (!activeRam || !activeRam.partA) return false;
+        if (this.synthTimbralMode !== this._modeNameFromSystemMode(activeRam.systemMode)) return true;
+        if (!programsMatch(activeRam.partA.rawBytes, this.timbreA)) return true;
+        const bankA = activeRam.partA.bank ?? 0;
+        const progA = activeRam.partA.program ?? 0;
+        if ((this.timbreA.hardwareBank ?? 0) !== bankA || (this.timbreA.hardwareProgram ?? 0) !== progA) return true;
+        if (activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
+            if (!programsMatch(activeRam.partB.rawBytes, this.timbreB)) return true;
+            const bankB = activeRam.partB.bank ?? 0;
+            const progB = activeRam.partB.program ?? 0;
+            if ((this.timbreB.hardwareBank ?? 0) !== bankB || (this.timbreB.hardwareProgram ?? 0) !== progB) return true;
+        }
+        return false;
+    }
+
+    async _handlePanelStateNotification(activeRam) {
+        if (!activeRam || this.isFollowerTab || this.isUnsupportedFirmware) return;
+        if (!activeRam.isNotification && this.syncStatus === 'fetching') return;
+        if (!this._activeRamDiffersFromEditor(activeRam)) return;
+
+        const modeName = this._modeNameFromSystemMode(activeRam.systemMode);
+        const partAClean = !this.isPartDirty(0);
+        const partBClean = activeRam.systemMode === SYSTEM_MODE_MONOTIMBRAL || !this.isPartDirty(1);
+        const canAutoApply = !!(this.midi && this.midi.liveSync) || (partAClean && partBClean);
+
+        const applySnapshot = () => {
+            this.resetAuditionLatch();
+            if (this.synthTimbralMode !== modeName) {
+                this.setTimbralMode(modeName);
+            }
+            const loadedA = this._applyActiveRamPart(0, activeRam.partA, 'Hardware Panel');
+            if (activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
+                this._applyActiveRamPart(1, activeRam.partB, 'Hardware Panel');
+            }
+            this.updateConnectionStatus();
+            if (loadedA) {
+                this.showNotification(`Hardware updated: "${loadedA.name}"`, 'info');
+            }
+        };
+
+        if (canAutoApply) {
+            applySnapshot();
+            return;
+        }
+
+        this.updateSyncStatus('modified');
+        this.updateConnectionStatus();
+        if (this._isPromptingSync || typeof document === 'undefined') return;
+        this._isPromptingSync = true;
+        try {
+            const incomingName = new MM2Program(activeRam.partA.rawBytes).name;
+            const choice = await this.promptSyncAction({
+                title: 'Hardware Panel State Changed',
+                description: `The MicroMonsta 2 front panel changed (${incomingName}), while you have unsaved edits in the editor.`,
+                fetchDetail: 'Load the hardware panel state into the editor (overwrites unsaved edits).',
+                pushDetail: 'Transmit current editor parameters back to the MicroMonsta 2.',
+                ignoreLabel: 'Keep Editor',
+                requireVerified: false
+            });
+            if (choice === 'fetch') {
+                applySnapshot();
+            } else if (choice === 'push') {
+                this.pushAllPartsToHardware();
+            }
+        } finally {
+            setTimeout(() => {
+                this._isPromptingSync = false;
+            }, 300);
+        }
     }
 
     _formatMidiChannelLabel(ch) {
@@ -1022,6 +1144,23 @@ class App {
         const chB = document.getElementById('settings-ch-b');
         if (chB) chB.textContent = baseCh === 15 ? 'B: Ch 16 (MPE)' : `B: Ch ${baseCh + 2}`;
 
+        const fbEl = document.getElementById('settings-hw-feedback');
+        const btnEnableFb = document.getElementById('btn-enable-hw-feedback');
+        const hwFeedback = this.midi ? this.midi.hardwareMidiFeedback : null;
+        const fbNames = ['Off', 'CC', 'NRPN', 'NRPN + SysEx'];
+        const showFbValue = hasHardware && !isOutdated && hwFeedback !== null && hwFeedback !== undefined && fbNames[hwFeedback] !== undefined;
+        if (fbEl) {
+            fbEl.textContent = showFbValue ? fbNames[hwFeedback] : '—';
+            if (fbEl.classList) {
+                fbEl.classList.toggle('settings-fw-unknown', !showFbValue);
+                fbEl.classList.toggle('settings-fw-v2', showFbValue && hwFeedback !== 3);
+            }
+        }
+        if (btnEnableFb && btnEnableFb.classList) {
+            const canPromptEnableFb = showFbValue && hwFeedback !== 3 && !(this.midi && this.midi.isChannelMismatch);
+            btnEnableFb.classList.toggle('settings-fw-update-hidden', !canPromptEnableFb);
+        }
+
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
         const needsScan = !this.midi.midiAccess || !!this.midi.permissionError || !hasBothPorts;
         const needsProbe = !needsScan && (!this.isConnectionGood || !!(this.midi && this.midi.isChannelMismatch));
@@ -1085,7 +1224,8 @@ class App {
 
     async probeFirmwareAndWavetables() {
         if (!this.midi || !this.midi.inPort || !this.midi.outPort || this.isFollowerTab) return;
-        if (this.midi.detectedFirmwareSemver) return;
+        if (this.midi.detectedFirmwareSemver || this._hasAttemptedFwProbe) return;
+        this._hasAttemptedFwProbe = true;
         const semver = await this.midi.queryFirmwareId(500);
         if (semver && !this.isUnsupportedFirmware) {
             await this.midi.queryWavetableNames(1500);
@@ -1842,6 +1982,11 @@ class App {
         this.updateSyncStatus('fetching');
         const slot = targetSlot;
 
+        if (this._canUseV31SysEx()) {
+            this._fetchActiveProgramV31(slot, opts, fetchSeq, prevSyncStatus);
+            return;
+        }
+
         // After reading Part A, probe Part B to detect the synth's timbral mode
         // ('load' also loads Part B into the editor; 'detect' only updates the mode indicator)
         this._pendingProbe = slot === 0 ? (opts.probe ?? 'detect') : null;
@@ -1889,13 +2034,96 @@ class App {
         this.midi.fetchProgram(slot);
     }
 
+    async _fetchActiveProgramV31(slot, opts, fetchSeq, prevSyncStatus) {
+        const probe = slot === 0 ? (opts.probe ?? 'detect') : null;
+        clearTimeout(this._modeProbeTimeout);
+        clearTimeout(this._fetchTimeout);
+        this._modeProbe = null;
+        this._pendingProbe = null;
+
+        if (this.midi && typeof this.midi.cancelProbe === 'function') {
+            this.midi.cancelProbe();
+        }
+
+        const portName = (this.midi.outPort && this.midi.outPort.name) ? this.midi.outPort.name : 'selected port';
+        if (slot === 0 && (probe === 'load' || probe === 'detect')) {
+            const activeRam = await this.midi.queryActiveRamState(1500);
+            if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') return;
+            if (!activeRam || !activeRam.partA) {
+                this._enableLiveSyncOnFetch = false;
+                this.updateSyncStatus('failed');
+                this.midi.markHardwareResponsive(false);
+                this.updateConnectionStatus();
+                this.showNotification(`Fetch timed out: No response from MM2 on ${portName}. Check MIDI cable connections.`, 'warning');
+                return;
+            }
+            this.setTimbralMode(this._modeNameFromSystemMode(activeRam.systemMode));
+            this._applyActiveRamPart(0, activeRam.partA, 'Fetch');
+            if (probe === 'load' && activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
+                this._applyActiveRamPart(1, activeRam.partB, 'Fetch');
+            }
+            this.showNotification('Loaded MM2 hardware patch', 'success');
+            if (this._enableLiveSyncOnFetch) {
+                this._enableLiveSyncOnFetch = false;
+                this._setLiveSyncState(true);
+                this.showNotification('Live Sync ENABLED (Fetched MM2 hardware settings)', 'success');
+            }
+            return;
+        }
+
+        const res = await this.midi.queryAddressedProgram(slot, 1500);
+        if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') return;
+        if (res && res.rawBytes) {
+            if (slot === 1 && this.synthTimbralMode === 'monotimbral') {
+                this.setTimbralMode('bitimbral');
+            }
+            this._applyActiveRamPart(slot, res, 'Fetch');
+            this.showNotification('Loaded MM2 hardware patch', 'success');
+            if (this._enableLiveSyncOnFetch) {
+                this._enableLiveSyncOnFetch = false;
+                this._setLiveSyncState(true);
+                this.showNotification('Live Sync ENABLED (Fetched MM2 hardware settings)', 'success');
+            }
+            return;
+        }
+
+        if (slot === 1) {
+            const activeRam = await this.midi.queryActiveRamState(1000);
+            if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') return;
+            if (activeRam && activeRam.systemMode === SYSTEM_MODE_MONOTIMBRAL) {
+                await this._handlePartBMonotimbralDetected(prevSyncStatus);
+                return;
+            }
+        }
+
+        this._enableLiveSyncOnFetch = false;
+        this.updateSyncStatus('failed');
+        this.midi.markHardwareResponsive(false);
+        this.updateConnectionStatus();
+        this.showNotification(`Fetch timed out: No response from MM2 on ${portName}. Check MIDI cable connections.`, 'warning');
+    }
+
     /**
-     * Detects the MM2 timbral mode by requesting Part B. The synth only answers Part B requests when
-     * two layers are active (bitimbral/combi), so a reply means two layers and silence means monotimbral.
-     * SysEx cannot tell bitimbral from combi, so both are reported as bitimbral.
+     * Detects the MM2 timbral mode via v3.1 `0x49 -> 0x09` when supported,
+     * falling back to probing Layer B (`0x42`) on unverified legacy links.
      */
     probeTimbralMode({ loadPartB = false } = {}) {
         if (!this.midi.outPort) return;
+        if (this._canUseV31SysEx()) {
+            this.midi.queryActiveRamState(1500).then((activeRam) => {
+                if (!activeRam) return;
+                const nextMode = this._modeNameFromSystemMode(activeRam.systemMode);
+                if (nextMode === 'monotimbral' && this.activeSlot === 1 && this.synthTimbralMode !== 'monotimbral') {
+                    this._handlePartBMonotimbralDetected(this.syncStatus);
+                } else {
+                    this.setTimbralMode(nextMode);
+                    if (loadPartB && nextMode !== 'monotimbral' && activeRam.partB) {
+                        this._applyActiveRamPart(1, activeRam.partB, 'Fetch');
+                    }
+                }
+            });
+            return;
+        }
         clearTimeout(this._modeProbeTimeout);
         this._modeProbe = { loadPartB };
         this._modeProbeTimeout = setTimeout(() => {
@@ -2900,6 +3128,23 @@ class App {
 
     _sendActiveProgramToHardware() {
         try {
+            if (this._canUseV31SysEx() && typeof this.midi.sendAddressedProgram === 'function') {
+                const targetSlot = this.activeSlot;
+                const sentProg = this.activeTimbre;
+                this._setOriginalSnapshot(targetSlot, sentProg);
+                this.updateSyncStatus(this.syncIdleStatus);
+                this.midi.sendAddressedProgram(sentProg, targetSlot).then((res) => {
+                    if (res && !res.ok) {
+                        this.updateSyncStatus('modified');
+                        this.updateConnectionStatus();
+                        const detail = res.code === STATUS_BUSY
+                            ? 'Hardware is busy (finish any active panel preview first).'
+                            : `Hardware returned ${res.name || 'ERROR'}.`;
+                        this.showNotification(`Transfer blocked: ${detail}`, 'warning');
+                    }
+                });
+                return true;
+            }
             this.midi.sendProgram(this.activeTimbre, this.activeSlot, true);
             this._setOriginalSnapshot(this.activeSlot, this.activeTimbre);
             this.updateSyncStatus(this.syncIdleStatus);
@@ -2999,7 +3244,37 @@ class App {
     }
 
     async _checkHardwareAlreadyInSync() {
-        if (!this.midi || this.midi.hardwareResponsive !== true || typeof this.midi.requestProgramDump !== 'function' || !this.midi.inPort || !this.midi.outPort) {
+        if (!this.midi || this.midi.hardwareResponsive !== true || !this.midi.inPort || !this.midi.outPort) {
+            return false;
+        }
+        if (this._canUseV31SysEx()) {
+            const activeRam = await this.midi.queryActiveRamState(1500);
+            if (!activeRam || !activeRam.partA || !programsMatch(activeRam.partA.rawBytes, this.timbreA)) {
+                return false;
+            }
+            const nextMode = this._modeNameFromSystemMode(activeRam.systemMode);
+            if (nextMode !== 'monotimbral') {
+                if (this.synthTimbralMode === 'monotimbral') {
+                    this.setTimbralMode(nextMode);
+                }
+                if (!activeRam.partB || !programsMatch(activeRam.partB.rawBytes, this.timbreB)) {
+                    return false;
+                }
+            } else if (this.synthTimbralMode !== 'monotimbral') {
+                return false;
+            }
+            this.timbreA.setHardwareAddress(activeRam.partA.bank ?? 0, activeRam.partA.program ?? 0);
+            this.originalSnapshotA = this.timbreA.clone();
+            if (activeRam.partB) {
+                this.timbreB.setHardwareAddress(activeRam.partB.bank ?? 0, activeRam.partB.program ?? 0);
+                this.originalSnapshotB = this.timbreB.clone();
+            }
+            this.updateSyncStatus(this.syncIdleStatus);
+            this.updateConnectionStatus();
+            this.showNotification('MicroMonsta 2 reconnected (already in sync)', 'success');
+            return true;
+        }
+        if (typeof this.midi.requestProgramDump !== 'function') {
             return false;
         }
         const partA = await this.midi.requestProgramDump(0, { timeoutMs: 2000 });
@@ -3078,6 +3353,33 @@ class App {
     pushAllPartsToHardware() {
         if (!this.midi.outPort) {
             this.showNotification('No MIDI Output port selected.', 'error');
+            return;
+        }
+        if (this._canUseV31SysEx() && typeof this.midi.sendAddressedProgram === 'function') {
+            (async () => {
+                try {
+                    const resA = await this.midi.sendAddressedProgram(this.timbreA, 0);
+                    if (!resA || !resA.ok) {
+                        this.updateSyncStatus('modified');
+                        this.showNotification(`Push failed for Part A (${resA ? resA.name : 'ERROR'}).`, 'warning');
+                        return;
+                    }
+                    this.originalSnapshotA = this.timbreA.clone();
+                    if (this.synthTimbralMode !== 'monotimbral') {
+                        const resB = await this.midi.sendAddressedProgram(this.timbreB, 1);
+                        if (!resB || !resB.ok) {
+                            this.updateSyncStatus('modified');
+                            this.showNotification(`Push failed for Part B (${resB ? resB.name : 'ERROR'}).`, 'warning');
+                            return;
+                        }
+                        this.originalSnapshotB = this.timbreB.clone();
+                    }
+                    this.updateSyncStatus(this.syncIdleStatus);
+                    this.showNotification('Successfully pushed settings to MicroMonsta 2!', 'success');
+                } catch (err) {
+                    this.showNotification('Failed to push settings: ' + err.message, 'error');
+                }
+            })();
             return;
         }
         try {
@@ -3260,6 +3562,20 @@ class App {
                 }
                 this.showNotification(`Testing MM2 connection on ${this.midi.outPort.name}...`, 'info');
                 this.midi.probeHardware(2500);
+            };
+        }
+
+        const btnEnableFb = document.getElementById('btn-enable-hw-feedback');
+        if (btnEnableFb) {
+            btnEnableFb.onclick = async () => {
+                if (!this.midi || !this.midi.outPort || this.isUnsupportedFirmware) return;
+                const res = await this.midi.setHardwareMidiFeedback(3);
+                this.updateSettingsTelemetry();
+                if (res && res.midiFeedback === 3) {
+                    this.showNotification('Hardware MIDI feedback set to NRPN + SysEx.', 'success');
+                } else {
+                    this.showNotification('Sent NRPN + SysEx feedback setting to MicroMonsta 2.', 'info');
+                }
             };
         }
 

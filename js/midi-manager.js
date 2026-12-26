@@ -581,6 +581,7 @@ class MidiManager {
         this._isProbing = true;
         this._probeCallback = onComplete;
         if (emitProbeEvents) {
+            this._cancelAllQueries();
             this.emit('probe-start', { timeoutMs });
         }
 
@@ -1424,6 +1425,28 @@ class MidiManager {
             : MidiManager.buildNRPN7(ch, def.nrpn, value);
 
         return this._sendMidi(msg, { type: 'nrpn', key: paramKey, value, bytes: msg }, 'MIDI NRPN');
+    }
+
+    /**
+     * Sends a 7-bit SYSTEM parameter change (NRPN 2048..2082) on Layer A's MIDI channel.
+     */
+    sendSystemNrpn(nrpnNum, value) {
+        if (!this.outPort || this.isUnsupportedFirmware) return false;
+        const chA = this.baseChannel === 15 ? 0 : (Number(this.baseChannel) || 0);
+        const msg = MidiManager.buildNRPN7(chA, nrpnNum, value);
+        return this._sendMidi(msg, { type: 'nrpn-system', nrpn: nrpnNum, value, bytes: msg }, 'SYSTEM NRPN');
+    }
+
+    /**
+     * Sets hardware MIDI feedback mode via SYSTEM NRPN 2050 (`3` = NRPN + SysEx)
+     * and re-queries 0x48 SYSTEM RAM to confirm the updated hardware state.
+     */
+    async setHardwareMidiFeedback(mode = 3, timeoutMs = 500) {
+        if (!this.sendSystemNrpn(2050, mode)) return null;
+        if (!this.inPort || typeof this.inPort.open === 'undefined' && !this.outPort) {
+            return null;
+        }
+        return this.querySystemSettings(timeoutMs, { autoSyncChannel: false });
     }
 
     /**

@@ -2634,4 +2634,199 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(oldDev.sentCmds.length, 1, 'connectHandshake halts after 0x7F when firmware is outdated');
     });
 
+    await runSection('\n--- [82] v3.1 App Integration: Handshake, 0x49/0x04 Fetch/Push, 0x19 Notify & Feedback UI ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const fwEl = document.createElement('span');
+        const fbEl = document.createElement('span');
+        const btnEnableFb = document.createElement('button');
+        btnEnableFb.id = 'btn-enable-hw-feedback';
+        btnEnableFb.className = 'settings-hw-action-btn settings-fw-update-hidden';
+        const btnPartA = document.createElement('button');
+        const btnPartB = document.createElement('button');
+        const syncDialog = document.createElement('dialog');
+        syncDialog.showModal = function() { this.open = true; };
+        syncDialog.close = function(val) {
+            this.open = false;
+            this.returnValue = val || '';
+            this.dispatchEvent({ type: 'close' });
+        };
+        const titleEl = { textContent: '' };
+        const descEl = { textContent: '' };
+        const fetchDetailEl = { textContent: '' };
+        const pushDetailEl = { textContent: '' };
+        const ignoreBtn = { textContent: '' };
+
+        const regIds = [
+            ['settings-fw-value', fwEl],
+            ['settings-hw-feedback', fbEl],
+            ['btn-enable-hw-feedback', btnEnableFb],
+            ['btn-part-a', btnPartA],
+            ['btn-part-b', btnPartB],
+            ['sync-action-dialog', syncDialog],
+            ['sync-action-title', titleEl],
+            ['sync-action-desc', descEl],
+            ['sync-action-fetch-detail', fetchDetailEl],
+            ['sync-action-push-detail', pushDetailEl],
+            ['sync-action-ignore-btn', ignoreBtn]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            const app = new App();
+            if (app.tabSync) {
+                app.tabSync.destroy();
+                app.tabSync = null;
+            }
+            app.midi.saveSettings = () => { };
+            app.showNotification = () => { };
+            app.midi.baseChannel = 11;
+
+            let hwFb = 1; // CC only initially
+            let hwSysMode = 1; // Bitimbral
+            const hwProgA = new MM2Program();
+            hwProgA.name = 'HW A1';
+            const hwProgB = new MM2Program();
+            hwProgB.name = 'HW B1';
+            const sentCmds = [];
+            const sentMsgs = [];
+
+            const sendStatus = (code) => {
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+
+            app.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
+            app.midi.inPort = { id: 'v31-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = {
+                id: 'v31-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    sentMsgs.push(new Uint8Array(bytes));
+                    if ((bytes[0] & 0xF0) === 0xB0) {
+                        // Track NRPN 2050 = 3 written on Layer A channel
+                        if (bytes.length >= 9 && bytes[1] === 99 && bytes[2] === 16 && bytes[4] === 98 && bytes[5] === 2 && bytes[7] === 6) {
+                            hwFb = bytes[8];
+                        }
+                        return;
+                    }
+                    const cmd = bytes[6];
+                    sentCmds.push(cmd);
+                    setTimeout(() => {
+                        if (cmd === 0x41) {
+                            app.midi.handleCompleteSysEx(hwProgA.toSysEx(-1));
+                        } else if (cmd === CMD_QUERY_SYSTEM) {
+                            const sysMsg = new Uint8Array(SYSEX_SYSTEM_LEN);
+                            sysMsg.set(SYSEX_HEADER, 0);
+                            sysMsg[6] = CMD_SYSTEM_DUMP;
+                            sysMsg[7] = SYSEX_V3_1_FW_ID;
+                            sysMsg[8] = hwSysMode;
+                            sysMsg[9] = 11;
+                            sysMsg[10] = hwFb;
+                            sysMsg[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+                            app.midi.handleCompleteSysEx(sysMsg);
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_FW_ID) {
+                            app.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 1, 4, 0xF7]));
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_WT_NAMES) {
+                            const wtMsg = new Uint8Array(SYSEX_WT_NAMES_LEN);
+                            wtMsg.set(SYSEX_HEADER, 0);
+                            wtMsg[6] = CMD_WT_NAMES_REPLY;
+                            wtMsg.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+                            wtMsg.set(new TextEncoder().encode('BellTable'), 7);
+                            wtMsg[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+                            app.midi.handleCompleteSysEx(wtMsg);
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_ACTIVE_RAM) {
+                            const len = hwSysMode === 0 ? SYSEX_ACTIVE_MONO_LEN : SYSEX_ACTIVE_BITIMBRAL_LEN;
+                            const msg = new Uint8Array(len);
+                            msg.set(SYSEX_HEADER, 0);
+                            msg[6] = CMD_ACTIVE_RAM;
+                            msg[7] = hwSysMode;
+                            msg.set(encodePBlock(hwProgA, 2, 18), 8);
+                            if (hwSysMode !== 0) msg.set(encodePBlock(hwProgB, 1, 33), 218);
+                            msg[len - 1] = SYSEX_END;
+                            app.midi.handleCompleteSysEx(msg);
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_LOAD_ADDRESSED) {
+                            sendStatus(STATUS_OK);
+                        }
+                    }, 3);
+                }
+            };
+
+            app.buildSettingsUI();
+            app.midi.probeHardware(500);
+            await wait(80);
+
+            assertEqual(fwEl.textContent, 'FW v3.1.4', 'Telemetry shows semver from 0x3F after probe');
+            assertEqual(fbEl.textContent, 'CC', 'Feedback telemetry shows current hardware mode (CC)');
+            assertEqual(btnEnableFb.classList.contains('settings-fw-update-hidden'), false, 'Enable NRPN + SysEx button visible when feedback != 3');
+
+            await btnEnableFb.onclick();
+            assertEqual(hwFb, 3, 'Clicking Enable button sends SYSTEM NRPN 2050 = 3');
+            assertEqual(fbEl.textContent, 'NRPN + SysEx', 'Feedback telemetry updates to NRPN + SysEx after re-query');
+            assertEqual(btnEnableFb.classList.contains('settings-fw-update-hidden'), true, 'Enable button hides once feedback is NRPN + SysEx');
+
+            // 2. fetchActiveProgram on confirmed v3.1 uses 0x49 and preserves hardware save addresses
+            sentCmds.length = 0;
+            app.fetchActiveProgram(0, { probe: 'load' });
+            await wait(30);
+            assert(sentCmds.includes(CMD_QUERY_ACTIVE_RAM), 'fetchActiveProgram uses 0x49 on verified v3.1 hardware');
+            assert(!sentCmds.includes(0x42), 'fetchActiveProgram skips 0x42 probe timeout heuristic on v3.1');
+            assertEqual(app.synthTimbralMode, 'bitimbral', '0x49 sets bitimbral mode directly');
+            assertEqual(app.timbreA.name, 'HW A1', '0x49 loads Part A program');
+            assertEqual(app.timbreA.hardwareBank, 2, '0x49 preserves Part A save bank');
+            assertEqual(app.timbreA.hardwareProgram, 18, '0x49 preserves Part A save program');
+            assertEqual(app.timbreB.name, 'HW B1', '0x49 loads Part B program');
+            assertEqual(app.timbreB.hardwareProgram, 33, '0x49 preserves Part B save program');
+
+            // 3. _sendActiveProgramToHardware uses 0x04 with preserved address on v3.1
+            sentCmds.length = 0;
+            sentMsgs.length = 0;
+            app.activeSlot = 0;
+            app.timbreA.setValue('FILTER_FREQ', 140);
+            assertEqual(app._sendActiveProgramToHardware(), true, '_sendActiveProgramToHardware returns true');
+            await wait(20);
+            const sent04 = sentMsgs.find(m => m[6] === CMD_LOAD_ADDRESSED);
+            assert(!!sent04, '_sendActiveProgramToHardware sends 0x04 on v3.1');
+            assertEqual(sent04 && sent04[8], 2, '0x04 push preserves Part A bank');
+            assertEqual(sent04 && sent04[9], 18, '0x04 push preserves Part A program');
+
+            // 4. Unsolicited 0x19 auto-applies when editor is clean, and prompts when dirty + Live Sync OFF
+            const panelProgA = new MM2Program();
+            panelProgA.name = 'PANEL A';
+            const make19Mono = (prog, bank, pnum) => {
+                const m = new Uint8Array(SYSEX_ACTIVE_MONO_LEN);
+                m.set(SYSEX_HEADER, 0);
+                m[6] = CMD_PANEL_NOTIFY;
+                m[7] = SYSTEM_MODE_MONOTIMBRAL;
+                m.set(encodePBlock(prog, bank, pnum), 8);
+                m[SYSEX_ACTIVE_MONO_LEN - 1] = SYSEX_END;
+                return m;
+            };
+            app.midi.liveSync = false;
+            app.midi.onMidiMessage({ data: make19Mono(panelProgA, 0, 9) });
+            await wait(10);
+            assertEqual(app.synthTimbralMode, 'monotimbral', '0x19 auto-updates mode when clean');
+            assertEqual(app.timbreA.name, 'PANEL A', '0x19 auto-loads clean Part A');
+            assertEqual(app.timbreA.hardwareProgram, 9, '0x19 updates hardware save address');
+
+            // Make editor dirty with Live Sync OFF -> 0x19 marks modified and prompts instead of clobbering
+            app.timbreA.setValue('OSC1_SHAPE', 77);
+            const panelProgA2 = new MM2Program();
+            panelProgA2.name = 'PANEL A2';
+            const promptPromise = app.midi.onMidiMessage({ data: make19Mono(panelProgA2, 1, 5) });
+            await wait(15);
+            assertEqual(app.timbreA.name, 'PANEL A', '0x19 does not overwrite unsaved editor edits when Live Sync is OFF');
+            assertEqual(app.syncStatus, 'modified', '0x19 marks editor out-of-sync when dirty');
+            assertEqual(syncDialog.open, true, '0x19 opens conflict prompt when dirty');
+            syncDialog.close('fetch');
+            await wait(15);
+            assertEqual(app.timbreA.name, 'PANEL A2', 'Confirming Fetch in 0x19 conflict prompt applies hardware snapshot');
+            void promptPromise;
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });
