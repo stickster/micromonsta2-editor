@@ -2041,6 +2041,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         chordApp.activeTimbre.setValue('KBD_CHORD_EXPAND', 0);
         chordCard.refresh();
         assert(chord2Wrap.classList.contains('is-disabled'), 'CHORD_TYPE2 becomes inactive on chordCard.refresh() when KBD_CHORD_EXPAND=0');
+
+        if (globalThis.STYLE_CSS) {
+            const cssText = globalThis.STYLE_CSS;
+            const mtxMatch = cssText.match(/\.matrix-slot-row\.is-inactive\s*\{[^}]*opacity:\s*([0-9.]+)/);
+            const chordMatch = cssText.match(/\.chord-degrees-col\s+\.select-container\.is-disabled\s*\{[^}]*opacity:\s*([0-9.]+)/);
+            assert(mtxMatch && chordMatch && mtxMatch[1] === chordMatch[1], 'Disabled Chord controls share opacity dimming with inactive Mod Matrix rows');
+        }
     });
 
     await runSection('\n--- [63] Patch Name Input onchange Updates Name, Sync Status, and Broadcasts Meta ---', async () => {

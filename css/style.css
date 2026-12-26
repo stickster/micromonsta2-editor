@@ -4490,6 +4490,10 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     min-width: 0;
 }
 
+.chord-degrees-col .select-container.is-disabled {
+    opacity: 0.5;
+}
+
 .chord-degrees-note {
     font-size: 11px;
     color: var(--text-muted);
