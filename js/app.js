@@ -162,6 +162,8 @@ class App {
         this._shortcutsPopupKeyHandler = null;
         this._shortcutsDialogCloseHandler = null;
         this._shortcutsDialogClickHandler = null;
+        this._savedSnapshots = [null, null];
+        this._beforeUnloadHandler = null;
 
         this.bindEvents();
     }
@@ -177,6 +179,78 @@ class App {
         } else {
             this.originalSnapshotA = snapshot;
         }
+        if (this._savedSnapshots) {
+            this._savedSnapshots[slot === 1 ? 1 : 0] = null;
+        }
+        this.updatePartDirtyUI();
+    }
+
+    _programsContentEqual(progA, progB) {
+        const rawA = progA && progA._data ? progA._data : (progA && progA.rawData ? progA.rawData : null);
+        const rawB = progB && progB._data ? progB._data : (progB && progB.rawData ? progB.rawData : null);
+        if (!rawA || !rawB || rawA.length < SYSEX_V3_LEN - 1 || rawB.length < SYSEX_V3_LEN - 1) return false;
+        for (let i = OFFSET_NAME; i < SYSEX_V3_LEN - 1; i++) {
+            if (rawA[i] !== rawB[i]) return false;
+        }
+        return true;
+    }
+
+    isPartDirty(slot = this.activeSlot) {
+        if (this.midi && this.midi.liveSync && this.isConnectionGood) return false;
+        const idx = slot === 1 ? 1 : 0;
+        const orig = idx === 1 ? this.originalSnapshotB : this.originalSnapshotA;
+        if (!orig) return false;
+        const current = (this.isComparing && idx === this.activeSlot && this.compareSavedProgram)
+            ? this.compareSavedProgram
+            : this.getTimbre(idx);
+        if (this._programsContentEqual(current, orig)) return false;
+        const saved = this._savedSnapshots && this._savedSnapshots[idx];
+        if (saved && this._programsContentEqual(current, saved)) return false;
+        return true;
+    }
+
+    hasUnsavedChanges() {
+        if (this.isPartDirty(0)) return true;
+        if (this.synthTimbralMode === 'bitimbral' && this.isPartDirty(1)) return true;
+        return false;
+    }
+
+    updatePartDirtyUI() {
+        if (typeof document === 'undefined') return;
+        const isMono = this.synthTimbralMode === 'monotimbral';
+        const btnPartA = document.getElementById('btn-part-a');
+        const btnPartB = document.getElementById('btn-part-b');
+        const dirtyA = this.isPartDirty(0);
+        const dirtyB = !isMono && this.isPartDirty(1);
+
+        if (btnPartA) {
+            if (btnPartA.classList) btnPartA.classList.toggle('is-dirty', dirtyA);
+            const baseA = isMono
+                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony) • Drag to Memory M1-M4 to store'
+                : 'Edit Part A (Layer A: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            btnPartA.title = dirtyA ? `${baseA} • Unpushed/unsaved edits` : baseA;
+        }
+        if (btnPartB) {
+            if (btnPartB.classList) btnPartB.classList.toggle('is-dirty', dirtyB);
+            const baseB = 'Edit Part B (Layer B: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            btnPartB.title = dirtyB ? `${baseB} • Unpushed/unsaved edits` : baseB;
+        }
+    }
+
+    setupBeforeUnloadGuard() {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        const prevHandler = window._mm2BeforeUnloadHandler || this._beforeUnloadHandler;
+        if (prevHandler && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('beforeunload', prevHandler);
+        }
+        this._beforeUnloadHandler = (e) => {
+            if (!this.hasUnsavedChanges()) return;
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (e) e.returnValue = '';
+            return '';
+        };
+        window._mm2BeforeUnloadHandler = this._beforeUnloadHandler;
+        window.addEventListener('beforeunload', this._beforeUnloadHandler);
     }
 
     get isFollowerTab() {
@@ -282,6 +356,7 @@ class App {
         this.updateFirmwareUI();
         this.setupKeyboardShortcuts();
         this.setupControlFocusCleanup();
+        this.setupBeforeUnloadGuard();
 
         // On load, always start in Editor mode
         this.switchView('editor');
@@ -942,6 +1017,7 @@ class App {
             btnPartB.textContent = 'Part B (6V)';
             btnPartB.title = 'Edit Part B (Layer B: 6-voice polyphony) • Drag to Memory M1-M4 to store';
         }
+        this.updatePartDirtyUI();
 
         if (btnCopyOther) {
             // When in monotimbral mode, Copy A/B settings should be hidden!
@@ -1591,6 +1667,7 @@ class App {
             status = (this.midi && this.midi.hardwareResponsive === false) ? 'failed' : 'offline';
         }
         this.syncStatus = status;
+        this.updatePartDirtyUI();
         if (typeof document === 'undefined') return;
         const badge = document.getElementById('editor-sync-badge');
         if (!badge) return;
@@ -2329,14 +2406,20 @@ class App {
     }
 
     exportPartSysEx(slot = this.activeSlot) {
-        const timbre = this.getTimbre(slot);
+        const idx = slot === 1 ? 1 : 0;
+        const timbre = this.getTimbre(idx);
         if (!timbre || !this.librarian) return false;
         this.librarian.exportProgramFile(timbre);
+        if (this._savedSnapshots) {
+            this._savedSnapshots[idx] = timbre.clone();
+        }
+        this.updatePartDirtyUI();
         return true;
     }
 
     addPartToBank(slot = this.activeSlot, { notify = true } = {}) {
-        const timbre = this.getTimbre(slot);
+        const idx = slot === 1 ? 1 : 0;
+        const timbre = this.getTimbre(idx);
         if (!timbre) return null;
         const prog = timbre.clone();
         const bank = this.librarian.activeBank;
@@ -2346,6 +2429,10 @@ class App {
         }
         bank.addProgram(prog);
         this.librarian.saveAllBanks();
+        if (this._savedSnapshots) {
+            this._savedSnapshots[idx] = timbre.clone();
+        }
+        this.updatePartDirtyUI();
         if (notify) {
             this.showNotification(`Stored "${prog.name}" in bank "${bank.name}" (Slot ${bank.length})`, 'success');
         }

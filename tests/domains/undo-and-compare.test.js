@@ -483,4 +483,93 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
         histApp._closeHistoryMenu();
     });
 
+    await runSection('\n--- [78] Part Dirty Indicator & Unsaved BeforeUnload Guard Tests ---', async () => {
+        const dirtyApp = new App();
+        if (dirtyApp.tabSync) {
+            dirtyApp.tabSync.destroy();
+            dirtyApp.tabSync = null;
+        }
+        await dirtyApp.librarian.init();
+        dirtyApp.setTimbralMode('bitimbral');
+        const mockA = document.createElement('button');
+        mockA.id = 'btn-part-a';
+        const mockB = document.createElement('button');
+        mockB.id = 'btn-part-b';
+        const mockBadge = document.createElement('div');
+        mockBadge.id = 'editor-sync-badge';
+        document.registerMockElement('btn-part-a', mockA);
+        document.registerMockElement('btn-part-b', mockB);
+        document.registerMockElement('editor-sync-badge', mockBadge);
+
+        try {
+            dirtyApp.setupBeforeUnloadGuard();
+            dirtyApp.updatePartDirtyUI();
+
+            // 1. Clean initial state
+            assertEqual(dirtyApp.isPartDirty(0), false, 'Part A starts clean');
+            assertEqual(dirtyApp.isPartDirty(1), false, 'Part B starts clean');
+            assertEqual(dirtyApp.hasUnsavedChanges(), false, 'No unsaved changes initially');
+            assert(!mockA.classList.contains('is-dirty'), 'Part A button has no .is-dirty dot initially');
+
+            let prevented = false;
+            const unloadClean = { type: 'beforeunload', preventDefault: () => { prevented = true; } };
+            window.dispatchEvent(unloadClean);
+            assertEqual(prevented, false, 'Clean state does not trigger beforeunload prompt');
+
+            // 2. Editing Part A marks Part A dirty and triggers beforeunload prompt
+            dirtyApp.onParameterChanged('FILTER_FREQ', 140, { isFinal: true });
+            assertEqual(dirtyApp.isPartDirty(0), true, 'Editing Part A marks it dirty');
+            assertEqual(dirtyApp.hasUnsavedChanges(), true, 'hasUnsavedChanges is true when Part A is dirty');
+            assert(mockA.classList.contains('is-dirty'), 'Part A button receives .is-dirty class');
+            assert(mockA.title.includes('Unpushed/unsaved edits'), 'Part A tooltip notes unpushed/unsaved edits');
+
+            // Sync badge remains icon-only without a text status label
+            dirtyApp.updateSyncStatus('modified');
+            assert(!mockBadge.textContent || mockBadge.textContent.trim() === '', 'Sync badge keeps icon-only layout with no text status label');
+
+            prevented = false;
+            const unloadDirty = { type: 'beforeunload', preventDefault: () => { prevented = true; }, returnValue: undefined };
+            window.dispatchEvent(unloadDirty);
+            assertEqual(prevented, true, 'Dirty state triggers beforeunload preventDefault');
+            assertEqual(unloadDirty.returnValue, '', 'Dirty state sets beforeunload returnValue');
+
+            // 3. Undoing back to baseline clears dirty dot and beforeunload prompt
+            dirtyApp.undo();
+            assertEqual(dirtyApp.isPartDirty(0), false, 'Undo back to baseline clears Part A dirty state');
+            assert(!mockA.classList.contains('is-dirty'), 'Undo back to baseline removes .is-dirty class');
+            prevented = false;
+            window.dispatchEvent({ type: 'beforeunload', preventDefault: () => { prevented = true; } });
+            assertEqual(prevented, false, 'Beforeunload stays silent after undo restores baseline');
+
+            // 4. Editing Part B marks Part B dirty even after switching back to Part A
+            dirtyApp.selectPart(1);
+            dirtyApp.onParameterChanged('OSC1_SHAPE', 42, { isFinal: true });
+            dirtyApp.selectPart(0);
+            assertEqual(dirtyApp.isPartDirty(0), false, 'Part A remains clean');
+            assertEqual(dirtyApp.isPartDirty(1), true, 'Part B remains dirty while viewing Part A');
+            assert(mockB.classList.contains('is-dirty'), 'Part B button shows .is-dirty indicator');
+
+            // 5. Storing Part B in bank clears dirty state without losing Compare baseline
+            dirtyApp.addPartToBank(1, { notify: false });
+            assertEqual(dirtyApp.isPartDirty(1), false, 'Storing Part B in bank clears its unpushed/unsaved dirty flag');
+            assert(!mockB.classList.contains('is-dirty'), 'Part B dot clears after Store in Bank');
+            assert(dirtyApp.originalSnapshotB.getValue('OSC1_SHAPE') !== 42, 'Store in Bank preserves originalSnapshotB for Compare');
+
+            // 6. Exporting .syx clears dirty state
+            dirtyApp.selectPart(0);
+            dirtyApp.onParameterChanged('FILTER_FREQ', 99, { isFinal: true });
+            assertEqual(dirtyApp.isPartDirty(0), true, 'Part A becomes dirty after edit');
+            dirtyApp.librarian.exportProgramFile = () => {};
+            dirtyApp.exportPartSysEx(0);
+            assertEqual(dirtyApp.isPartDirty(0), false, 'Exporting .syx clears Part A dirty state');
+        } finally {
+            if (dirtyApp._beforeUnloadHandler) {
+                window.removeEventListener('beforeunload', dirtyApp._beforeUnloadHandler);
+            }
+            document.registerMockElement('btn-part-a', null);
+            document.registerMockElement('btn-part-b', null);
+            document.registerMockElement('editor-sync-badge', null);
+        }
+    });
+
 });
