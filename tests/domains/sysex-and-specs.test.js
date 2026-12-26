@@ -135,12 +135,19 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         const appInstance = new App();
         appInstance.buildSettingsUI();
         assertEqual(mockSettingsVer.textContent, `v${App.VERSION}`, 'Settings panel displays current version');
-        assertEqual(mockHeaderGithub.title, `MicroMonsta 2 Editor v${App.VERSION} on GitHub`, 'Header GitHub link title includes current version');
+        assertEqual(mockHeaderGithub.title, `MonstaMate v${App.VERSION} on GitHub`, 'Header GitHub link title includes current version');
 
         document.registerMockElement('settings-app-version', null);
         document.registerMockElement('header-github-link', null);
 
         if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            const ldMatch = globalThis.INDEX_HTML.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+            assert(!!ldMatch, 'index.html includes WebApplication JSON-LD structured data');
+            if (ldMatch) {
+                const ldData = JSON.parse(ldMatch[1]);
+                assertEqual(ldData.name, 'MonstaMate', 'JSON-LD structured data uses MonstaMate brand name');
+                assertEqual(ldData.softwareVersion, App.VERSION, 'JSON-LD softwareVersion matches APP_VERSION');
+            }
             const repoUrl = 'https://github.com/stickster/micromonsta2-editor';
             for (const badgeId of ['header-github-link', 'settings-app-version']) {
                 const match = globalThis.INDEX_HTML.match(new RegExp(`<a\\b[^>]*id="${badgeId}"[^>]*>`, 'i'));
@@ -182,6 +189,12 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
                 globalThis.INDEX_HTML.includes('<link rel="apple-touch-icon" href="apple-touch-icon.png">'),
                 'index.html links apple-touch-icon.png'
             );
+            for (const docPage of ['guide.html', 'compare.html', 'faq.html']) {
+                assert(
+                    globalThis.INDEX_HTML.includes(`href="${docPage}"`),
+                    `index.html links companion documentation page ${docPage}`
+                );
+            }
         }
     });
 

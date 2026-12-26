@@ -32,9 +32,13 @@ if [ -n "$VERSION_IN_JS" ] && [ -f "package.json" ]; then
         INDEX_UPDATED=$(node -e "
             const fs = require('fs');
             const orig = fs.readFileSync('index.html', 'utf8');
-            const updated = orig.replace(
+            let updated = orig.replace(
                 /((?:href|src)=\"(?:css\/style\.css|js\/[a-z0-9-]+\.js))(?:\?v=[^\"]*)?(\")/g,
                 '\$1?v=$VERSION_IN_JS\$2'
+            );
+            updated = updated.replace(
+                /(\"softwareVersion\":\s*\")([^\"]+)(\")/,
+                '\$1$VERSION_IN_JS\$3'
             );
             if (updated !== orig) {
                 fs.writeFileSync('index.html', updated);

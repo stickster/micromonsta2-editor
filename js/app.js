@@ -3846,7 +3846,7 @@ class App {
 
         const headerGithub = document.getElementById('header-github-link');
         if (headerGithub) {
-            headerGithub.title = `MicroMonsta 2 Editor v${App.VERSION} on GitHub`;
+            headerGithub.title = `MonstaMate v${App.VERSION} on GitHub`;
         }
 
         this.buildHardwareSystemUI();

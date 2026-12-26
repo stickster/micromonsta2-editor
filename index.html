@@ -4,27 +4,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MicroMonsta 2 Editor and Patch Librarian: Web MIDI SysEx Synth Tool</title>
+    <title>MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian</title>
     <meta name="description"
-        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+). Edit patches over Web MIDI, SysEx, and NRPN with zero install.">
+        content="MonstaMate is a free, browser-based visual hardware editor, patch librarian, wavetable studio, and duplicate manager for the Audiothingies MicroMonsta 2 (firmware v3.1+) over Web MIDI, SysEx, and NRPN.">
     <meta name="keywords"
-        content="MicroMonsta 2, Audiothingies, MicroMonsta 2 editor, patch librarian, Web MIDI, SysEx, NRPN, synthesizer editor, synth librarian, firmware v3">
+        content="MonstaMate, MicroMonsta 2, Audiothingies, MicroMonsta 2 editor, patch librarian, wavetable studio, Web MIDI, SysEx, NRPN, synthesizer editor, firmware v3.1">
     <link rel="canonical" href="https://stickster.github.io/micromonsta2-editor/">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://stickster.github.io/micromonsta2-editor/">
-    <meta property="og:title" content="MicroMonsta 2 Editor and Patch Librarian">
+    <meta property="og:title" content="MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian">
     <meta property="og:description"
-        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+).">
+        content="MonstaMate is a free, browser-based visual editor, wavetable studio, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 (firmware v3.1+).">
     <meta property="og:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
-    <meta property="og:image:alt" content="MicroMonsta 2 Editor and Patch Librarian single-screen synthesis rack">
+    <meta property="og:image:alt" content="MonstaMate single-screen synthesis rack for Audiothingies MicroMonsta 2">
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="MicroMonsta 2 Editor and Patch Librarian">
+    <meta name="twitter:title" content="MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian">
     <meta name="twitter:description"
-        content="Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+).">
+        content="MonstaMate is a free, browser-based visual editor, wavetable studio, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 (firmware v3.1+).">
     <meta name="twitter:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
 
     <!-- Structured Data -->
@@ -32,15 +32,34 @@
     {
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        "name": "MicroMonsta 2 Editor and Patch Librarian",
+        "name": "MonstaMate",
+        "alternateName": "MonstaMate MicroMonsta 2 Editor and Patch Librarian",
         "url": "https://stickster.github.io/micromonsta2-editor/",
-        "description": "Free browser-based hardware editor, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+) using Web MIDI, SysEx, and NRPN.",
+        "description": "MonstaMate is a free, open-source, browser-based visual hardware editor, wavetable studio, patch librarian, and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+) using Web MIDI, SysEx, and NRPN.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Windows, macOS, Linux, ChromeOS",
         "browserRequirements": "Requires a Chromium-based browser with Web MIDI API support (Chrome, Edge, Opera)",
-        "softwareVersion": "0.9.0",
+        "softwareVersion": "0.11.0",
         "license": "https://opensource.org/licenses/MIT",
         "image": "https://stickster.github.io/micromonsta2-editor/assets/screenshot.png",
+        "screenshot": "https://stickster.github.io/micromonsta2-editor/assets/screenshot.png",
+        "sameAs": [
+            "https://github.com/stickster/micromonsta2-editor",
+            "https://github.com/stickster/micromonsta2-editor/releases"
+        ],
+        "featureList": [
+            "Single-screen synthesis rack with zero menu diving",
+            "Real-time oscillator, filter, draggable ADSR envelope, and LFO visualizers",
+            "Drag-and-drop modulation matrix wiring, slot bypass, and section copying",
+            "Oscillator Mute and Solo isolation",
+            "Live Sync 7-bit and 14-bit NRPN streaming plus Fetch and Push SysEx transfers",
+            "COMBI mode editing (NRPN 1024-1034) and Hardware System settings (NRPN 2048-2082)",
+            "Hardware EEPROM program and COMBI read/write transfers",
+            "33 x 512 Wavetable Studio with 64-partial additive editing, live Web Audio audition, and WAV export",
+            "Patch Librarian with multi-bank organization, search, and Duplicate Patch Manager",
+            "Built-in 3-octave keyboard and chorder with QWERTY scale-degree mapping",
+            "Multi-step Undo/Redo history, A/B Compare, and four M1-M4 patch memories"
+        ],
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -64,7 +83,7 @@
     <!-- Top Header -->
     <header class="app-header">
         <div class="brand-section">
-            <div class="brand-title">MicroMonsta <span>2</span></div>
+            <div class="brand-title">Monsta<span>Mate</span><small class="brand-subtitle">for MicroMonsta 2</small></div>
             <a class="header-github-link" id="header-github-link"
                 href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer"
                 aria-label="View source on GitHub" title="View source on GitHub">
@@ -356,10 +375,16 @@
                         <div class="synth-card-header">About</div>
                         <div class="synth-card-body settings-card-body">
                             <p class="settings-about-text">
-                                Free, open-source Web MIDI editor, wavetable studio, and SysEx librarian for the
-                                Audiothingies MicroMonsta 2 (v3.1+).
+                                MonstaMate is a free, open-source Web MIDI editor, wavetable studio, and SysEx
+                                librarian for the Audiothingies MicroMonsta 2 (v3.1+).
                             </p>
                             <div class="settings-about-links">
+                                <a class="settings-about-link" href="guide.html" target="_blank"
+                                    rel="noopener noreferrer">Beginner Guide</a>
+                                <a class="settings-about-link" href="compare.html" target="_blank"
+                                    rel="noopener noreferrer">Comparison</a>
+                                <a class="settings-about-link" href="faq.html" target="_blank"
+                                    rel="noopener noreferrer">FAQ</a>
                                 <a class="settings-about-link"
                                     href="https://github.com/stickster/micromonsta2-editor" target="_blank"
                                     rel="noopener noreferrer">Source on GitHub</a>
@@ -373,7 +398,7 @@
                             <div class="settings-about-meta">
                                 <a id="settings-app-version" class="settings-version-link"
                                     href="https://github.com/stickster/micromonsta2-editor" target="_blank"
-                                    rel="noopener noreferrer" title="View MicroMonsta 2 Editor on GitHub">v0.1.0</a>
+                                    rel="noopener noreferrer" title="View MonstaMate on GitHub">v0.11.0</a>
                                 <span class="setting-desc">&copy; 2026 Paul W. Frields &middot; <a class="license-decl"
                                         href="https://github.com/stickster/micromonsta2-editor/blob/main/LICENSE"
                                         target="_blank" rel="noopener noreferrer"
@@ -442,7 +467,7 @@
         <div class="dialog-native-box">
             <h3 id="fw-update-dialog-title" class="dialog-title">Firmware Update Required</h3>
             <p id="fw-update-dialog-desc" class="dialog-desc">
-                MicroMonsta 2 Editor requires firmware v3.1 or newer for live editing and hardware sync. Update your
+                MonstaMate requires firmware v3.1 or newer for live editing and hardware sync. Update your
                 synth using the official Audiothingies Firmware Updater. Legacy v2.x and v3.0 .syx patches can still
                 be imported and converted locally.
             </p>
@@ -673,14 +698,16 @@
     <script src="js/app.js?v=0.11.0"></script>
     <noscript>
         <section style="padding: 24px; max-width: 720px; margin: 24px auto; font-family: sans-serif;">
-            <h1>MicroMonsta 2 Editor and Patch Librarian</h1>
+            <h1>MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian</h1>
             <p>
-                A free, browser-based hardware editor, SysEx patch librarian, and duplicate manager for the
-                Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+). Uses Web MIDI, SysEx, and NRPN
-                with zero installation and 100% local execution.
+                MonstaMate is a free, browser-based visual hardware editor, wavetable studio, SysEx patch librarian,
+                and duplicate manager for the Audiothingies MicroMonsta 2 synthesizer (firmware v3.1+). Uses Web MIDI,
+                SysEx, and NRPN with zero installation and 100% local execution.
             </p>
             <p>
-                Enable JavaScript in a Chromium-based browser (Chrome, Edge, or Opera) to use the editor, or visit
+                Enable JavaScript in a Chromium-based browser (Chrome, Edge, or Opera) to use the editor, read the
+                <a href="guide.html">Beginner Guide</a>, <a href="compare.html">Editor Comparison</a>, and
+                <a href="faq.html">FAQ</a>, or visit
                 <a href="https://github.com/stickster/micromonsta2-editor">the GitHub repository</a> for documentation
                 and offline downloads.
             </p>

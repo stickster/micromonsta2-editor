@@ -1,14 +1,24 @@
-# MicroMonsta 2 Editor & Patch Librarian
+# MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian
 
-A browser-based hardware editor and patch librarian for the [Audiothingies MicroMonsta 2](https://audiothingies.com/) synthesizer. It uses JavaScript, the Web MIDI API, and SysEx, with no build step and no dependencies.
+**MonstaMate** is a free, open-source, browser-based visual hardware editor, wavetable studio, and patch librarian for the [Audiothingies MicroMonsta 2](https://audiothingies.com/) synthesizer (firmware v3.1+). It uses JavaScript, the Web MIDI API, SysEx, and NRPN, with no build step and no dependencies.
 
 > This is an unofficial community project. It is not affiliated with or endorsed by Audiothingies.
+
+## Why MonstaMate?
+
+- **One screen, no menu-diving:** View oscillators, filter, envelopes, LFOs, and modulation slots together with live curves instead of flipping through dense tabs.
+- **Built for learning and fast tweaks:** Isolate oscillators with Mute/Solo, drag ADSR handles directly, drag-and-drop modulators onto destinations, and try ideas safely with `Randomize`, `Mutate`, `Compare`, and multi-step Undo/Redo.
+- **Full v3.1+ hardware support:** Edit COMBI and Hardware System settings, transfer hardware EEPROM programs and COMBIs, clean up duplicate patches, and build wavetables.
 
 ## RUN IT LIVE!
 
 ### Running from the website
 
-[https://stickster.github.io/micromonsta2-editor]
+[https://stickster.github.io/micromonsta2-editor](https://stickster.github.io/micromonsta2-editor)
+
+- [Beginner Guide](https://stickster.github.io/micromonsta2-editor/guide.html)
+- [Editor Comparison](https://stickster.github.io/micromonsta2-editor/compare.html)
+- [FAQ and Troubleshooting](https://stickster.github.io/micromonsta2-editor/faq.html)
 
 This page runs on your system only. No data is shared or sent to me or GitHub. Feel free to bookmark and use it anytime, without using GitHub. Instructions below only matter if you want to tinker with the code yourself.
 
@@ -28,7 +38,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
 
 ## Screenshots
 
-![MicroMonsta 2 Editor & Patch Librarian](assets/screenshot.png)
+![MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian](assets/screenshot.png)
 
 ## Features
 
