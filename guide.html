@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MonstaMate Guide: Practical How-To for MicroMonsta 2</title>
+    <meta name="description"
+        content="Practical how-to guide for MonstaMate: connect your MicroMonsta 2 over USB-MIDI, back up patches, shape sounds visually, wire modulation, manage banks, and export wavetables.">
+    <link rel="canonical" href="https://stickster.github.io/micromonsta2-editor/guide.html">
+
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://stickster.github.io/micromonsta2-editor/guide.html">
+    <meta property="og:title" content="MonstaMate Guide: Practical How-To for MicroMonsta 2">
+    <meta property="og:description"
+        content="How to connect a MicroMonsta 2, back up your patches, edit sounds visually, route modulation, and organize banks in MonstaMate.">
+    <meta property="og:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
+
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "MonstaMate Guide: Practical How-To for MicroMonsta 2",
+        "description": "Task-oriented guide to connecting an Audiothingies MicroMonsta 2 (firmware v3.1+) and using MonstaMate to edit patches, back up EEPROM banks, and build wavetables.",
+        "url": "https://stickster.github.io/micromonsta2-editor/guide.html",
+        "image": "https://stickster.github.io/micromonsta2-editor/assets/screenshot.png",
+        "author": {
+            "@type": "Person",
+            "name": "Paul W. Frields"
+        },
+        "about": {
+            "@type": "WebApplication",
+            "name": "MonstaMate",
+            "url": "https://stickster.github.io/micromonsta2-editor/"
+        }
+    }
+    </script>
+
+    <link rel="icon" href="favicon.ico" sizes="32x32">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="css/docs.css">
+</head>
+
+<body>
+    <header class="docs-header">
+        <div class="docs-header-inner">
+            <a href="./" class="docs-brand">Monsta<span>Mate</span><small>for MicroMonsta 2</small></a>
+            <nav class="docs-nav" aria-label="Documentation">
+                <a href="guide.html" aria-current="page">Guide</a>
+                <a href="compare.html">Comparison</a>
+                <a href="faq.html">FAQ</a>
+                <a href="./" class="docs-launch-btn">Open Editor</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="docs-main">
+        <article>
+            <header class="docs-hero">
+                <p class="docs-eyebrow">How-To Guide</p>
+                <h1>How to Use MonstaMate with Your MicroMonsta 2</h1>
+                <p class="docs-lead">
+                    Quick steps for connecting your synth, backing up your patches, shaping sounds on one screen, and
+                    organizing banks.
+                </p>
+                <div class="docs-cta-row">
+                    <a href="./" class="btn-primary-link">Open MonstaMate</a>
+                    <a href="faq.html" class="btn-secondary-link">Troubleshooting FAQ</a>
+                </div>
+            </header>
+
+            <section class="docs-section">
+                <h2>1. Connect Your Synth</h2>
+                <ol>
+                    <li>Plug your MicroMonsta 2 (firmware v3.1+) into your computer with a USB cable.</li>
+                    <li>Open <a href="./">MonstaMate</a> in Chrome, Edge, or Opera and allow MIDI and SysEx access when prompted.</li>
+                    <li>Wait for the green connected status in the top-right corner. If you want hardware knob turns to update the screen live, go to <strong>Settings</strong> and click <strong>Enable NRPN + SysEx</strong>.</li>
+                </ol>
+            </section>
+
+            <section class="docs-section">
+                <h2>2. Back Up Your Synth Before Editing</h2>
+                <ol>
+                    <li>Open the <strong>Librarian</strong> tab and click <strong>+ New Bank</strong>.</li>
+                    <li>Click <strong>Hardware EEPROM</strong>, choose <strong>Read Programs</strong>, set the range (for example, Bank <code>0</code>, Slot <code>0</code>, Count <code>100</code>), and click <strong>Start Transfer</strong>.</li>
+                    <li>Click <strong>Export Bank .syx</strong> to save a copy to disk.</li>
+                </ol>
+                <div class="docs-callout">
+                    <strong>Tip:</strong> Turn <strong>Live Sync</strong> off until you finish backing up, or use
+                    <strong>Fetch from MM2</strong> and <strong>Push to MM2</strong> when you want manual control over what reaches the synth.
+                </div>
+            </section>
+
+            <section class="docs-section">
+                <h2>3. Pull a Patch and Shape It</h2>
+                <ul>
+                    <li><strong>Load from hardware:</strong> Click <strong>Fetch from MM2</strong> to pull the active patch into the editor, or turn on <strong>Live Sync</strong> so every move plays on the synth right away.</li>
+                    <li><strong>Start clean or get ideas:</strong> Click <strong>Init</strong> for a blank patch, <strong>Randomize</strong> for a fresh starting point, or <strong>Mutate</strong> to nudge the current sound without breaking it.</li>
+                    <li><strong>Hear one oscillator:</strong> Click <strong>Solo</strong> or <strong>Mute</strong> on Oscillator 1, 2, 3, or Noise so you can hear what each one is doing.</li>
+                    <li><strong>Shape envelopes and filter:</strong> Drag the A, D, S, and R points right on the envelope graph and watch the filter curve update as you turn cutoff and resonance.</li>
+                    <li><strong>Connect modulation:</strong> Drag an LFO, Envelope, or Math Multiplier badge onto any destination control to wire a mod slot. Drag slots to copy or reorder them, or toggle bypass to hear before and after.</li>
+                    <li><strong>Type exact values:</strong> Click any knob readout to type a number, or hold <code>Shift</code> or <code>Ctrl</code> while dragging for fine control.</li>
+                </ul>
+            </section>
+
+            <section class="docs-section">
+                <h2>4. Compare Ideas Without Losing Your Sound</h2>
+                <ul>
+                    <li><strong>Undo mistakes:</strong> Press <code>Cmd/Ctrl+Z</code> to undo, or click and hold the Undo button to jump back to an earlier step.</li>
+                    <li><strong>Check against the original:</strong> Click <strong>Compare</strong> to toggle between your edits and the patch you started from.</li>
+                    <li><strong>Keep quick snapshots:</strong> Drag <strong>Part A</strong> or <strong>Part B</strong> onto <code>M1</code>–<code>M4</code> in the top bar to park variations while you work.</li>
+                </ul>
+            </section>
+
+            <section class="docs-section">
+                <h2>5. Play Notes Without an External Keyboard</h2>
+                <p>
+                    Use the keyboard bar along the bottom to test sounds on the desk. Play keys <code>A</code>–<code>K</code> on your computer keyboard, press <code>Z</code> or <code>X</code> to shift octaves, press <code>Space</code> to hold notes, and press <code>Esc</code> to silence stuck notes.
+                </p>
+            </section>
+
+            <section class="docs-section">
+                <h2>6. Clean Up Banks and Build Wavetables</h2>
+                <ul>
+                    <li><strong>Organize patches:</strong> In <strong>Librarian</strong>, drag patches between banks, filter by category, or click <strong>Manage Duplicates</strong> and <strong>Condense Bank</strong> to remove copies and empty slots.</li>
+                    <li><strong>Make wavetables:</strong> In <strong>Wavetables</strong>, draw waves or import a <code>.wav</code> file, click and hold on the canvas to hear it, then click <strong>Export WAV</strong> and load it onto the synth with Audiothingies' official transfer tool.</li>
+                </ul>
+            </section>
+        </article>
+    </main>
+
+    <footer class="docs-footer">
+        <div class="docs-footer-inner">
+            <span>MonstaMate is free, open-source software (MIT License) running locally in your browser.</span>
+            <div class="docs-footer-links">
+                <a href="./">Open MonstaMate</a>
+                <a href="compare.html">Comparison</a>
+                <a href="faq.html">FAQ</a>
+                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer">GitHub</a>
+            </div>
+        </div>
+    </footer>
+</body>
+
+</html>

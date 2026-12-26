@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MonstaMate FAQ: MicroMonsta 2 Web MIDI, SysEx, and Firmware v3.1+ Help</title>
+    <meta name="description"
+        content="Answers to common questions about MonstaMate and the Audiothingies MicroMonsta 2: supported browsers, USB-MIDI vs TRS SysEx, firmware v3.1+, EEPROM backups, and offline use.">
+    <link rel="canonical" href="https://stickster.github.io/micromonsta2-editor/faq.html">
+
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://stickster.github.io/micromonsta2-editor/faq.html">
+    <meta property="og:title" content="MonstaMate FAQ: MicroMonsta 2 Web MIDI and SysEx Help">
+    <meta property="og:description"
+        content="Troubleshooting and answers for MonstaMate: Web MIDI browsers, USB vs DIN MIDI SysEx rules, v3.1+ firmware, COMBI mode, and offline use.">
+    <meta property="og:image" content="https://stickster.github.io/micromonsta2-editor/assets/screenshot.png">
+
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": "Which browsers work with MonstaMate?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "MonstaMate runs in Chromium-based browsers with Web MIDI and SysEx support, including Google Chrome, Microsoft Edge, Brave, and Opera on Windows, macOS, Linux, and ChromeOS. Safari and Firefox do not currently provide full Web MIDI SysEx support."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "What MicroMonsta 2 firmware version is required?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Live hardware editing, COMBI mode, System settings, and EEPROM transfers require MicroMonsta 2 firmware v3.1 or newer. If you still have older v2.x or v3.0 .syx patch files, MonstaMate can import and convert them to v3.1 format locally."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Why do SysEx dumps and knob feedback require USB-MIDI instead of TRS DIN MIDI?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "MicroMonsta 2 firmware v3.1+ sends SysEx responses and NRPN plus SysEx front-panel change notifications over USB-MIDI only, not over the TRS MIDI jack."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "How do I keep Hardware System changes after turning off the MicroMonsta 2?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Changes made in the Hardware System panel update synth RAM immediately. Hold the physical SYSTEM button on the MicroMonsta 2 hardware to save them permanently to EEPROM."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Does MonstaMate upload my patches or personal data to a server?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "No. MonstaMate runs locally in your browser with zero backend servers, accounts, or tracking. Your banks and wavetables stay in local browser storage, and you can also download the release zip to run completely offline."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "How is MonstaMate different from MonstaGuru?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "MonstaMate uses a cleaner single-screen layout with live filter, waveform, LFO, and draggable ADSR curves, drag-and-drop modulation wiring, oscillator Mute and Solo buttons, multi-step Undo/Redo, a built-in keyboard and chorder, and a Duplicate Patch Manager."
+                }
+            }
+        ]
+    }
+    </script>
+
+    <link rel="icon" href="favicon.ico" sizes="32x32">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="css/docs.css">
+</head>
+
+<body>
+    <header class="docs-header">
+        <div class="docs-header-inner">
+            <a href="./" class="docs-brand">Monsta<span>Mate</span><small>for MicroMonsta 2</small></a>
+            <nav class="docs-nav" aria-label="Documentation">
+                <a href="guide.html">Guide</a>
+                <a href="compare.html">Comparison</a>
+                <a href="faq.html" aria-current="page">FAQ</a>
+                <a href="./" class="docs-launch-btn">Open Editor</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="docs-main">
+        <header class="docs-hero">
+            <p class="docs-eyebrow">Help and Troubleshooting</p>
+            <h1>MonstaMate Frequently Asked Questions</h1>
+            <p class="docs-lead">
+                Quick answers on browser support, USB-MIDI SysEx rules, firmware v3.1+, backups, and offline use.
+            </p>
+            <div class="docs-cta-row">
+                <a href="./" class="btn-primary-link">Open MonstaMate</a>
+                <a href="guide.html" class="btn-secondary-link">Read How-To Guide</a>
+            </div>
+        </header>
+
+        <section class="accordion" aria-labelledby="faq-heading">
+            <h2 id="faq-heading">Common Questions</h2>
+
+            <details open>
+                <summary>Which browsers work with MonstaMate?</summary>
+                <div class="faq-answer">
+                    <p>
+                        MonstaMate runs in Chromium-based browsers with Web MIDI and SysEx support, including Google
+                        Chrome, Microsoft Edge, Brave, and Opera on Windows, macOS, Linux, and ChromeOS. Safari and
+                        Firefox do not currently provide full Web MIDI SysEx support.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>What MicroMonsta 2 firmware version is required?</summary>
+                <div class="faq-answer">
+                    <p>
+                        Live hardware editing, COMBI mode, System settings, and EEPROM transfers require MicroMonsta 2
+                        firmware v3.1 or newer. If you still have older v2.x or v3.0 <code>.syx</code> patch files,
+                        MonstaMate can import and convert them to v3.1 format locally.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Why do SysEx dumps and knob feedback require USB-MIDI instead of TRS DIN MIDI?</summary>
+                <div class="faq-answer">
+                    <p>
+                        MicroMonsta 2 firmware v3.1+ sends SysEx responses and <code>NRPN + SysEx</code> front-panel
+                        change notifications over USB-MIDI only, not over the TRS MIDI jack.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>How do I keep Hardware System changes after turning off the MicroMonsta 2?</summary>
+                <div class="faq-answer">
+                    <p>
+                        Changes made in the Hardware System panel update synth RAM immediately. Hold the physical
+                        <strong>SYSTEM</strong> button on the MicroMonsta 2 hardware to save them permanently to EEPROM.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Does MonstaMate upload my patches or personal data to a server?</summary>
+                <div class="faq-answer">
+                    <p>
+                        No. MonstaMate runs locally in your browser with zero backend servers, accounts, or tracking.
+                        Your banks and wavetables stay in local browser storage, and you can also download the release
+                        zip from GitHub Releases to run completely offline.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>How is MonstaMate different from MonstaGuru?</summary>
+                <div class="faq-answer">
+                    <p>
+                        MonstaMate uses a cleaner single-screen layout with live filter, waveform, LFO, and draggable
+                        ADSR curves, drag-and-drop modulation wiring, oscillator Mute and Solo buttons, multi-step
+                        Undo/Redo, a built-in keyboard and chorder, and a Duplicate Patch Manager. See the
+                        <a href="compare.html">Comparison</a> for details.
+                    </p>
+                </div>
+            </details>
+        </section>
+    </main>
+
+    <footer class="docs-footer">
+        <div class="docs-footer-inner">
+            <span>MonstaMate is free, open-source software (MIT License) running locally in your browser.</span>
+            <div class="docs-footer-links">
+                <a href="./">Open MonstaMate</a>
+                <a href="guide.html">Guide</a>
+                <a href="compare.html">Comparison</a>
+                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer">GitHub</a>
+            </div>
+        </div>
+    </footer>
+</body>
+
+</html>
