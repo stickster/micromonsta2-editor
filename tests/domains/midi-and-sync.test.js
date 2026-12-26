@@ -3070,4 +3070,105 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [86] Outdated Firmware Check (0x7F and Legacy Dumps) & Updater Prompt ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const syncDlg = document.createElement('dialog');
+        syncDlg.showModal = function() { this.open = true; };
+        syncDlg.close = function(val) { this.open = false; this.returnValue = val || ''; this.dispatchEvent({ type: 'close' }); };
+        const fwDlg = document.createElement('dialog');
+        fwDlg.showModal = function() { this.open = true; };
+        fwDlg.close = function(val) { this.open = false; this.returnValue = val || ''; this.dispatchEvent({ type: 'close' }); };
+        const fwDesc = document.createElement('p');
+        const fwUpdateLink = document.createElement('a');
+        fwUpdateLink.className = 'settings-fw-update-link settings-fw-update-hidden';
+        const badge = document.createElement('a');
+        badge.className = 'fw-badge fw-badge-hidden';
+        const pushBtn = document.createElement('button');
+
+        const regIds = [
+            ['sync-action-dialog', syncDlg],
+            ['fw-update-required-dialog', fwDlg],
+            ['fw-update-dialog-desc', fwDesc],
+            ['settings-fw-update-link', fwUpdateLink],
+            ['fw-version-badge', badge],
+            ['sync-action-push-btn', pushBtn]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            // 1. 0x7F -> 0x3F reporting 2.7.0 sets v2 profile, opens updater dialog, and reveals Update link
+            const m2 = new MidiManager();
+            const sendStatus = (midiObj, code) => {
+                midiObj.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+            m2.inPort = { id: 'old-in', name: 'MicroMonsta 2' };
+            m2.outPort = {
+                id: 'old-out',
+                name: 'MicroMonsta 2',
+                send: (b) => {
+                    if (b[6] === CMD_QUERY_FW_ID) {
+                        setTimeout(() => {
+                            m2.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 2, 7, 0, 0xF7]) });
+                            sendStatus(m2, STATUS_OK);
+                        }, 3);
+                    }
+                }
+            };
+            const hs2 = await m2.connectHandshake({ includeWavetables: false });
+            assertEqual(hs2.protocol, 'v2', 'queryFirmwareId classifies < 3.0.0 as v2 (not v3.0)');
+            assertEqual(m2.isUnsupportedFirmware, true, '2.7.0 flags isUnsupportedFirmware');
+
+            // 2. End-to-end App probe against v3.0 hardware replaces open sync-action-dialog with updater dialog
+            const app = new App();
+            if (app.tabSync) {
+                app.tabSync.destroy();
+                app.tabSync = null;
+            }
+            app.midi.saveSettings = () => { };
+            app.showNotification = () => { };
+            app.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
+            app.midi.inPort = { id: 'v30-in', name: 'MicroMonsta 2' };
+            const v30Prog = new MM2Program().toSysEx(0);
+            v30Prog[OFFSET_FW] = SYSEX_V3_0_FW_ID;
+            app.midi.outPort = {
+                id: 'v30-out',
+                name: 'MicroMonsta 2',
+                send: (b) => {
+                    if (b[6] === 0x41) {
+                        setTimeout(() => app.midi.handleCompleteSysEx(v30Prog), 5);
+                    } else if (b[6] === CMD_QUERY_FW_ID) {
+                        setTimeout(() => {
+                            app.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 0, 4, 0xF7]));
+                            sendStatus(app.midi, STATUS_OK);
+                        }, 5);
+                    }
+                }
+            };
+
+            app.promptReconnectSync({ isReconnect: false, portName: 'MicroMonsta 2' });
+            assertEqual(syncDlg.open, true, 'Sync prompt opens on MM2 connect');
+            app.midi.probeHardware(500);
+            await wait(30);
+
+            assertEqual(app.isUnsupportedFirmware, true, 'App flags outdated v3.0 hardware');
+            assertEqual(syncDlg.open, false, 'Outdated firmware closes sync-action-dialog before updater modal');
+            assertEqual(fwDlg.open, true, 'Updater dialog opens automatically for outdated firmware');
+            assert(fwDesc.textContent.includes('v3.0'), 'Updater dialog names detected v3.0 firmware');
+            assertEqual(fwUpdateLink.classList.contains('settings-fw-update-hidden'), false, 'Settings Telemetry Update link is visible');
+            assertEqual(badge.getAttribute('href'), 'https://www.audiothingies.com/tools/micromonsta2_updater/', 'Header badge links to official updater');
+            assertEqual(pushBtn.disabled, true, 'Sync dialog Push button is disabled on outdated firmware');
+
+            // Verify static HTML updater link targets official audiothingies.com URL
+            if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+                assert(
+                    globalThis.INDEX_HTML.includes('id="fw-update-open-link"') &&
+                    globalThis.INDEX_HTML.includes('href="https://www.audiothingies.com/tools/micromonsta2_updater/"'),
+                    'Updater dialog Open Official Updater link points to audiothingies.com updater'
+                );
+            }
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });

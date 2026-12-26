@@ -1279,6 +1279,19 @@ class MidiManager {
         return sysInfo;
     }
 
+    _profileFromSemver(fwId) {
+        if (!fwId) return null;
+        if (fwId.major < 3) return 'v2';
+        if (fwId.major === 3 && fwId.minor < 1) return 'v3.0';
+        return 'v3.1';
+    }
+
+    _fwIdByteForProfile(profile) {
+        if (profile === 'v2') return SYSEX_V2_FW_ID;
+        if (profile === 'v3.0') return SYSEX_V3_0_FW_ID;
+        return SYSEX_V3_1_FW_ID;
+    }
+
     /**
      * Queries installed firmware version via public v3.1 command 0x7F -> 0x3F + STATUS.
      * Resolves with `{ major, minor, patch, label }` or `null` on timeout/older firmware.
@@ -1286,9 +1299,9 @@ class MidiManager {
     async queryFirmwareId(timeoutMs = 500) {
         const result = await this._enqueueSysExQuery(SYSEX_QUERY_FW_ID, CMD_FW_ID_REPLY, timeoutMs);
         if (result) {
-            const profile = (result.major > 3 || (result.major === 3 && result.minor >= 1)) ? 'v3.1' : 'v3.0';
+            const profile = this._profileFromSemver(result);
             this.markHardwareResponsive(true);
-            this.setDetectedFirmware(profile, profile === 'v3.1' ? SYSEX_V3_1_FW_ID : SYSEX_V3_0_FW_ID, result);
+            this.setDetectedFirmware(profile, this._fwIdByteForProfile(profile), result);
         }
         return result;
     }
@@ -1337,12 +1350,9 @@ class MidiManager {
                 this._pendingQuery.hasReply = true;
                 this._pendingQuery.replyData = fwId;
             } else {
-                const profile = fwId.major < 3
-                    ? 'v2'
-                    : ((fwId.major === 3 && fwId.minor < 1) ? 'v3.0' : 'v3.1');
+                const profile = this._profileFromSemver(fwId);
                 this.markHardwareResponsive(true);
-                const replyFwId = profile === 'v2' ? SYSEX_V2_FW_ID : (profile === 'v3.0' ? SYSEX_V3_0_FW_ID : SYSEX_V3_1_FW_ID);
-                this.setDetectedFirmware(profile, replyFwId, fwId);
+                this.setDetectedFirmware(profile, this._fwIdByteForProfile(profile), fwId);
             }
             return;
         }

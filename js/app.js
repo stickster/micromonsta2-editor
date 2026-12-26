@@ -1974,6 +1974,10 @@ class App {
             ((this.midi && this.midi.detectedFirmwareVersion === 2) ? 'v2' : 'v3.0');
         const verLabel = effectiveProfile === 'v2' ? 'v2.x' : 'v3.0';
         const msg = `MicroMonsta 2 firmware ${verLabel} was detected. This editor requires firmware v3.1 or newer for live editing and hardware sync. Update your synth using the official Audiothingies Firmware Updater. Legacy v2.x and v3.0 .syx patches can still be imported and converted locally.`;
+        const syncDlg = typeof document !== 'undefined' ? document.getElementById('sync-action-dialog') : null;
+        if (syncDlg && syncDlg.open && typeof syncDlg.close === 'function') {
+            syncDlg.close('ignore');
+        }
         const dlg = typeof document !== 'undefined' ? document.getElementById('fw-update-required-dialog') : null;
         if (dlg) {
             this._openDialog('fw-update-required-dialog', null, null, {
@@ -3378,8 +3382,11 @@ class App {
             fetchBtn.title = ready ? '' : 'Waiting for MicroMonsta 2 hardware to respond';
         }
         if (pushBtn) {
-            pushBtn.disabled = !ready;
-            pushBtn.title = ready ? '' : 'Waiting for MicroMonsta 2 hardware to respond';
+            const blockedOutdated = !!this.isUnsupportedFirmware;
+            pushBtn.disabled = !ready || blockedOutdated;
+            pushBtn.title = blockedOutdated
+                ? 'Update firmware to v3.1 or newer before pushing to hardware'
+                : (ready ? '' : 'Waiting for MicroMonsta 2 hardware to respond');
         }
         if (statusEl) {
             if (!this._syncActionRequireVerified) {
@@ -3759,6 +3766,7 @@ class App {
                     this.showNotification('Please select both MIDI Input and Output ports first.', 'warning');
                     return;
                 }
+                this._hasAttemptedFwProbe = false;
                 this.showNotification(`Testing MM2 connection on ${this.midi.outPort.name}...`, 'info');
                 this.midi.probeHardware(2500);
             };
