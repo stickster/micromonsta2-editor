@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **UI:** Move About pane to left Settings column under Editor Preferences.
 - **Settings:** Sync local `baseChannel` and Channels telemetry on inbound NRPN `2049` and refresh.
 - **Firmware:** Fix v2 classification in `0x7F` query and ensure updater prompt surfaces cleanly.
 - **Cleanup:** Remove unused mode-select, refresh-names, safe-mode, and mismatch dead code.

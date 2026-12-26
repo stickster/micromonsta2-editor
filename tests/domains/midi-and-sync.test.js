@@ -1756,9 +1756,11 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                     const sideColIdx = settingsHtml.indexOf('class="settings-side-col"');
                     const midiIdx = settingsHtml.indexOf('MIDI Hardware');
                     const prefsIdx = settingsHtml.indexOf('Editor Preferences');
+                    const aboutIdx = settingsHtml.indexOf('>About<');
                     const sysIdx = settingsHtml.indexOf('id="hardware-system-card"');
                     assert(mainColIdx !== -1 && sideColIdx !== -1 && mainColIdx < sideColIdx, 'Settings splits into left main and right side columns');
                     assert(midiIdx > mainColIdx && prefsIdx > midiIdx && prefsIdx < sideColIdx, 'Editor Preferences sits under MIDI Hardware in left column');
+                    assert(aboutIdx > prefsIdx && aboutIdx < sideColIdx, 'About sits under Editor Preferences in left column');
                     assert(sysIdx > sideColIdx, 'Hardware System card sits in right column');
                 }
             }
