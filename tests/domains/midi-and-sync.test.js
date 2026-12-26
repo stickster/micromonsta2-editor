@@ -68,12 +68,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const app = new App();
         app.synthTimbralMode = 'monotimbral';
 
-        // 1. User selection attempts via onModeSelectChange are blocked (display-only)
-        const changeResult = app.onModeSelectChange('bitimbral');
-        assertEqual(changeResult, false, 'onModeSelectChange returns false because mode indicator is display-only');
-        assertEqual(app.synthTimbralMode, 'monotimbral', 'Synth mode remains monotimbral when user attempts manual change');
-
-        // 2. Programmatic hardware state updates via setTimbralMode work as expected
+        // 1. Hardware state updates via setTimbralMode work as expected
         app.setTimbralMode('bitimbral');
         assertEqual(app.synthTimbralMode, 'bitimbral', 'setTimbralMode updates synth mode to bitimbral');
 
@@ -160,13 +155,12 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(sysex[22], 23, 'SysEx byte 22 is LAY_ENC3_ASSIGN (23 = Env 1 Sustain)');
         assertEqual(sysex[23], 24, 'SysEx byte 23 is LAY_ENC4_ASSIGN (24 = Env 1 Release)');
 
-        // 4. Real-time parameter sync sends NRPN 10-16 for pots and encoders when Safe Mode is unlocked
+        // 4. Real-time parameter sync sends NRPN 10-16 for pots and encoders
         const sentMidiMessages = [];
         app.midi.outPort = {
             send: (buf) => { sentMidiMessages.push(Array.from(buf)); }
         };
         app.midi.liveSync = true;
-        app.midi.safeMode = false;
 
         // Change Pot F (LAY_POT1_ASSIGN) to 44 (Env 2 Attack)
         app.onParameterChanged('LAY_POT1_ASSIGN', 44);
@@ -214,17 +208,15 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(app.timbreB.name, 'PART_A', 'timbreA and timbreB have independent rawData buffers');
     });
 
-    await runSection('\n--- [15] Web MIDI Chrome Compatibility, Channel Auto-Migration & Live Sync Fetch Tests ---', async () => {
-        // 1. MidiManager channel auto-migration from stale 0 (Ch 1) to 14 (Ch 15)
+    await runSection('\n--- [15] Web MIDI Chrome Compatibility, Channel Routing & Live Sync Fetch Tests ---', async () => {
+        // 1. MidiManager defaults baseChannel to 14 (Ch 15) and routes Part A/B without clobbering Ch 1
         const midi = new MidiManager();
-        midi.baseChannel = 0;
-        midi.savedBaseChannel = 0;
         midi.midiAccess = {
             inputs: new Map([['in-1', { id: 'in-1', name: 'MicroMonsta 2', removeEventListener: () => { }, addEventListener: () => { } }]]),
             outputs: new Map([['out-1', { id: 'out-1', name: 'MicroMonsta 2' }]])
         };
         midi.autoSelectPorts();
-        assertEqual(midi.baseChannel, 14, 'Auto-migrated stale baseChannel 0 to 14 (Channel 15) on MM2');
+        assertEqual(midi.baseChannel, 14, 'Default baseChannel stays 14 (Channel 15) on MM2');
         assertEqual(midi.targetChannel, 14, 'targetChannel for Part A is 14 (Ch 15)');
         midi.activeSlot = 1;
         assertEqual(midi.targetChannel, 15, 'targetChannel for Part B is 15 (Ch 16)');
@@ -1506,12 +1498,11 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(outputs.filter(p => p.name === 'Euphonix MIDI').length, 1, 'Only one Euphonix MIDI output returned');
     });
 
-    await runSection('\n--- [51] Fresh-Session Channel Migration Guard & Disconnect Cleanup Tests ---', async () => {
-        // 1. Fresh session on default Channel 15 (baseChannel=14, savedBaseChannel=undefined) does not emit spurious migration
+    await runSection('\n--- [51] Fresh-Session Channel Guard & Disconnect Cleanup Tests ---', async () => {
+        // 1. Selecting ports on Channel 15 or Channel 1 leaves user/hardware channel untouched until 0x48 syncs
         const freshMidi = new MidiManager();
         freshMidi.saveSettings = () => { };
         freshMidi.baseChannel = 14;
-        freshMidi.savedBaseChannel = undefined;
         let migrationEvents = 0;
         freshMidi.on('base-channel-changed', () => { migrationEvents++; });
 
@@ -1527,6 +1518,10 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         freshMidi.autoSelectPorts();
         assertEqual(freshMidi.baseChannel, 14, 'Fresh session keeps baseChannel at 14 (Channel 15)');
         assertEqual(migrationEvents, 0, 'Fresh session on Channel 15 does not emit spurious base-channel-changed');
+
+        freshMidi.baseChannel = 0;
+        freshMidi.autoSelectPorts();
+        assertEqual(freshMidi.baseChannel, 0, 'autoSelectPorts no longer forcibly overwrites Channel 1 (0x48 handles sync)');
 
         // 2. Leader disconnect cancels active probe and resets hardwareResponsive
         const leaderMidi = new MidiManager();
@@ -2462,7 +2457,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             await wait(45);
             assertEqual(chApp.midi.hardwareBaseChannel, 11, '0x48 SYSTEM query records hardware channel');
             assertEqual(chApp.midi.baseChannel, 11, 'Connect probe auto-syncs baseChannel to hardware channel (Ch 12)');
-            assertEqual(chApp.midi.isChannelMismatch, false, 'No channel mismatch after auto-sync');
             assertEqual(statusText.textContent, 'Connected', 'Header status shows Connected after channel sync');
             assertEqual(linkState.textContent, 'Connected', 'Settings telemetry shows Connected after channel sync');
             assertEqual(chA.textContent, 'A: Ch 12', 'Settings Part A channel reflects Ch 12');
@@ -2473,7 +2467,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             btnProbe.onclick();
             await wait(45);
             assertEqual(chApp.midi.baseChannel, 15, 'Test Connection auto-syncs to MPE (15) from hardware');
-            assertEqual(chApp.midi.isChannelMismatch, false, 'Channel stays matched to MPE');
             assertEqual(statusText.textContent, 'Connected', 'Header status remains Connected after MPE sync');
             assertEqual(chA.textContent, 'A: Ch 1', 'MPE Part A telemetry displays A: Ch 1');
             assertEqual(chB.textContent, 'B: Ch 16 (MPE)', 'MPE Part B telemetry displays B: Ch 16 (MPE)');

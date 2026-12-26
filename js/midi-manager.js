@@ -17,8 +17,7 @@ class MidiManager {
         this.midiAccess = null;
         this.inPort = null;
         this.outPort = null;
-        this.baseChannel = 14; // Default to Channel 15 (0-indexed 14) for MM2 hardware setup
-        this.savedBaseChannel = undefined;
+        this.baseChannel = 14; // Default to Channel 15 (0-indexed 14) until 0x48 syncs hardware channel
         this.activeSlot = 0;  // 0 for Part A, 1 for Part B
         this.liveSync = false; // Configurable: Live Sync vs Staged Commit
         this.autoCapture = true; // Automatically loads incoming SysEx dumps
@@ -212,15 +211,6 @@ class MidiManager {
         const targetOut = selectTarget(outputs, this.savedOutPortName, this.savedOutPortId);
         if (targetOut && (!this.outPort || this.outPort.id !== targetOut.id)) {
             this.setOutputPort(targetOut.id);
-        }
-
-        // Auto-migrate baseChannel to 14 (Channel 15) if MM2 detected and baseChannel is 0 (stale Channel 1 default)
-        if ((this.isMM2Port(this.inPort) || this.isMM2Port(this.outPort)) && (this.baseChannel === 0 || this.savedBaseChannel === 0)) {
-            console.log('[MidiManager] Detected MM2 with Channel 1. Auto-migrating base channel to 14 (Channel 15).');
-            this.baseChannel = 14;
-            this.savedBaseChannel = 14;
-            this.saveSettings();
-            this.emit('base-channel-changed', this.baseChannel);
         }
     }
 
@@ -497,13 +487,6 @@ class MidiManager {
     /** Cancels any active hardware probe or remote probe suppression timer. */
     cancelProbe() {
         this._finishProbe();
-    }
-
-    /** True when hardware is reachable via SysEx but its reported MIDI channel differs from `baseChannel`. */
-    get isChannelMismatch() {
-        return this.hardwareResponsive === true &&
-            this.hardwareBaseChannel !== null &&
-            this.baseChannel !== this.hardwareBaseChannel;
     }
 
     /** Clears local hardware responsiveness state (skipped on follower tabs). */
@@ -1052,8 +1035,7 @@ class MidiManager {
         }
         this.emit('system-info-received', {
             ...sysInfo,
-            autoSynced,
-            mismatch: this.isChannelMismatch
+            autoSynced
         });
     }
 
@@ -1658,8 +1640,7 @@ class MidiManager {
     /**
      * Sends a parameter value to MM2 via NRPN.
      * When liveSync is enabled, parameter tweaks stream in real-time to the MM2 edit buffer.
-     * Note: NRPN parameter edits alter the live RAM buffer and are non-destructive,
-     * whereas flash memory overwrites (SysEx dump) are guarded by safeMode in sendProgram.
+     * NRPN parameter edits alter the live RAM buffer and are non-destructive.
      */
     sendParameter(paramKey, value, force = false) {
         if (!this.outPort) return false;
@@ -1825,7 +1806,6 @@ class MidiManager {
                 this.savedInPortName = s.savedInPortName || '';
                 this.savedOutPortId = s.savedOutPortId || '';
                 this.savedOutPortName = s.savedOutPortName || '';
-                this.savedBaseChannel = s.baseChannel;
                 this.baseChannel = s.baseChannel !== undefined ? s.baseChannel : 14;
                 this.liveSync = s.liveSync ?? false;
                 this.autoCapture = s.autoCapture ?? true;
@@ -1843,7 +1823,6 @@ class MidiManager {
     saveSettings() {
         if (typeof window === 'undefined') return;
         try {
-            this.savedBaseChannel = this.baseChannel;
             const s = {
                 savedInPortId: this.savedInPortId,
                 savedInPortName: this.savedInPortName,

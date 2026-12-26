@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Cleanup:** Remove unused mode-select, refresh-names, safe-mode, and mismatch dead code.
 - **Settings:** Remove manual Base Channel selector and auto-sync channel from `0x48`.
 - **UI:** Move Hardware System right, Editor Preferences under MIDI Hardware, and tighten copy.
 - **Docs:** Update v3.1 protocol rules and codebase map to reflect completed support.

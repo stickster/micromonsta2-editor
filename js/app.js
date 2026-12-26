@@ -746,15 +746,11 @@ class App {
             }
         });
 
-        this.midi.on('system-info-received', ({ baseChannel, autoSynced, mismatch }) => {
+        this.midi.on('system-info-received', ({ baseChannel, autoSynced }) => {
             this.updateConnectionStatus();
             this.updateHardwareSystemUI();
             if (autoSynced) {
                 this.showNotification(`Synced MIDI Base Channel to MicroMonsta 2 (${this._formatMidiChannelLabel(baseChannel)}).`, 'info');
-            } else if (mismatch) {
-                const hwLabel = this._formatMidiChannelLabel(baseChannel);
-                const appLabel = this._formatMidiChannelLabel(this.midi.baseChannel);
-                this.showNotification(`MIDI channel mismatch: MicroMonsta 2 is on ${hwLabel}, but Base Channel is set to ${appLabel}.`, 'warning');
             }
         });
 
@@ -1096,12 +1092,6 @@ class App {
                 dot.className = 'status-dot disconnected unresponsive';
                 text.textContent = `No Response`;
                 text.title = `Port open (${outName}), but MicroMonsta 2 hardware is not responding to SysEx/MIDI.\nCheck power and MIDI connections.`;
-            } else if (this.midi.isChannelMismatch) {
-                const hwLabel = this._formatMidiChannelLabel(this.midi.hardwareBaseChannel);
-                const appLabel = this._formatMidiChannelLabel(this.midi.baseChannel);
-                dot.className = 'status-dot partial';
-                text.textContent = 'Channel Mismatch';
-                text.title = `Port connected (${outName}), but MicroMonsta 2 is on ${hwLabel} while Base Channel is set to ${appLabel}.\nClick to fix in Settings.`;
             } else if (!isVerified) {
                 dot.className = 'status-dot standby';
                 text.textContent = `Standby`;
@@ -1161,9 +1151,6 @@ class App {
             if (this.midi.hardwareResponsive === false) {
                 dotClass = 'status-dot disconnected unresponsive';
                 label = 'No Response';
-            } else if (this.midi.isChannelMismatch) {
-                dotClass = 'status-dot partial';
-                label = 'Channel Mismatch';
             } else if (this.midi.hardwareResponsive === true) {
                 dotClass = 'status-dot connected';
                 label = 'Connected';
@@ -1231,13 +1218,13 @@ class App {
             }
         }
         if (btnEnableFb && btnEnableFb.classList) {
-            const canPromptEnableFb = showFbValue && hwFeedback !== 3 && !(this.midi && this.midi.isChannelMismatch);
+            const canPromptEnableFb = showFbValue && hwFeedback !== 3;
             btnEnableFb.classList.toggle('settings-fw-update-hidden', !canPromptEnableFb);
         }
 
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
         const needsScan = !this.midi.midiAccess || !!this.midi.permissionError || !hasBothPorts;
-        const needsProbe = !needsScan && (!this.isConnectionGood || !!(this.midi && this.midi.isChannelMismatch));
+        const needsProbe = !needsScan && !this.isConnectionGood;
 
         const btnReconnect = document.getElementById('btn-reconnect-midi');
         if (btnReconnect && btnReconnect.classList) {
@@ -1285,18 +1272,6 @@ class App {
         });
     }
 
-    async refreshHardwareWavetableNames() {
-        if (!this.midi || !this.isConnectionGood || this.midi.detectedFirmwareProfile !== 'v3.1') {
-            return null;
-        }
-        const names = await this.midi.queryWavetableNames();
-        if (names && this.wavetableLibrary) {
-            this.wavetableLibrary.setHardwareNames(names);
-            this.showNotification('Loaded 48 wavetable names from MicroMonsta 2.', 'success');
-        }
-        return names;
-    }
-
     async probeFirmwareAndWavetables() {
         if (!this.midi || !this.midi.inPort || !this.midi.outPort || this.isFollowerTab) return;
         if (this.midi.detectedFirmwareSemver || this._hasAttemptedFwProbe) return;
@@ -1324,12 +1299,6 @@ class App {
         if (data.profile) {
             this.midi.setDetectedFirmware(data.profile, null, data.semver || null);
         }
-    }
-
-    onModeSelectChange() {
-        // Mode indicator is display-only and cannot be changed from the editor UI
-        this.showNotification('Synth Timbral Mode is display-only and must be adjusted directly on MM2 hardware.', 'info');
-        return false;
     }
 
     setTimbralMode(mode) {
@@ -2080,16 +2049,14 @@ class App {
     updateLiveSyncUI() {
         if (typeof document === 'undefined') return;
         const connGood = this.isConnectionGood;
-        const channelMismatch = !!(this.midi && this.midi.isChannelMismatch);
-        const canLiveSync = connGood && !channelMismatch;
-        if (!canLiveSync && this.midi && this.midi.liveSync) {
+        if (!connGood && this.midi && this.midi.liveSync) {
             this.midi.liveSync = false;
             this.midi.saveSettings();
         }
-        const isLive = !!(this.midi && this.midi.liveSync && canLiveSync);
+        const isLive = !!(this.midi && this.midi.liveSync && connGood);
         const btnLiveSync = document.getElementById('btn-prog-live-sync');
         if (btnLiveSync) {
-            btnLiveSync.disabled = !canLiveSync;
+            btnLiveSync.disabled = !connGood;
             if (btnLiveSync.classList) {
                 btnLiveSync.classList.toggle('active', isLive);
             }
@@ -2102,11 +2069,9 @@ class App {
             if (stateBadge) {
                 stateBadge.textContent = isLive ? 'ON' : 'OFF';
             }
-            btnLiveSync.title = canLiveSync
+            btnLiveSync.title = connGood
                 ? 'Real-time NRPN parameter streaming to MM2 hardware'
-                : (channelMismatch
-                    ? 'Live Sync unavailable: MIDI Base Channel does not match MicroMonsta 2 hardware'
-                    : 'Live Sync unavailable until MicroMonsta 2 connection is verified');
+                : 'Live Sync unavailable until MicroMonsta 2 connection is verified';
         }
 
         const btnFetch = document.getElementById('btn-prog-fetch');
