@@ -750,7 +750,7 @@ class App {
                 skipLoad = !this._modeProbe.loadPartB;
                 this._modeProbe = null;
             }
-            if (this.midi) {
+            if (this.midi && (!this.midi._pendingDumpQueue || this.midi._pendingDumpQueue.length === 0)) {
                 this.midi.lastFetchedSlot = 0;
             }
         }
@@ -781,8 +781,13 @@ class App {
         // Part A was just read: probe Part B to find out whether the MM2 has one or two active layers
         if (slot === 0 && this._pendingProbe) {
             const probe = this._pendingProbe;
+            const seq = this._fetchSeq;
             this._pendingProbe = null;
-            setTimeout(() => this.probeTimbralMode({ loadPartB: probe === 'load' }), 150);
+            setTimeout(() => {
+                if (this._fetchSeq === seq && this.midi && this.midi.outPort) {
+                    this.probeTimbralMode({ loadPartB: probe === 'load' });
+                }
+            }, 150);
         }
     }
 
@@ -1762,12 +1767,16 @@ class App {
         // ('load' also loads Part B into the editor; 'detect' only updates the mode indicator)
         this._pendingProbe = slot === 0 ? (opts.probe ?? 'detect') : null;
 
+        clearTimeout(this._modeProbeTimeout);
+        this._modeProbe = null;
         // Clear existing fetch timer; Part B uses modeProbeTimeoutMs before probing Part A to detect monotimbral mode
         const timeoutMs = slot === 1 ? (this.modeProbeTimeoutMs || 1500) : 3000;
         clearTimeout(this._fetchTimeout);
         this._fetchTimeout = setTimeout(async () => {
             this._pendingProbe = null;
-            if (this.midi) {
+            if (this.midi && typeof this.midi.clearPendingDumpSlot === 'function') {
+                this.midi.clearPendingDumpSlot(slot);
+            } else if (this.midi) {
                 this.midi.lastFetchedSlot = 0;
             }
             if (fetchSeq !== this._fetchSeq || this.syncStatus !== 'fetching') {
@@ -1812,7 +1821,9 @@ class App {
         this._modeProbe = { loadPartB };
         this._modeProbeTimeout = setTimeout(() => {
             this._modeProbe = null;
-            if (this.midi) {
+            if (this.midi && typeof this.midi.clearPendingDumpSlot === 'function') {
+                this.midi.clearPendingDumpSlot(1);
+            } else if (this.midi) {
                 this.midi.lastFetchedSlot = 0;
             }
             if (this.activeSlot === 1 && this.synthTimbralMode !== 'monotimbral') {

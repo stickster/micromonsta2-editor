@@ -25,6 +25,7 @@ class MidiManager {
         this.periodicCheck = false; // Periodic idle probe for downstream MM2 hardware
         this.isLeader = true; // Elected leader runs periodic hardware polling
         this.lastFetchedSlot = 0; // Tracks most recently requested slot (0=Part A, 1=Part B)
+        this._pendingDumpQueue = []; // FIFO queue of in-flight 0x41/0x42 dump requests
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
         this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
@@ -394,7 +395,7 @@ class MidiManager {
             // Only probe if both ports are connected and synth has been idle for at least 10s
             if (!this.inPort || !this.outPort) return;
             const idleTime = Date.now() - (this._lastMidiActivity || 0);
-            if (idleTime >= 10000 && !this._probeTimeout) {
+            if (idleTime >= 10000 && !this._probeTimeout && this._pendingDumpQueue.length === 0) {
                 this.probeHardware(2500);
             }
         }, intervalMs);
@@ -469,6 +470,22 @@ class MidiManager {
         return cb;
     }
 
+    /**
+     * Removes the oldest pending dump request for `slot` (e.g. on timeout) and
+     * restores `lastFetchedSlot` to the next queued slot or `0`.
+     * @param {number} slot
+     */
+    clearPendingDumpSlot(slot) {
+        const target = slot === 1 ? 1 : 0;
+        const idx = this._pendingDumpQueue.findIndex(item => item.slot === target);
+        if (idx !== -1) {
+            this._pendingDumpQueue.splice(idx, 1);
+        }
+        this.lastFetchedSlot = this._pendingDumpQueue.length > 0
+            ? this._pendingDumpQueue[0].slot
+            : 0;
+    }
+
     /** Cancels any active hardware probe or remote probe suppression timer. */
     cancelProbe() {
         this._finishProbe();
@@ -482,6 +499,7 @@ class MidiManager {
             return;
         }
         this.hardwareResponsive = null;
+        this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
         this.cancelProbe();
     }
@@ -541,10 +559,12 @@ class MidiManager {
                 }
                 if (remainingRetries > 0) {
                     remainingRetries--;
+                    this.clearPendingDumpSlot(slot);
                     this.fetchProgram(slot);
                     scheduleAttemptTimeout();
                     return;
                 }
+                this.clearPendingDumpSlot(slot);
                 if (markUnresponsiveOnTimeout) {
                     // Preserve _isProbing so any late-arriving SysEx response is still
                     // recognized as a probe response and does not overwrite editor data.
@@ -629,6 +649,8 @@ class MidiManager {
             this.outPort = null;
         }
         this.cancelProbe();
+        this._pendingDumpQueue = [];
+        this.lastFetchedSlot = 0;
         this._cancelAllQueries();
         this.resetHardwareResponsiveness();
         this.setDetectedFirmware(null, null);
@@ -991,14 +1013,27 @@ class MidiManager {
             const normalized = normalizeProgram(data);
             const program = new MM2Program(normalized);
             const targetCmd = normalized[6]; // 1: A, 2: B, 3: Active (every hardware reply uses 0x03)
-            const slot = targetCmd === 2 ? 1 : (targetCmd === 1 ? 0 : (this.lastFetchedSlot || 0));
+            let slot;
+            if (targetCmd === CMD_LOAD_B) {
+                slot = 1;
+                this.clearPendingDumpSlot(1);
+            } else if (targetCmd === CMD_LOAD_A) {
+                slot = 0;
+                this.clearPendingDumpSlot(0);
+            } else if (this._pendingDumpQueue.length > 0) {
+                const req = this._pendingDumpQueue.shift();
+                slot = req.slot;
+                this.lastFetchedSlot = this._pendingDumpQueue.length > 0 ? this._pendingDumpQueue[0].slot : 0;
+            } else {
+                slot = this.lastFetchedSlot || 0;
+                this.lastFetchedSlot = 0; // Consume fetch target slot so subsequent dumps default to Slot A
+            }
 
             console.log(`[MIDI In] MM2 Program received: "${program.name}" for Slot ${slot === 0 ? 'A' : 'B'} (${data.length} bytes)`);
             const isProbe = this._isProbing;
             const probeCb = isProbe
                 ? this._finishProbe({ clearProbing: true, emitEnd: true, success: true, invokeCallback: false })
                 : null;
-            this.lastFetchedSlot = 0; // Consume fetch target slot so subsequent dumps default to Slot A
             this.markHardwareResponsive(true);
             const payload = {
                 program,
@@ -1170,14 +1205,23 @@ class MidiManager {
      */
     fetchProgram(slot = 0) {
         if (!this.outPort) return false;
-        this.lastFetchedSlot = slot === 1 ? 1 : 0;
-        const msg = new Uint8Array(slot === 1 ? SYSEX_FETCH_B : SYSEX_FETCH_A);
-        return this._sendMidi(
+        const reqSlot = slot === 1 ? 1 : 0;
+        const entry = { slot: reqSlot };
+        this._pendingDumpQueue.push(entry);
+        this.lastFetchedSlot = reqSlot;
+        const msg = new Uint8Array(reqSlot === 1 ? SYSEX_FETCH_B : SYSEX_FETCH_A);
+        const sent = this._sendMidi(
             msg,
-            { type: 'fetch-request', slot, bytes: msg },
+            { type: 'fetch-request', slot: reqSlot, bytes: msg },
             'fetch request',
-            { warnOnError: true, logMessage: `[MIDI Out] Requested hardware dump for Part ${slot === 1 ? 'B' : 'A'}` }
+            { warnOnError: true, logMessage: `[MIDI Out] Requested hardware dump for Part ${reqSlot === 1 ? 'B' : 'A'}` }
         );
+        if (!sent) {
+            const idx = this._pendingDumpQueue.lastIndexOf(entry);
+            if (idx !== -1) this._pendingDumpQueue.splice(idx, 1);
+            this.lastFetchedSlot = this._pendingDumpQueue.length > 0 ? this._pendingDumpQueue[0].slot : 0;
+        }
+        return sent;
     }
 
     /**

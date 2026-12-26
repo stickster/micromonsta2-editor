@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Match disabled Chord control opacity to inactive Modulation Matrix rows.
 - **Editor:** Clear Compare diff highlights and refresh sync badge when Live Sync is active.
 
+### Fixed
+- **MIDI:** Queue Part A and Part B SysEx dump requests to prevent slot misattribution.
+
 ---
 
 ## [0.10.0] - 2026-12-21

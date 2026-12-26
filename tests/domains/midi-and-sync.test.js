@@ -2151,4 +2151,69 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [78] Bitimbral Part A/B SysEx Dump Queue Attribution Tests ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const patchX = new MM2Program();
+        patchX.name = 'PATCH_X';
+        patchX.setValue('FILTER_FREQ', 111);
+        const patchY = new MM2Program();
+        patchY.name = 'PATCH_Y';
+        patchY.setValue('FILTER_FREQ', 222);
+
+        // 1. Overlapping probe + fetchActiveProgram(0, { probe: 'load' }) never routes Patch Y to Part A
+        const raceApp = new App();
+        if (raceApp.tabSync) {
+            raceApp.tabSync.destroy();
+            raceApp.tabSync = null;
+        }
+        raceApp.midi.saveSettings = () => { };
+        raceApp.showNotification = () => { };
+        raceApp.modeProbeTimeoutMs = 400;
+        raceApp.midi.inPort = { id: 'mm2-in', name: 'MicroMonsta 2' };
+        const sentCmds = [];
+        raceApp.midi.outPort = {
+            id: 'mm2-out',
+            name: 'MicroMonsta 2',
+            send: (bytes) => { sentCmds.push(bytes[6]); }
+        };
+
+        // Start a hardware probe (0x41) whose reply has not arrived yet, then start full fetch
+        raceApp.midi.probeHardware(2500);
+        raceApp.fetchActiveProgram(0, { probe: 'load' });
+        assertEqual(sentCmds.filter(c => c === 0x41).length, 2, 'Two Part A requests dispatched on wire');
+
+        // Reply 1 arrives -> loads Patch X into Part A and schedules Part B probe in 150ms
+        raceApp.midi.handleCompleteSysEx(patchX.toSysEx(-1));
+        assertEqual(raceApp.timbreA.name, 'PATCH_X', 'Part A receives Patch X from first reply');
+        await wait(200);
+        assert(sentCmds.includes(0x42), 'Part B probe (0x42) dispatched after Part A');
+
+        // Delayed second 0x41 reply arrives after 0x42 was sent, followed by 0x42 reply (Patch Y)
+        raceApp.midi.handleCompleteSysEx(patchX.toSysEx(-1));
+        raceApp.midi.handleCompleteSysEx(patchY.toSysEx(-1));
+        assertEqual(raceApp.timbreA.name, 'PATCH_X', 'Part A keeps Patch X and is not overwritten by Patch Y');
+        assertEqual(raceApp.timbreA.getValue('FILTER_FREQ'), 111, 'Part A filter cutoff remains Patch X value');
+        assertEqual(raceApp.timbreB.name, 'PATCH_Y', 'Part B receives Patch Y');
+        assertEqual(raceApp.timbreB.getValue('FILTER_FREQ'), 222, 'Part B filter cutoff matches Patch Y');
+        assertEqual(raceApp.synthTimbralMode, 'bitimbral', 'Mode updated to bitimbral');
+
+        // 2. Calling probeHardware(0) while fetchProgram(1) is pending preserves FIFO slot routing
+        const orderMidi = new MidiManager();
+        orderMidi.inPort = { id: 'mm2-in', name: 'MicroMonsta 2' };
+        orderMidi.outPort = { id: 'mm2-out', name: 'MicroMonsta 2', send: () => { } };
+        const received = [];
+        orderMidi.on('program-received', ({ program, slot }) => {
+            received.push({ name: program.name, slot });
+        });
+
+        orderMidi.fetchProgram(1); // 0x42 pending first
+        orderMidi.probeHardware(2000); // 0x41 queued second
+        orderMidi.handleCompleteSysEx(patchY.toSysEx(-1)); // 0x42 reply arrives first
+        orderMidi.handleCompleteSysEx(patchX.toSysEx(-1)); // 0x41 reply arrives second
+        assertEqual(received[0].name, 'PATCH_Y', 'First reply is Patch Y');
+        assertEqual(received[0].slot, 1, 'Patch Y is routed to Part B even after probeHardware(0) queued');
+        assertEqual(received[1].name, 'PATCH_X', 'Second reply is Patch X');
+        assertEqual(received[1].slot, 0, 'Patch X is routed to Part A');
+    });
+
 });
