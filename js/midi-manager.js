@@ -1104,6 +1104,132 @@ class MidiManager {
     }
 
     /**
+     * Describes a contiguous EEPROM program destination range (slots 0..499) and flags Bank 3/4 COMBI overlaps.
+     */
+    static describeEepromProgramRange(startBank = 0, startProgram = 0, count = 1) {
+        const b0 = clamp(Math.trunc(startBank) || 0, 0, 4);
+        const p0 = clamp(Math.trunc(startProgram) || 0, 0, 99);
+        const total = Math.max(1, Math.trunc(count) || 1);
+        const startSlot = b0 * 100 + p0;
+        const endSlot = Math.min(499, startSlot + total - 1);
+        const overflow = startSlot + total > 500;
+        const fmtSlot = (slot) => {
+            if (slot < 300) return `P${String(slot).padStart(3, '0')}`;
+            const b = Math.floor(slot / 100);
+            const p = slot % 100;
+            const c = Math.floor((slot - 300) / 2);
+            const part = (slot - 300) % 2 === 0 ? 'A' : 'B';
+            return `B${b}:P${String(p).padStart(2, '0')} (C${String(c).padStart(2, '0')}${part})`;
+        };
+        const touchesCombiAliases = endSlot >= 300;
+        const combiFirst = touchesCombiAliases ? Math.floor((Math.max(300, startSlot) - 300) / 2) : null;
+        const combiLast = touchesCombiAliases ? Math.floor((endSlot - 300) / 2) : null;
+        return {
+            startSlot,
+            endSlot,
+            overflow,
+            touchesCombiAliases,
+            combiFirst,
+            combiLast,
+            label: startSlot === endSlot ? fmtSlot(startSlot) : `${fmtSlot(startSlot)} .. ${fmtSlot(endSlot)}`
+        };
+    }
+
+    /** Reads one stored EEPROM program via 0x63 -> 0x23 + STATUS (brief audio cut). */
+    async readEepromProgram(bank = 0, program = 0, { timeoutMs = 1500, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (this.isUnsupportedFirmware) return null;
+        const res = await this._enqueueSysExQuery(
+            buildReadEepromProgram(bank, program),
+            CMD_EEPROM_PROG,
+            timeoutMs,
+            { maxBusyRetries, busyRetryDelayMs }
+        );
+        if (res) {
+            this.markHardwareResponsive(true);
+            this._markV31Detected();
+        }
+        return res;
+    }
+
+    /** Writes one stored EEPROM program via 0x23 P and awaits 0x0F STATUS readback verification. */
+    async writeEepromProgram(progOrBytes, bank = 0, program = 0, { timeoutMs = 1500, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (!this.outPort) throw new Error('No MIDI Output port selected');
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
+        const sysex = encodeEepromProgramSysEx(progOrBytes, bank, program);
+        return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
+    }
+
+    /** Reads one stored EEPROM COMBI via 0x64 -> 0x24 + STATUS (brief audio cut). */
+    async readEepromCombi(combi = 0, { timeoutMs = 1500, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (this.isUnsupportedFirmware) return null;
+        const res = await this._enqueueSysExQuery(
+            buildReadEepromCombi(combi),
+            CMD_EEPROM_COMBI,
+            timeoutMs,
+            { maxBusyRetries, busyRetryDelayMs }
+        );
+        if (res) {
+            this.markHardwareResponsive(true);
+            this._markV31Detected();
+        }
+        return res;
+    }
+
+    /** Writes one stored EEPROM COMBI via 0x24 C and awaits 0x0F STATUS verification. */
+    async writeEepromCombi(combiObj, combi = undefined, { timeoutMs = 1500, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (!this.outPort) throw new Error('No MIDI Output port selected');
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
+        const payload = { ...combiObj, combi: combi !== undefined ? combi : (combiObj && combiObj.combi !== undefined ? combiObj.combi : 0) };
+        const sysex = encodeCombiSysEx(payload, CMD_EEPROM_COMBI);
+        return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
+    }
+
+    /** Reads a sequential range of EEPROM program slots one STATUS-acknowledged step at a time. */
+    async readEepromProgramRange({ startBank = 0, startProgram = 0, count = 1, timeoutMs = 1500, onProgress = null } = {}) {
+        const items = [];
+        const startSlot = clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
+        const total = Math.max(0, Math.min(500 - startSlot, Math.trunc(count) || 0));
+        for (let i = 0; i < total; i++) {
+            const abs = startSlot + i;
+            const bank = Math.floor(abs / 100);
+            const prog = abs % 100;
+            const dump = await this.readEepromProgram(bank, prog, { timeoutMs });
+            if (!dump) {
+                return { items, failedAt: { bank, program: prog, index: i } };
+            }
+            items.push(dump);
+            if (onProgress) onProgress(i + 1, total, dump);
+        }
+        return { items, failedAt: null };
+    }
+
+    /** Writes a list of programs sequentially to EEPROM, waiting for STATUS OK after each slot. */
+    async writeEepromProgramRange(programs, { startBank = 0, startProgram = 0, timeoutMs = 1500, onProgress = null } = {}) {
+        const list = Array.isArray(programs) ? programs : [];
+        const startSlot = clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
+        let written = 0;
+        for (let i = 0; i < list.length; i++) {
+            const abs = startSlot + i;
+            if (abs >= 500) {
+                return { written, failedAt: { index: i, reason: 'END_OF_MEMORY' } };
+            }
+            const bank = Math.floor(abs / 100);
+            const prog = abs % 100;
+            const status = await this.writeEepromProgram(list[i], bank, prog, { timeoutMs });
+            if (!status || !status.ok) {
+                return { written, failedAt: { bank, program: prog, index: i, status } };
+            }
+            written++;
+            if (onProgress) onProgress(written, list.length, { bank, program: prog });
+        }
+        return { written, failedAt: null };
+    }
+
+    /**
      * Queries addressed RAM program for Layer A (0) or B (1) via 0x44 -> 0x04 + STATUS.
      */
     async queryAddressedProgram(layer = 0, timeoutMs = 800) {
@@ -1270,15 +1396,33 @@ class MidiManager {
         }
 
         const combiDump = parseCombiSysEx(data);
-        if (combiDump && combiDump.cmd === CMD_LOAD_COMBI) {
-            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_LOAD_COMBI) {
+        if (combiDump) {
+            if (combiDump.cmd === CMD_LOAD_COMBI) {
+                if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_LOAD_COMBI) {
+                    this._pendingQuery.hasReply = true;
+                    this._pendingQuery.replyData = combiDump;
+                } else {
+                    this.hardwareCombiMode = combiDump.common.combiMode;
+                    this.markHardwareResponsive(true);
+                    this._markV31Detected();
+                    this.emit('combi-received', combiDump);
+                }
+            } else if (
+                combiDump.cmd === CMD_EEPROM_COMBI &&
+                this._pendingQuery &&
+                this._pendingQuery.expectedReplyCmd === CMD_EEPROM_COMBI
+            ) {
                 this._pendingQuery.hasReply = true;
                 this._pendingQuery.replyData = combiDump;
-            } else {
-                this.hardwareCombiMode = combiDump.common.combiMode;
-                this.markHardwareResponsive(true);
-                this._markV31Detected();
-                this.emit('combi-received', combiDump);
+            }
+            return;
+        }
+
+        const eepromProg = parseEepromProgramSysEx(data);
+        if (eepromProg) {
+            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_EEPROM_PROG) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = eepromProg;
             }
             return;
         }

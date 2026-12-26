@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Librarian:** Add v3.1 hardware EEPROM read and write support (`0x63`/`0x23`, `0x64`/`0x24`).
 - **Settings:** Expand `0x08` SYSTEM parser and add Settings UI for NRPN `2048-2082`.
 - **COMBI:** Add v3.1 `0x05`/`0x45` protocol, NRPN `1024-1034`, MPE routing, and Editor COMBI bar.
 - **Sync:** Wire v3.1 handshake, `0x19` panel sync, `0x49`/`0x04` RAM transfers, and feedback UI.

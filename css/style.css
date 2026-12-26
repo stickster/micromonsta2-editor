@@ -3058,6 +3058,24 @@ footer.audition-footer {
     font-size: 11px;
 }
 
+.eeprom-dialog-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-bottom: 12px;
+}
+
+.eeprom-dialog-grid .combi-field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.eeprom-alias-warning {
+    color: var(--accent-amber);
+}
+
 .settings-fw-unknown {
     color: var(--text-muted);
 }

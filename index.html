@@ -217,6 +217,9 @@
                             title="Import .syx file (single patch or whole bank)">Import .syx</button>
                         <button class="btn btn-sm" id="btn-export-bank" title="Export entire bank as a .syx file">Export
                             Bank .syx</button>
+                        <button class="btn btn-sm" id="btn-hw-eeprom"
+                            title="Read from or write to hardware EEPROM memory (0x63/0x23, 0x64/0x24)">Hardware
+                            EEPROM</button>
                         <button class="btn btn-sm btn-warning" id="btn-detect-duplicates"
                             title="Scan bank for duplicate patches">Manage Duplicates</button>
                         <button class="btn btn-sm btn-subtle" id="btn-condense-bank"
@@ -520,6 +523,42 @@
             <form method="dialog" class="dialog-button-bar">
                 <button type="submit" value="ok" class="btn btn-primary" autofocus>OK</button>
             </form>
+        </div>
+    </dialog>
+
+    <!-- Hardware EEPROM Transfer Dialog (0x63/0x23, 0x64/0x24) -->
+    <dialog id="eeprom-transfer-dialog" class="modal-dialog-native" aria-labelledby="eeprom-dialog-title">
+        <div class="dialog-native-box">
+            <h3 id="eeprom-dialog-title" class="dialog-title">Hardware EEPROM Transfer (v3.1+)</h3>
+            <p class="dialog-desc">Transfers serialize per slot with STATUS verification and briefly interrupt synth audio. Banks 3 and 4 alias COMBI part backing slots (C00–C99).</p>
+            <div class="eeprom-dialog-grid">
+                <label class="combi-field">
+                    <span>Operation</span>
+                    <select id="eeprom-op-mode" class="control-select">
+                        <option value="read-prog">Read Programs (0x63) -> Bank</option>
+                        <option value="write-prog">Write Active Bank (0x23) -> Hardware</option>
+                        <option value="read-combi">Read COMBI (0x64) -> Editor</option>
+                        <option value="write-combi">Write Editor COMBI (0x24) -> Hardware</option>
+                    </select>
+                </label>
+                <label class="combi-field">
+                    <span>Start Bank (0–4)</span>
+                    <input type="number" id="eeprom-start-bank" min="0" max="4" value="0">
+                </label>
+                <label class="combi-field">
+                    <span>Start Slot / Combi (0–99)</span>
+                    <input type="number" id="eeprom-start-slot" min="0" max="99" value="0">
+                </label>
+                <label class="combi-field">
+                    <span>Count (Programs)</span>
+                    <input type="number" id="eeprom-count" min="1" max="100" value="10">
+                </label>
+            </div>
+            <p id="eeprom-range-preview" class="dialog-status"></p>
+            <div class="dialog-button-bar">
+                <button type="button" id="eeprom-cancel-btn" class="btn btn-secondary">Close</button>
+                <button type="button" id="eeprom-execute-btn" class="btn btn-primary">Start Transfer</button>
+            </div>
         </div>
     </dialog>
 

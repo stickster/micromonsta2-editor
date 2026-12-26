@@ -334,6 +334,9 @@ class LibrarianUI {
                 let upgradedCount = 0;
                 for (const item of msgs) {
                     const prog = new MM2Program(item.bytes);
+                    if (item.bank !== undefined && item.program !== undefined) {
+                        prog.setHardwareAddress(item.bank, item.program);
+                    }
                     this.app.librarian.activeBank.addProgram(prog);
                     if (item.version === 2 || item.subVersion === 'v3.0') {
                         upgradedCount++;
@@ -346,6 +349,11 @@ class LibrarianUI {
                     : '';
                 this.app.showNotification(`Imported ${count} patches into "${this.app.librarian.activeBank.name}"${suffix}`, 'success');
             });
+        }
+
+        const btnHwEeprom = document.getElementById('btn-hw-eeprom');
+        if (btnHwEeprom) {
+            btnHwEeprom.onclick = () => this.openEepromTransferDialog();
         }
 
         const btnDetectDups = document.getElementById('btn-detect-duplicates');
@@ -1100,6 +1108,170 @@ class LibrarianUI {
         }
 
         modal.classList.add('open');
+    }
+
+    openEepromTransferDialog() {
+        if (typeof document === 'undefined') return;
+        const dlg = document.getElementById('eeprom-transfer-dialog');
+        if (!dlg) return;
+        if (!this.app.midi || !this.app.midi.inPort || !this.app.midi.outPort) {
+            this.app.showNotification('Connect MicroMonsta 2 MIDI Input and Output first.', 'warning');
+            return;
+        }
+        if (this.app.isUnsupportedFirmware) {
+            this.app._promptUnsupportedFirmware();
+            return;
+        }
+
+        const opEl = document.getElementById('eeprom-op-mode');
+        const bankEl = document.getElementById('eeprom-start-bank');
+        const slotEl = document.getElementById('eeprom-start-slot');
+        const countEl = document.getElementById('eeprom-count');
+        const previewEl = document.getElementById('eeprom-range-preview');
+        const execBtn = document.getElementById('eeprom-execute-btn');
+        const cancelBtn = document.getElementById('eeprom-cancel-btn');
+
+        const activeBank = this.app.librarian.activeBank;
+        if (countEl && activeBank && opEl && opEl.value === 'write-prog') {
+            countEl.value = String(Math.max(1, activeBank.length));
+        }
+        if (slotEl && opEl && (opEl.value === 'read-combi' || opEl.value === 'write-combi')) {
+            slotEl.value = String(this.app.combiState ? (this.app.combiState.combi || 0) : 0);
+        }
+
+        const updatePreview = () => {
+            if (!previewEl || !opEl) return;
+            const op = opEl.value;
+            const startBank = parseInt(bankEl ? bankEl.value : '0', 10) || 0;
+            const startSlot = parseInt(slotEl ? slotEl.value : '0', 10) || 0;
+            const rawCount = parseInt(countEl ? countEl.value : '1', 10) || 1;
+            if (bankEl) bankEl.disabled = (op === 'read-combi' || op === 'write-combi');
+            if (countEl) countEl.disabled = (op === 'read-combi' || op === 'write-combi');
+
+            if (op === 'read-combi' || op === 'write-combi') {
+                const cLabel = `C${String(Math.max(0, Math.min(99, startSlot))).padStart(2, '0')}`;
+                previewEl.textContent = op === 'read-combi'
+                    ? `Target: Hardware COMBI ${cLabel} -> Editor`
+                    : `Target: Editor COMBI -> Hardware EEPROM ${cLabel} (writes common settings plus A and B backing programs)`;
+                if (previewEl.classList) previewEl.classList.remove('eeprom-alias-warning');
+                return;
+            }
+            const writeCount = op === 'write-prog'
+                ? Math.min(rawCount, activeBank ? activeBank.length : rawCount)
+                : rawCount;
+            const info = MidiManager.describeEepromProgramRange(startBank, startSlot, Math.max(1, writeCount));
+            let msg = `Range: ${info.label}`;
+            if (info.touchesCombiAliases) {
+                msg += ` — WARNING: Overlaps Bank 3/4 COMBI programs (C${String(info.combiFirst).padStart(2, '0')}–C${String(info.combiLast).padStart(2, '0')}).`;
+            }
+            if (info.overflow) {
+                msg += ' Exceeds 500-slot hardware capacity.';
+            }
+            previewEl.textContent = msg;
+            if (previewEl.classList) {
+                previewEl.classList.toggle('eeprom-alias-warning', !!(info.touchesCombiAliases || info.overflow));
+            }
+        };
+
+        if (opEl) opEl.onchange = () => {
+            if (opEl.value === 'write-prog' && countEl && activeBank) {
+                countEl.value = String(Math.max(1, activeBank.length));
+            }
+            updatePreview();
+        };
+        if (bankEl) bankEl.oninput = updatePreview;
+        if (slotEl) slotEl.oninput = updatePreview;
+        if (countEl) countEl.oninput = updatePreview;
+        updatePreview();
+
+        if (cancelBtn) cancelBtn.onclick = () => dlg.close('cancel');
+        if (execBtn) {
+            execBtn.disabled = false;
+            execBtn.onclick = async () => {
+                await this._runEepromDialogTransfer({ dlg, opEl, bankEl, slotEl, countEl, previewEl, execBtn });
+            };
+        }
+
+        if (typeof dlg.showModal === 'function') {
+            dlg.showModal();
+        }
+    }
+
+    async _runEepromDialogTransfer({ dlg, opEl, bankEl, slotEl, countEl, previewEl, execBtn }) {
+        const op = opEl ? opEl.value : 'read-prog';
+        const startBank = Math.max(0, Math.min(4, parseInt(bankEl ? bankEl.value : '0', 10) || 0));
+        const startSlot = Math.max(0, Math.min(99, parseInt(slotEl ? slotEl.value : '0', 10) || 0));
+        const count = Math.max(1, Math.min(100, parseInt(countEl ? countEl.value : '1', 10) || 1));
+
+        execBtn.disabled = true;
+        try {
+            if (op === 'read-prog') {
+                const { items, failedAt } = await this.app.midi.readEepromProgramRange({
+                    startBank,
+                    startProgram: startSlot,
+                    count,
+                    onProgress: (done, total) => {
+                        if (previewEl) previewEl.textContent = `Reading EEPROM program ${done} of ${total}...`;
+                    }
+                });
+                const bank = this.app.librarian.activeBank;
+                for (const item of items) {
+                    const prog = new MM2Program(item.rawBytes);
+                    prog.setHardwareAddress(item.bank, item.program);
+                    bank.addProgram(prog);
+                }
+                if (items.length > 0) {
+                    await this.app.librarian.saveAllBanks();
+                    this.renderLibrarianBank();
+                }
+                this.app.showNotification(
+                    failedAt ? `Read ${items.length} programs; stopped at B${failedAt.bank}:P${failedAt.program}.` : `Imported ${items.length} EEPROM programs.`,
+                    failedAt ? 'warning' : 'success'
+                );
+            } else if (op === 'write-prog') {
+                const bank = this.app.librarian.activeBank;
+                const selected = this.selectedProgIndices.size > 0
+                    ? Array.from(this.selectedProgIndices).sort((a, b) => a - b).map(idx => bank.getProgram(idx)).filter(Boolean)
+                    : bank.programs.slice(0, count);
+                const { written, failedAt } = await this.app.midi.writeEepromProgramRange(selected, {
+                    startBank,
+                    startProgram: startSlot,
+                    onProgress: (done, total) => {
+                        if (previewEl) previewEl.textContent = `Writing EEPROM program ${done} of ${total}...`;
+                    }
+                });
+                this.app.showNotification(
+                    failedAt ? `Wrote ${written} programs; stopped (${failedAt.reason || (failedAt.status && failedAt.status.name) || 'ERROR'}).` : `Wrote ${written} programs to MM2 EEPROM.`,
+                    failedAt ? 'warning' : 'success'
+                );
+            } else if (op === 'read-combi') {
+                if (previewEl) previewEl.textContent = `Reading COMBI C${String(startSlot).padStart(2, '0')}...`;
+                const combiObj = await this.app.midi.readEepromCombi(startSlot);
+                if (combiObj) {
+                    this.app._applyCombiObject(combiObj, { notify: true });
+                } else {
+                    this.app.showNotification('Failed to read COMBI from hardware EEPROM.', 'warning');
+                }
+            } else if (op === 'write-combi') {
+                if (previewEl) previewEl.textContent = `Writing COMBI C${String(startSlot).padStart(2, '0')}...`;
+                const status = await this.app.midi.writeEepromCombi({
+                    combi: startSlot,
+                    common: this.app.combiState || {},
+                    partA: this.app.timbreA,
+                    partB: this.app.timbreB
+                }, startSlot);
+                if (status && status.ok) {
+                    this.app.combiState.combi = startSlot;
+                    this.app.updateCombiBarUI();
+                    this.app.showNotification(`Saved COMBI C${String(startSlot).padStart(2, '0')} to EEPROM.`, 'success');
+                } else {
+                    this.app.showNotification(`EEPROM COMBI write failed (${status ? status.name : 'ERROR'}).`, 'warning');
+                }
+            }
+            if (typeof dlg.close === 'function') dlg.close('done');
+        } finally {
+            execBtn.disabled = false;
+        }
     }
 }
 

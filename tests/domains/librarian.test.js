@@ -1179,4 +1179,183 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         }
     });
 
+    await runSection('\n--- [85] Hardware EEPROM Transfer (0x63/0x23, 0x64/0x24) & Alias Warnings ---', async () => {
+        const standalone = MidiManager.describeEepromProgramRange(0, 0, 100);
+        assertEqual(standalone.touchesCombiAliases, false, 'Bank 0 P00-99 does not overlap COMBI slots');
+        assertEqual(standalone.label, 'P000 .. P099', 'Standalone range formats P000 .. P099');
+
+        const aliased = MidiManager.describeEepromProgramRange(2, 95, 10); // 295..304 -> crosses into C00..C02
+        assertEqual(aliased.touchesCombiAliases, true, 'Crossing slot 300 flags COMBI alias overlap');
+        assertEqual(aliased.combiFirst, 0, 'First overlapped COMBI is C00');
+        assertEqual(aliased.combiLast, 2, 'Last overlapped COMBI is C02');
+
+        const overflow = MidiManager.describeEepromProgramRange(4, 95, 10);
+        assertEqual(overflow.overflow, true, 'Exceeding 500 slots flags overflow');
+
+        const dlg = document.createElement('dialog');
+        dlg.showModal = function() { this.open = true; };
+        dlg.close = function(val) { this.open = false; this.returnValue = val || ''; };
+        const opEl = document.createElement('select');
+        for (const v of ['read-prog', 'write-prog', 'read-combi', 'write-combi']) {
+            const o = document.createElement('option');
+            o.value = v;
+            opEl.appendChild(o);
+        }
+        opEl.value = 'read-prog';
+        const bankEl = document.createElement('input');
+        bankEl.value = '0';
+        const slotEl = document.createElement('input');
+        slotEl.value = '0';
+        const countEl = document.createElement('input');
+        countEl.value = '2';
+        const previewEl = document.createElement('p');
+        const cancelBtn = document.createElement('button');
+        const execBtn = document.createElement('button');
+
+        const regIds = [
+            ['eeprom-transfer-dialog', dlg],
+            ['eeprom-op-mode', opEl],
+            ['eeprom-start-bank', bankEl],
+            ['eeprom-start-slot', slotEl],
+            ['eeprom-count', countEl],
+            ['eeprom-range-preview', previewEl],
+            ['eeprom-cancel-btn', cancelBtn],
+            ['eeprom-execute-btn', execBtn]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            const app = new App();
+            if (app.tabSync) {
+                app.tabSync.destroy();
+                app.tabSync = null;
+            }
+            app.librarian.saveAllBanks = async () => { };
+            app.renderLibrarianBank = () => { };
+            app.showNotification = () => { };
+            app.librarian.banks = [new MM2Bank('HW Read Bank', 0)];
+            app.librarian.activeBankIndex = 0;
+
+            const eepromProgs = new Map();
+            const p0 = new MM2Program(); p0.name = 'EEP 000';
+            const p1 = new MM2Program(); p1.name = 'EEP 001';
+            eepromProgs.set('0:0', p0);
+            eepromProgs.set('0:1', p1);
+
+            const combis = new Map();
+            const cpA = new MM2Program(); cpA.name = 'CEEP A';
+            const cpB = new MM2Program(); cpB.name = 'CEEP B';
+            combis.set(12, {
+                combi: 12,
+                common: { combiMode: 2, splitNote: 60, mixA: 64, mixB: 64, tempo: 120, transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0 },
+                partA: cpA,
+                partB: cpB
+            });
+
+            const sendStatus = (code) => {
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+            app.midi.inPort = { id: 'e-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = {
+                id: 'e-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    const cmd = bytes[6];
+                    setTimeout(() => {
+                        if (cmd === CMD_READ_EEPROM_PROG) {
+                            const b = bytes[7];
+                            const p = bytes[8];
+                            const found = eepromProgs.get(`${b}:${p}`);
+                            if (found) {
+                                app.midi.handleCompleteSysEx(encodeEepromProgramSysEx(found, b, p));
+                                sendStatus(STATUS_OK);
+                            } else {
+                                sendStatus(STATUS_ERROR);
+                            }
+                        } else if (cmd === CMD_EEPROM_PROG) {
+                            const parsed = parseEepromProgramSysEx(bytes);
+                            if (parsed) {
+                                eepromProgs.set(`${parsed.bank}:${parsed.program}`, new MM2Program(parsed.rawBytes));
+                                sendStatus(STATUS_OK);
+                            } else {
+                                sendStatus(STATUS_INVALID);
+                            }
+                        } else if (cmd === CMD_READ_EEPROM_COMBI) {
+                            const c = bytes[7];
+                            const found = combis.get(c);
+                            if (found) {
+                                app.midi.handleCompleteSysEx(encodeCombiSysEx(found, CMD_EEPROM_COMBI));
+                                sendStatus(STATUS_OK);
+                            } else {
+                                sendStatus(STATUS_ERROR);
+                            }
+                        } else if (cmd === CMD_EEPROM_COMBI) {
+                            const parsed = parseCombiSysEx(bytes);
+                            if (parsed) {
+                                combis.set(parsed.combi, {
+                                    combi: parsed.combi,
+                                    common: parsed.common,
+                                    partA: new MM2Program(parsed.partA.rawBytes),
+                                    partB: new MM2Program(parsed.partB.rawBytes)
+                                });
+                                sendStatus(STATUS_OK);
+                            } else {
+                                sendStatus(STATUS_INVALID);
+                            }
+                        }
+                    }, 3);
+                }
+            };
+            app.midi.hardwareResponsive = true;
+            app.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 0, label: '3.1.0' });
+
+            // 1. Unexpected unsolicited 0x23/0x24 echoes do not alter pending/state
+            let strayProgCount = 0;
+            app.midi.on('program-received', () => strayProgCount++);
+            app.midi.handleCompleteSysEx(encodeEepromProgramSysEx(p0, 0, 0));
+            assertEqual(strayProgCount, 0, 'Unsolicited 0x23 dump does not fire program-received');
+
+            // 2. Dialog preview warns on Bank 3/4 COMBI overlap
+            app.librarianUI.openEepromTransferDialog();
+            assertEqual(dlg.open, true, 'openEepromTransferDialog opens modal');
+            bankEl.value = '3';
+            bankEl.oninput();
+            assert(previewEl.classList.contains('eeprom-alias-warning'), 'Bank 3 destination triggers COMBI alias warning class');
+            assert(previewEl.textContent.includes('C00'), 'Warning text names overlapped COMBI slot');
+
+            // 3. Execute Read Programs (0x63 -> 0x23) into active Librarian bank
+            bankEl.value = '0';
+            slotEl.value = '0';
+            countEl.value = '2';
+            opEl.value = 'read-prog';
+            await execBtn.onclick();
+            assertEqual(app.librarian.activeBank.length, 2, 'Read EEPROM range imports 2 programs into bank');
+            assertEqual(app.librarian.activeBank.getProgram(1).name, 'EEP 001', 'Imported EEPROM patch preserves name');
+            assertEqual(app.librarian.activeBank.getProgram(1).hardwareProgram, 1, 'Imported EEPROM patch retains slot address');
+
+            // 4. Write range (0x23) back to Bank 1 P10-P11 sequentially
+            const wrRes = await app.midi.writeEepromProgramRange(app.librarian.activeBank.programs, { startBank: 1, startProgram: 10 });
+            assertEqual(wrRes.written, 2, 'writeEepromProgramRange writes 2 slots sequentially');
+            assertEqual(wrRes.failedAt, null, 'writeEepromProgramRange finishes with zero failures');
+            assertEqual(eepromProgs.get('1:11').name, 'EEP 001', 'Stored EEPROM slot reflects written program');
+
+            // 5. Read COMBI (0x64 -> 0x24) -> Editor and Write Editor COMBI (0x24)
+            opEl.value = 'read-combi';
+            slotEl.value = '12';
+            await execBtn.onclick();
+            assertEqual(app.synthTimbralMode, 'combi', 'Read EEPROM COMBI activates combi mode');
+            assertEqual(app.combiState.combi, 12, 'Read EEPROM COMBI loads C12');
+            assertEqual(app.timbreA.name, 'CEEP A', 'Read EEPROM COMBI loads Part A');
+            assertEqual(app.timbreB.name, 'CEEP B', 'Read EEPROM COMBI loads Part B');
+
+            app.timbreA.name = 'MOD C A';
+            opEl.value = 'write-combi';
+            slotEl.value = '15';
+            await execBtn.onclick();
+            assertEqual(combis.get(15).partA.name, 'MOD C A', 'Write EEPROM COMBI stores updated COMBI C15');
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });
