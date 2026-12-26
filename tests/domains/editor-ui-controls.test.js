@@ -2173,6 +2173,9 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 assert(!/\bstyle="/i.test(dialogHtml), 'Shortcuts dialog contains no inline style attributes');
                 const strippedEntities = dialogHtml.replace(/&(?:copy|middot|amp|mdash|ndash);/g, '');
                 assert(!strippedEntities.includes('&'), 'Shortcuts dialog contains no unescaped ampersands');
+                for (const docPage of ['guide.html', 'compare.html', 'faq.html']) {
+                    assert(dialogHtml.includes(`href="${docPage}"`), `Shortcuts dialog footer links to ${docPage}`);
+                }
             }
 
             const helpBtnMatch = globalThis.INDEX_HTML.match(/<button[^>]*id="btn-header-help"[\s\S]*?<\/button>/i);

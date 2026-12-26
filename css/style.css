@@ -1513,9 +1513,16 @@ main.app-main {
 .shortcuts-footer {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 12px;
     margin-top: 4px;
+}
+
+.shortcuts-footer-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
 }
 
 .synth-card {
