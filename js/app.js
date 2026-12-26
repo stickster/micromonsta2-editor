@@ -115,6 +115,13 @@ class App {
 
         this.currentView = 'editor'; // 'editor' | 'wavetables' | 'librarian' | 'settings'
         this.synthTimbralMode = this._readStorage('mm2_timbral_mode') || 'monotimbral';
+        this.combiState = {
+            combi: 0,
+            ...(typeof INIT_COMBI_COMMON !== 'undefined' ? INIT_COMBI_COMMON : {
+                combiMode: 1, splitNote: 60, mixA: 64, mixB: 64, tempo: 80,
+                transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0
+            })
+        };
         this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') !== 'false';
         this.keyboardKeymapVisible = this._readStorage('mm2_kbd_keymap') === 'true';
 
@@ -212,7 +219,7 @@ class App {
 
     hasUnsavedChanges() {
         if (this.isPartDirty(0)) return true;
-        if (this.synthTimbralMode === 'bitimbral' && this.isPartDirty(1)) return true;
+        if (this.synthTimbralMode !== 'monotimbral' && this.isPartDirty(1)) return true;
         return false;
     }
 
@@ -352,6 +359,7 @@ class App {
     getLeaderStateSnapshot() {
         return {
             mode: this.synthTimbralMode,
+            combiState: this.combiState ? { ...this.combiState } : null,
             timbreA: this.timbreA ? Array.from(this.timbreA.rawData) : null,
             timbreB: this.timbreB ? Array.from(this.timbreB.rawData) : null,
             hardwareResponsive: this.midi ? this.midi.hardwareResponsive : null,
@@ -410,6 +418,7 @@ class App {
         await this.midi.init();
 
         this.buildEditorUI();
+        this.buildCombiContextBar();
         if (this.wavetableLibrary) {
             this.wavetableLibrary.init().then(() => this.refreshOscWavetableLabels());
         }
@@ -853,6 +862,25 @@ class App {
         this.midi.on('panel-state-received', (activeRam) => {
             this._handlePanelStateNotification(activeRam);
         });
+
+        // Live COMBI common NRPN (1024..1034) and full 0x05 COMBI dump listeners
+        this.midi.on('combi-parameter-received', ({ field, value }) => {
+            if (!this.combiState || field === undefined) return;
+            this.combiState[field] = value;
+            this.updateCombiBarUI();
+            if (field === 'combiMode') {
+                this.updateTimbralModeUI();
+            }
+            if (this.tabSync && this.tabSync.isLeader) {
+                this.tabSync.broadcast('COMBI_STATE_CHANGED', { combiState: { ...this.combiState } });
+            }
+        });
+
+        this.midi.on('combi-received', (combiObj) => {
+            if (!combiObj || this.isFollowerTab || this.isUnsupportedFirmware) return;
+            this._applyCombiObject(combiObj);
+            this.showNotification(`Loaded COMBI C${String(combiObj.combi || 0).padStart(2, '0')}`, 'success');
+        });
     }
 
     _canUseV31SysEx() {
@@ -894,9 +922,45 @@ class App {
         return prog;
     }
 
+    _applyCombiObject(combiObj, { notify = false } = {}) {
+        if (!combiObj) return;
+        this.combiState = {
+            ...(this.combiState || {}),
+            combi: combiObj.combi ?? (this.combiState ? this.combiState.combi : 0),
+            ...(combiObj.common || {})
+        };
+        if (this.midi && this.combiState.combiMode !== undefined) {
+            this.midi.hardwareCombiMode = this.combiState.combiMode;
+        }
+        if (this.synthTimbralMode !== 'combi') {
+            this.setTimbralMode('combi');
+        } else {
+            this.updateTimbralModeUI();
+        }
+        if (combiObj.partA) {
+            this._applyActiveRamPart(0, combiObj.partA, 'COMBI');
+        }
+        if (combiObj.partB) {
+            this._applyActiveRamPart(1, combiObj.partB, 'COMBI');
+        }
+        this.updateCombiBarUI();
+        if (this.tabSync && this.tabSync.isLeader) {
+            this.tabSync.broadcast('COMBI_STATE_CHANGED', { combiState: { ...this.combiState } });
+        }
+        if (notify) {
+            this.showNotification(`Loaded COMBI C${String(this.combiState.combi || 0).padStart(2, '0')}`, 'success');
+        }
+    }
+
     _activeRamDiffersFromEditor(activeRam) {
         if (!activeRam || !activeRam.partA) return false;
         if (this.synthTimbralMode !== this._modeNameFromSystemMode(activeRam.systemMode)) return true;
+        if (activeRam.systemMode === SYSTEM_MODE_COMBI && activeRam.combi) {
+            if ((this.combiState?.combi ?? 0) !== activeRam.combi.combi) return true;
+            for (const [k, v] of Object.entries(activeRam.combi.common || {})) {
+                if (this.combiState?.[k] !== v) return true;
+            }
+        }
         if (!programsMatch(activeRam.partA.rawBytes, this.timbreA)) return true;
         const bankA = activeRam.partA.bank ?? 0;
         const progA = activeRam.partA.program ?? 0;
@@ -922,6 +986,12 @@ class App {
 
         const applySnapshot = () => {
             this.resetAuditionLatch();
+            if (activeRam.systemMode === SYSTEM_MODE_COMBI && activeRam.combi) {
+                this._applyCombiObject(activeRam.combi);
+                this.updateConnectionStatus();
+                this.showNotification(`Hardware updated: COMBI C${String(activeRam.combi.combi).padStart(2, '0')}`, 'info');
+                return;
+            }
             if (this.synthTimbralMode !== modeName) {
                 this.setTimbralMode(modeName);
             }
@@ -1300,6 +1370,131 @@ class App {
         if (this.librarianUI && typeof this.librarianUI.updateTimbralModeUI === 'function') {
             this.librarianUI.updateTimbralModeUI();
         }
+        this.updateCombiBarUI();
+    }
+
+    buildCombiContextBar() {
+        if (typeof document === 'undefined' || typeof COMBI_PARAMETERS === 'undefined') return;
+        const bar = document.getElementById('combi-context-bar');
+        if (!bar) return;
+        bar.innerHTML = '';
+
+        const badge = document.createElement('span');
+        badge.id = 'combi-slot-badge';
+        badge.className = 'combi-slot-badge';
+        badge.textContent = `C${String(this.combiState.combi || 0).padStart(2, '0')}`;
+        bar.appendChild(badge);
+
+        const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const formatNote = (n) => `${noteNames[n % 12]}${Math.floor(n / 12) - 1}`;
+
+        for (const def of COMBI_PARAMETERS) {
+            const wrap = document.createElement('label');
+            wrap.className = 'combi-field';
+            const lbl = document.createElement('span');
+            lbl.textContent = def.label;
+            wrap.appendChild(lbl);
+
+            let input;
+            if (def.values || def.field === 'splitNote') {
+                input = document.createElement('select');
+                input.className = 'control-select';
+                if (def.values) {
+                    def.values.forEach((optLabel, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = String(idx);
+                        opt.textContent = optLabel;
+                        input.appendChild(opt);
+                    });
+                } else {
+                    for (let n = def.min; n <= def.max; n++) {
+                        const opt = document.createElement('option');
+                        opt.value = String(n);
+                        opt.textContent = formatNote(n);
+                        input.appendChild(opt);
+                    }
+                }
+            } else {
+                input = document.createElement('input');
+                input.type = 'number';
+                const off = def.offset || 0;
+                input.min = String(def.min + off);
+                input.max = String(def.max + off);
+            }
+            input.id = `combi-ctrl-${def.field}`;
+            input.setAttribute('data-combi-field', def.field);
+            input.onchange = () => {
+                const parsed = parseInt(input.value, 10);
+                if (isNaN(parsed)) return;
+                const off = (!def.values && def.field !== 'splitNote') ? (def.offset || 0) : 0;
+                const rawVal = Math.max(def.min, Math.min(def.max, parsed - off));
+                this.combiState[def.field] = rawVal;
+                if (def.field === 'combiMode') {
+                    this.updateTimbralModeUI();
+                }
+                if (this.midi) {
+                    this.midi.sendCombiParameter(def.key, rawVal);
+                }
+                if (this.tabSync && this.tabSync.isLeader) {
+                    this.tabSync.broadcast('COMBI_STATE_CHANGED', { combiState: { ...this.combiState } });
+                }
+                this.updateCombiBarUI();
+            };
+            wrap.appendChild(input);
+            bar.appendChild(wrap);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'combi-actions';
+        const btnFetchCombi = document.createElement('button');
+        btnFetchCombi.id = 'btn-combi-fetch';
+        btnFetchCombi.className = 'btn btn-sm btn-fetch';
+        btnFetchCombi.textContent = 'Fetch Combi';
+        btnFetchCombi.onclick = async () => {
+            if (!this.midi || !this.midi.outPort) return;
+            const res = await this.midi.queryCombiState(1500);
+            if (res) {
+                this._applyCombiObject(res, { notify: true });
+            } else {
+                this.showNotification('Failed to fetch COMBI from hardware.', 'warning');
+            }
+        };
+        const btnPushCombi = document.createElement('button');
+        btnPushCombi.id = 'btn-combi-push';
+        btnPushCombi.className = 'btn btn-sm btn-push';
+        btnPushCombi.textContent = 'Push Combi';
+        btnPushCombi.onclick = () => this.pushAllPartsToHardware();
+        actions.appendChild(btnFetchCombi);
+        actions.appendChild(btnPushCombi);
+        bar.appendChild(actions);
+
+        this.updateCombiBarUI();
+    }
+
+    updateCombiBarUI() {
+        if (typeof document === 'undefined') return;
+        const bar = document.getElementById('combi-context-bar');
+        if (!bar) return;
+        const isCombi = this.synthTimbralMode === 'combi';
+        if (bar.style) {
+            bar.style.display = isCombi ? 'flex' : 'none';
+        }
+        if (!isCombi) return;
+
+        const badge = bar.querySelector ? bar.querySelector('#combi-slot-badge') : document.getElementById('combi-slot-badge');
+        if (badge) {
+            badge.textContent = `C${String(this.combiState.combi || 0).padStart(2, '0')}`;
+        }
+        if (typeof COMBI_PARAMETERS !== 'undefined') {
+            for (const def of COMBI_PARAMETERS) {
+                const el = (bar.querySelector && bar.querySelector(`#combi-ctrl-${def.field}`)) ||
+                    document.getElementById(`combi-ctrl-${def.field}`);
+                if (!el) continue;
+                const raw = this.combiState[def.field] ?? def.defaultVal;
+                const off = (!def.values && def.field !== 'splitNote') ? (def.offset || 0) : 0;
+                el.value = String(raw + off);
+            }
+        }
     }
 
     updateCopyPartButtonUI() {
@@ -1620,7 +1815,7 @@ class App {
                 stopLeavePropagation: true,
                 onDragOver: (e) => {
                     const active = this._activeMemoryDrag;
-                    if (!active || active.kind !== 'part' || active.slot === slot || this.synthTimbralMode !== 'bitimbral') {
+                    if (!active || active.kind !== 'part' || active.slot === slot || this.synthTimbralMode === 'monotimbral') {
                         return;
                     }
                     e.preventDefault();
@@ -1633,7 +1828,7 @@ class App {
                 },
                 onDrop: (e) => {
                     const data = this._parseDragPayload(e);
-                    if (!data || data.kind !== 'part' || data.slot === slot || this.synthTimbralMode !== 'bitimbral') {
+                    if (!data || data.kind !== 'part' || data.slot === slot || this.synthTimbralMode === 'monotimbral') {
                         return;
                     }
                     e.preventDefault();
@@ -1654,7 +1849,7 @@ class App {
         this._bindDragTarget(editorGrid, {
             onDragOver: (e) => {
                 const active = this._activeMemoryDrag;
-                if (!active || active.kind !== 'part' || this.synthTimbralMode !== 'bitimbral' || this.activeSlot === active.slot) {
+                if (!active || active.kind !== 'part' || this.synthTimbralMode === 'monotimbral' || this.activeSlot === active.slot) {
                     return;
                 }
                 e.preventDefault();
@@ -1667,7 +1862,7 @@ class App {
             },
             onDrop: (e) => {
                 const data = this._parseDragPayload(e);
-                if (!data || data.kind !== 'part' || this.synthTimbralMode !== 'bitimbral' || this.activeSlot === data.slot) {
+                if (!data || data.kind !== 'part' || this.synthTimbralMode === 'monotimbral' || this.activeSlot === data.slot) {
                     return;
                 }
                 e.preventDefault();
@@ -2057,10 +2252,21 @@ class App {
                 this.showNotification(`Fetch timed out: No response from MM2 on ${portName}. Check MIDI cable connections.`, 'warning');
                 return;
             }
-            this.setTimbralMode(this._modeNameFromSystemMode(activeRam.systemMode));
-            this._applyActiveRamPart(0, activeRam.partA, 'Fetch');
-            if (probe === 'load' && activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
-                this._applyActiveRamPart(1, activeRam.partB, 'Fetch');
+            if (activeRam.systemMode === SYSTEM_MODE_COMBI && activeRam.combi) {
+                if (probe === 'load') {
+                    this._applyCombiObject(activeRam.combi);
+                } else {
+                    this.combiState = { combi: activeRam.combi.combi, ...activeRam.combi.common };
+                    this.setTimbralMode('combi');
+                    this._applyActiveRamPart(0, activeRam.partA, 'Fetch');
+                    this.updateCombiBarUI();
+                }
+            } else {
+                this.setTimbralMode(this._modeNameFromSystemMode(activeRam.systemMode));
+                this._applyActiveRamPart(0, activeRam.partA, 'Fetch');
+                if (probe === 'load' && activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
+                    this._applyActiveRamPart(1, activeRam.partB, 'Fetch');
+                }
             }
             this.showNotification('Loaded MM2 hardware patch', 'success');
             if (this._enableLiveSyncOnFetch) {
@@ -3355,6 +3561,30 @@ class App {
             this.showNotification('No MIDI Output port selected.', 'error');
             return;
         }
+        if (this._canUseV31SysEx() && this.synthTimbralMode === 'combi' && typeof this.midi.sendCombiState === 'function') {
+            (async () => {
+                try {
+                    const res = await this.midi.sendCombiState({
+                        combi: this.combiState ? this.combiState.combi : 0,
+                        common: this.combiState || {},
+                        partA: this.timbreA,
+                        partB: this.timbreB
+                    });
+                    if (!res || !res.ok) {
+                        this.updateSyncStatus('modified');
+                        this.showNotification(`Push failed for COMBI (${res ? res.name : 'ERROR'}).`, 'warning');
+                        return;
+                    }
+                    this.originalSnapshotA = this.timbreA.clone();
+                    this.originalSnapshotB = this.timbreB.clone();
+                    this.updateSyncStatus(this.syncIdleStatus);
+                    this.showNotification('Successfully pushed COMBI to MicroMonsta 2!', 'success');
+                } catch (err) {
+                    this.showNotification('Failed to push COMBI: ' + err.message, 'error');
+                }
+            })();
+            return;
+        }
         if (this._canUseV31SysEx() && typeof this.midi.sendAddressedProgram === 'function') {
             (async () => {
                 try {
@@ -3762,6 +3992,15 @@ class App {
         this.updateTimbralModeUI();
     }
 
+    applyRemoteCombiState(combiState) {
+        if (!combiState) return;
+        this.combiState = { ...this.combiState, ...combiState };
+        if (this.midi && combiState.combiMode !== undefined) {
+            this.midi.hardwareCombiMode = combiState.combiMode;
+        }
+        this.updateCombiBarUI();
+    }
+
     applyRemoteHardwareStatus(responsive) {
         if (this.midi) {
             this.midi.applyRemoteHardwareStatus(responsive);
@@ -3821,6 +4060,13 @@ class App {
         if (state.mode) {
             this.synthTimbralMode = state.mode;
             this.updateTimbralModeUI();
+        }
+        if (state.combiState) {
+            this.combiState = { ...this.combiState, ...state.combiState };
+            if (this.midi && state.combiState.combiMode !== undefined) {
+                this.midi.hardwareCombiMode = state.combiState.combiMode;
+            }
+            this.updateCombiBarUI();
         }
         if (state.timbreA) {
             const bytesA = (state.timbreA instanceof Uint8Array) ? state.timbreA : new Uint8Array(state.timbreA);

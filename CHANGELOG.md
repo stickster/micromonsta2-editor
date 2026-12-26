@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **COMBI:** Add v3.1 `0x05`/`0x45` protocol, NRPN `1024-1034`, MPE routing, and Editor COMBI bar.
 - **Sync:** Wire v3.1 handshake, `0x19` panel sync, `0x49`/`0x04` RAM transfers, and feedback UI.
 - **MIDI:** Add v3.1 handshake, `0x49`/`0x09`/`0x19` state, and `0x44`/`0x04` addressed I/O.
 - **SysEx:** Add v3.1 parsers and encoders for `0x04`, `0x23`, `0x05`, `0x24`, `0x09`, and `0x19`.

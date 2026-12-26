@@ -562,6 +562,30 @@ const {
 // Map from parameter key to its parameter definition object
 const PARAM_MAP = new Map();
 const NRPN_TO_PARAM = new Map();
+
+const COMBI_PARAMETERS = [
+    { key: 'COMBI_MODE', field: 'combiMode', label: 'Mode', nrpn: 1024, min: 0, max: 3, defaultVal: 1, values: ['Only A', 'Multi A+B', 'Stack A+B', 'Split A+B'] },
+    { key: 'COMBI_SPLIT_NOTE', field: 'splitNote', label: 'Split Note', nrpn: 1025, min: 12, max: 127, defaultVal: 60 },
+    { key: 'COMBI_MIX_A', field: 'mixA', label: 'Mix A', nrpn: 1026, min: 40, max: 88, offset: -64, defaultVal: 64 },
+    { key: 'COMBI_MIX_B', field: 'mixB', label: 'Mix B', nrpn: 1027, min: 40, max: 88, offset: -64, defaultVal: 64 },
+    { key: 'COMBI_TEMPO', field: 'tempo', label: 'Tempo', nrpn: 1028, min: 0, max: 255, offset: 40, long: true, defaultVal: 80 },
+    { key: 'COMBI_TRANSPOSE_A', field: 'transposeA', label: 'Trans A', nrpn: 1029, min: 62, max: 66, offset: -64, defaultVal: 64 },
+    { key: 'COMBI_TRANSPOSE_B', field: 'transposeB', label: 'Trans B', nrpn: 1030, min: 62, max: 66, offset: -64, defaultVal: 64 },
+    { key: 'COMBI_PB_ASSIGN', field: 'pbAssign', label: 'Pitch Bend', nrpn: 1031, min: 0, max: 2, defaultVal: 0, values: ['A+B', 'A', 'B'] },
+    { key: 'COMBI_MW_ASSIGN', field: 'mwAssign', label: 'Mod Wheel', nrpn: 1032, min: 0, max: 2, defaultVal: 0, values: ['A+B', 'A', 'B'] },
+    { key: 'COMBI_AT_ASSIGN', field: 'atAssign', label: 'Aftertouch', nrpn: 1033, min: 0, max: 2, defaultVal: 0, values: ['A+B', 'A', 'B'] },
+    { key: 'COMBI_SUS_ASSIGN', field: 'susAssign', label: 'Sustain', nrpn: 1034, min: 0, max: 2, defaultVal: 0, values: ['A+B', 'A', 'B'] }
+];
+
+const COMBI_PARAM_MAP = new Map();
+const COMBI_NRPN_TO_PARAM = new Map();
+const INIT_COMBI_COMMON = {};
+for (const cDef of COMBI_PARAMETERS) {
+    COMBI_PARAM_MAP.set(cDef.key, cDef);
+    COMBI_PARAM_MAP.set(cDef.field, cDef);
+    COMBI_NRPN_TO_PARAM.set(cDef.nrpn, cDef);
+    INIT_COMBI_COMMON[cDef.field] = cDef.defaultVal;
+}
 for (const p of MM2_PARAMETERS) {
     PARAM_MAP.set(p.key, p);
     if (p.nrpn !== undefined) {

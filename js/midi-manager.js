@@ -29,6 +29,7 @@ class MidiManager {
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
         this.hardwareBaseChannel = null; // null: unknown/unqueried, 0..15: channel from 0x08 SYSTEM dump
         this.hardwareSystemMode = null; // null | 0 (Mono) | 1 (Bitimbral) | 2 (COMBI)
+        this.hardwareCombiMode = null; // null | 0 (Only A) | 1 (Multi A+B) | 2 (Stack A+B) | 3 (Split A+B)
         this.hardwareMidiFeedback = null; // null | 0 (Off) | 1 (CC) | 2 (NRPN) | 3 (NRPN + SysEx)
         this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
@@ -514,6 +515,7 @@ class MidiManager {
         this.hardwareResponsive = null;
         this.hardwareBaseChannel = null;
         this.hardwareSystemMode = null;
+        this.hardwareCombiMode = null;
         this.hardwareMidiFeedback = null;
         this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
@@ -835,6 +837,11 @@ class MidiManager {
             return true;
         }
 
+        // MPE single-zone Stack/Split COMBI mode: direct non-NRPN CCs on Ch 16 do not edit Part B
+        if (this.baseChannel === 15 && channel === 15 && this.hardwareSystemMode === SYSTEM_MODE_COMBI && this.hardwareCombiMode >= 2) {
+            return false;
+        }
+
         const ccDef = MM2_CC_MAP.get(ccNum);
         if (!ccDef) return false;
 
@@ -1056,10 +1063,41 @@ class MidiManager {
         const activeState = await this._enqueueSysExQuery(SYSEX_QUERY_ACTIVE_RAM, CMD_ACTIVE_RAM, timeoutMs);
         if (activeState) {
             this.hardwareSystemMode = activeState.systemMode;
+            if (activeState.combi && activeState.combi.common) {
+                this.hardwareCombiMode = activeState.combi.common.combiMode;
+            }
             this.markHardwareResponsive(true);
             this._markV31Detected();
         }
         return activeState;
+    }
+
+    /**
+     * Queries complete COMBI RAM block (438 bytes) via v3.1 command 0x45 -> 0x05 + STATUS.
+     */
+    async queryCombiState(timeoutMs = 800) {
+        if (this.isUnsupportedFirmware) return null;
+        const combi = await this._enqueueSysExQuery(SYSEX_QUERY_COMBI, CMD_LOAD_COMBI, timeoutMs);
+        if (combi) {
+            this.hardwareCombiMode = combi.common.combiMode;
+            this.markHardwareResponsive(true);
+            this._markV31Detected();
+        }
+        return combi;
+    }
+
+    /**
+     * Sends a complete 438-byte COMBI RAM dump (0x05 C) and awaits 0x0F STATUS.
+     */
+    async sendCombiState(combiObj, { timeoutMs = 800, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (!this.outPort) {
+            throw new Error('No MIDI Output port selected');
+        }
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
+        const sysex = encodeCombiSysEx(combiObj, CMD_LOAD_COMBI);
+        return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
     }
 
     /**
@@ -1218,9 +1256,26 @@ class MidiManager {
                 this._pendingQuery.replyData = activeRam;
             } else {
                 this.hardwareSystemMode = activeRam.systemMode;
+                if (activeRam.combi && activeRam.combi.common) {
+                    this.hardwareCombiMode = activeRam.combi.common.combiMode;
+                }
                 this.markHardwareResponsive(true);
                 this._markV31Detected();
                 this.emit('panel-state-received', activeRam);
+            }
+            return;
+        }
+
+        const combiDump = parseCombiSysEx(data);
+        if (combiDump && combiDump.cmd === CMD_LOAD_COMBI) {
+            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_LOAD_COMBI) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = combiDump;
+            } else {
+                this.hardwareCombiMode = combiDump.common.combiMode;
+                this.markHardwareResponsive(true);
+                this._markV31Detected();
+                this.emit('combi-received', combiDump);
             }
             return;
         }
@@ -1314,6 +1369,34 @@ class MidiManager {
         }
         if (this.isUnsupportedFirmware) return;
         const nrpnNum = (state.msb << 7) | state.lsb;
+        const chA = this.baseChannel === 15 ? 0 : (Number(this.baseChannel) || 0);
+
+        // COMBI NRPNs (1024..1034) arrive only on Layer A's channel
+        const combiDef = (typeof COMBI_NRPN_TO_PARAM !== 'undefined') ? COMBI_NRPN_TO_PARAM.get(nrpnNum) : null;
+        if (combiDef) {
+            if (channel !== chA) return;
+            let raw;
+            if (combiDef.long) {
+                if (!isLsb) return;
+                raw = (state.dataMsb << 7) | (dataLsb & 127);
+            } else {
+                if (isLsb) return;
+                raw = state.dataMsb;
+            }
+            const clamped = clamp(raw, combiDef.min, combiDef.max);
+            if (combiDef.field === 'combiMode') {
+                this.hardwareCombiMode = clamped;
+            }
+            this.markHardwareResponsive(true);
+            this.emit('combi-parameter-received', {
+                key: combiDef.key,
+                field: combiDef.field,
+                value: clamped,
+                nrpn: nrpnNum
+            });
+            return;
+        }
+
         const paramDef = NRPN_TO_PARAM.get(nrpnNum);
         if (!paramDef) return;
 
@@ -1435,6 +1518,24 @@ class MidiManager {
         const chA = this.baseChannel === 15 ? 0 : (Number(this.baseChannel) || 0);
         const msg = MidiManager.buildNRPN7(chA, nrpnNum, value);
         return this._sendMidi(msg, { type: 'nrpn-system', nrpn: nrpnNum, value, bytes: msg }, 'SYSTEM NRPN');
+    }
+
+    /**
+     * Sends a COMBI common parameter (NRPN 1024..1034) on Layer A's channel.
+     */
+    sendCombiParameter(keyOrField, value, force = false) {
+        if (!this.outPort || (!this.liveSync && !force) || this.isUnsupportedFirmware) return false;
+        const def = typeof COMBI_PARAM_MAP !== 'undefined' ? COMBI_PARAM_MAP.get(keyOrField) : null;
+        if (!def) return false;
+        const chA = this.baseChannel === 15 ? 0 : (Number(this.baseChannel) || 0);
+        const clamped = clamp(Math.round(value), def.min, def.max);
+        if (def.field === 'combiMode') {
+            this.hardwareCombiMode = clamped;
+        }
+        const msg = def.long
+            ? MidiManager.buildNRPN14(chA, def.nrpn, clamped)
+            : MidiManager.buildNRPN7(chA, def.nrpn, clamped);
+        return this._sendMidi(msg, { type: 'nrpn-combi', key: def.key, field: def.field, value: clamped, bytes: msg }, 'COMBI NRPN');
     }
 
     /**

@@ -331,6 +331,9 @@ class TabSyncManager {
             case 'TIMBRAL_MODE_CHANGED':
                 app?.applyRemoteTimbralMode?.(data.mode);
                 break;
+            case 'COMBI_STATE_CHANGED':
+                app?.applyRemoteCombiState?.(data.combiState);
+                break;
             case 'HARDWARE_STATUS':
                 app?.applyRemoteHardwareStatus?.(data.responsive);
                 break;

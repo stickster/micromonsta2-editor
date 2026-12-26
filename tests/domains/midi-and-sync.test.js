@@ -2829,4 +2829,138 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [83] COMBI 0x05/0x45 Protocol, NRPN 1024-1034, MPE Rules, and Bar UI ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const combiBar = document.createElement('div');
+        combiBar.id = 'combi-context-bar';
+        combiBar.style = { display: 'none' };
+        const regIds = [['combi-context-bar', combiBar]];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            const app = new App();
+            if (app.tabSync) {
+                app.tabSync.destroy();
+                app.tabSync = null;
+            }
+            app.midi.saveSettings = () => { };
+            app.showNotification = () => { };
+            app.midi.baseChannel = 11;
+            app.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 0, label: '3.1.0' });
+
+            const sentMsgs = [];
+            const progA = new MM2Program();
+            progA.name = 'CMB A';
+            const progB = new MM2Program();
+            progB.name = 'CMB B';
+            const mockCombi = {
+                combi: 22,
+                common: { combiMode: 3, splitNote: 64, mixA: 60, mixB: 68, tempo: 140, transposeA: 63, transposeB: 65, pbAssign: 1, mwAssign: 2, atAssign: 0, susAssign: 1 },
+                partA: progA,
+                partB: progB
+            };
+            const sendStatus = (code) => {
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+            app.midi.inPort = { id: 'c-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = {
+                id: 'c-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    sentMsgs.push(new Uint8Array(bytes));
+                    if (bytes[0] === 0xF0) {
+                        const cmd = bytes[6];
+                        setTimeout(() => {
+                            if (cmd === CMD_QUERY_COMBI) {
+                                app.midi.handleCompleteSysEx(encodeCombiSysEx(mockCombi, CMD_LOAD_COMBI));
+                                sendStatus(STATUS_OK);
+                            } else if (cmd === CMD_QUERY_SYSTEM) {
+                                const sysMsg = new Uint8Array(SYSEX_SYSTEM_LEN);
+                                sysMsg.set(SYSEX_HEADER, 0);
+                                sysMsg[6] = CMD_SYSTEM_DUMP;
+                                sysMsg[7] = SYSEX_V3_1_FW_ID;
+                                sysMsg[8] = SYSTEM_MODE_COMBI;
+                                sysMsg[9] = 11;
+                                sysMsg[10] = 3;
+                                sysMsg[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+                                app.midi.handleCompleteSysEx(sysMsg);
+                                sendStatus(STATUS_OK);
+                            } else if (cmd === CMD_LOAD_COMBI) {
+                                sendStatus(STATUS_OK);
+                            }
+                        }, 3);
+                    }
+                }
+            };
+
+            app.buildCombiContextBar();
+            assertEqual(combiBar.style.display, 'none', 'COMBI bar hidden when not in combi mode');
+
+            // 1. Fetch COMBI via 0x45 -> 0x05 populates bar, state, and Part A/B
+            const btnFetchCombi = combiBar.querySelector('#btn-combi-fetch');
+            assert(!!btnFetchCombi, 'COMBI bar builds Fetch Combi button');
+            await btnFetchCombi.onclick();
+            assertEqual(app.synthTimbralMode, 'combi', '0x05 fetch switches app to combi mode');
+            assertEqual(combiBar.style.display, 'flex', 'COMBI bar becomes visible in combi mode');
+            assertEqual(combiBar.querySelector('#combi-slot-badge').textContent, 'C22', 'COMBI badge shows C22');
+            assertEqual(app.combiState.splitNote, 64, 'COMBI state captures Split Note');
+            assertEqual(app.combiState.tempo, 140, 'COMBI state captures 14-bit Tempo');
+            assertEqual(app.timbreA.name, 'CMB A', 'COMBI loads Part A');
+            assertEqual(app.timbreB.name, 'CMB B', 'COMBI loads Part B');
+            assertEqual(app.hasUnsavedChanges(), false, 'Freshly loaded COMBI has no unsaved changes');
+            app.timbreB.setValue('FILTER_RESO', 80);
+            assertEqual(app.hasUnsavedChanges(), true, 'Part B edits flag unsaved changes in COMBI mode');
+            app.timbreB.setValue('FILTER_RESO', 0);
+
+            // 2. Editing COMBI bar sends NRPN 1024..1034 on Layer A channel (11)
+            app.midi.liveSync = true;
+            sentMsgs.length = 0;
+            const tempoInput = combiBar.querySelector('#combi-ctrl-tempo');
+            tempoInput.value = '200'; // 200 BPM -> raw 160 -> MSB 1, LSB 32
+            tempoInput.onchange();
+            assertEqual(app.combiState.tempo, 160, 'Tempo input converts BPM display to raw 160');
+            assertEqual(sentMsgs.length, 1, 'Live Sync sends 8-bit COMBI tempo NRPN');
+            assertEqual(sentMsgs[0][0], 0xB0 | 11, 'COMBI NRPN sent on Layer A channel 11');
+            assertEqual(sentMsgs[0][2], 8, 'COMBI NRPN MSB = 8 (1024..1034)');
+            assertEqual(sentMsgs[0][5], 4, 'COMBI_TEMPO NRPN LSB = 4 (1028)');
+            assertEqual(sentMsgs[0][8], 1, 'COMBI_TEMPO Data MSB = 1');
+            assertEqual(sentMsgs[0][11], 32, 'COMBI_TEMPO Data LSB = 32');
+
+            // 3. Incoming COMBI NRPN updates bar only on Layer A channel (ignores Part B channel 12)
+            for (const pkt of [[0xB0 | 12, 99, 8], [0xB0 | 12, 98, 2], [0xB0 | 12, 6, 48]]) {
+                app.midi.onMidiMessage({ data: new Uint8Array(pkt) });
+            }
+            assertEqual(app.combiState.mixA, 60, 'COMBI NRPN on Part B channel is ignored');
+            for (const pkt of [[0xB0 | 11, 99, 8], [0xB0 | 11, 98, 2], [0xB0 | 11, 6, 70]]) {
+                app.midi.onMidiMessage({ data: new Uint8Array(pkt) });
+            }
+            assertEqual(app.combiState.mixA, 70, 'COMBI NRPN on Layer A channel updates mixA');
+
+            // 4. MPE Stack/Split single-zone Part B ignores direct CCs on Ch 16 but accepts NRPN on Ch 16
+            const rxEvents = [];
+            app.midi.on('parameter-received', (e) => rxEvents.push(e));
+            app.midi.baseChannel = 15; // MPE
+            app.midi.hardwareSystemMode = SYSTEM_MODE_COMBI;
+            app.midi.hardwareCombiMode = 3; // Split A+B (single-zone MPE)
+            app.midi.onMidiMessage({ data: new Uint8Array([0xBF, 71, 90]) }); // direct CC 71 FILTER_RESO on Ch 16
+            assertEqual(rxEvents.length, 0, 'MPE Split/Stack ignores direct CC on Ch 16 for Part B');
+            app.midi.onMidiMessage({ data: new Uint8Array([0xBF, 99, 0]) });
+            app.midi.onMidiMessage({ data: new Uint8Array([0xBF, 98, 44]) });
+            app.midi.onMidiMessage({ data: new Uint8Array([0xBF, 6, 90]) });
+            assertEqual(rxEvents.length, 1, 'MPE Split/Stack accepts NRPN on Ch 16 for Part B');
+            assertEqual(rxEvents[0].slot, 1, 'MPE Ch 16 NRPN targets Part B');
+
+            // 5. pushAllPartsToHardware in COMBI mode sends 0x05
+            app.midi.baseChannel = 11;
+            sentMsgs.length = 0;
+            app.pushAllPartsToHardware();
+            await wait(25);
+            const sent05 = sentMsgs.find(m => m[0] === 0xF0 && m[6] === CMD_LOAD_COMBI);
+            assert(!!sent05 && sent05.length === SYSEX_COMBI_LEN, 'pushAllPartsToHardware sends 438-byte 0x05 in COMBI mode');
+            assertEqual(sent05[7], 22, '0x05 push preserves COMBI number C22');
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });
