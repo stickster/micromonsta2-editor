@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Brand and SEO:** Rebrand application to MonstaMate and sync JSON-LD metadata.
 - **Docs and SEO:** Expand `sitemap.xml` and link guide, comparison, and FAQ pages.
+- **Settings:** Move About card to the top of the left Settings column.
 
 ---
 
