@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Tests:** Add `--domain` filter and `--list` support to CLI test runner.
 - **Docs:** Add reference and codebase map repo skill to save tokens.
 - **UI:** Oscillator pane tweaks.
 - **Wavetables:** Make all 33 slices clickable in waterfall view.

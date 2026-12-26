@@ -181,12 +181,37 @@ if (typeof document === 'undefined') {
  */
 const MM2TestRunner = {
     _suites: [],
+    _currentDomainSlug: null,
 
     register(domainName, suiteFn) {
-        this._suites.push({ domainName, suiteFn });
+        this._suites.push({ domainName, suiteFn, slug: this._currentDomainSlug || null });
     },
 
-    async runAll(logger = console.log) {
+    /** Normalize a domain filter string to match suite slugs or display names. */
+    normalizeDomainFilter(filter) {
+        return String(filter || '')
+            .trim()
+            .toLowerCase()
+            .replace(/^.*tests\/domains\//, '')
+            .replace(/\.test\.js$/, '');
+    },
+
+    /** Return suites matching any domain filter, or all suites when unfiltered. */
+    filterSuites(suites, domains = []) {
+        const filters = (domains || []).map((d) => this.normalizeDomainFilter(d)).filter(Boolean);
+        if (filters.length === 0) return suites;
+        const matched = suites.filter((suite) => {
+            const slug = (suite.slug || '').toLowerCase();
+            const name = (suite.domainName || '').toLowerCase();
+            return filters.some((f) => slug === f || slug.includes(f) || name.includes(f));
+        });
+        if (matched.length === 0) {
+            throw new Error(`No test domains matched filter: ${filters.join(', ')}`);
+        }
+        return matched;
+    },
+
+    async runAll(logger = console.log, options = {}) {
         let passed = 0;
         let failed = 0;
 
@@ -226,7 +251,8 @@ const MM2TestRunner = {
         }
 
         const ctx = { assert, assertEqual, logger, runSection };
-        for (const { suiteFn } of this._suites) {
+        const suitesToRun = this.filterSuites(this._suites, options.domains);
+        for (const { suiteFn } of suitesToRun) {
             await suiteFn(ctx);
         }
 

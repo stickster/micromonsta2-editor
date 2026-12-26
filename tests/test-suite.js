@@ -5,6 +5,6 @@
  * (defined in tests/test-helpers.js).
  */
 
-async function runAllTests(logger = console.log) {
-    return MM2TestRunner.runAll(logger);
+async function runAllTests(logger = console.log, options = {}) {
+    return MM2TestRunner.runAll(logger, options);
 }

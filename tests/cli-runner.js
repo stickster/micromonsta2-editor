@@ -39,13 +39,75 @@ const scriptFiles = [
     'tests/test-suite.js'
 ];
 
+/**
+ * Parse CLI flags for domain filtering, listing, and help output.
+ */
+function parseCliArgs(argv) {
+    const domains = [];
+    let listOnly = false;
+    let showHelp = false;
+
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        if (arg === '--list') {
+            listOnly = true;
+        } else if (arg === '--help' || arg === '-h') {
+            showHelp = true;
+        } else if (arg === '--domain' || arg === '-d') {
+            const next = argv[i + 1];
+            if (!next || next.startsWith('-')) {
+                throw new Error(`Missing value after ${arg}`);
+            }
+            domains.push(...next.split(',').filter(Boolean));
+            i++;
+        } else if (arg.startsWith('--domain=')) {
+            const val = arg.slice('--domain='.length);
+            if (!val) throw new Error('Missing value after --domain=');
+            domains.push(...val.split(',').filter(Boolean));
+        } else {
+            throw new Error(`Unknown argument: ${arg}`);
+        }
+    }
+
+    return { domains, listOnly, showHelp };
+}
+
+let cliOptions;
+try {
+    cliOptions = parseCliArgs(process.argv.slice(2));
+} catch (err) {
+    console.error(`${err.message}\nUsage: node tests/cli-runner.js [--domain <name>] [--list]`);
+    process.exit(1);
+}
+
+if (cliOptions.showHelp) {
+    console.log('Usage: node tests/cli-runner.js [--domain <name>] [--list]');
+    console.log('  --domain, -d <name>  Run matching test domain(s); repeatable or comma-separated.');
+    console.log('  --list               List registered test domain slugs and names.');
+    process.exit(0);
+}
+
 for (const relPath of scriptFiles) {
+    const isDomainFile = relPath.startsWith('tests/domains/') && relPath.endsWith('.test.js');
+    if (typeof MM2TestRunner !== 'undefined') {
+        MM2TestRunner._currentDomainSlug = isDomainFile ? path.basename(relPath, '.test.js') : null;
+    }
     const fullPath = path.join(rootDir, relPath);
     const code = fs.readFileSync(fullPath, 'utf8');
     vm.runInThisContext(code, { filename: fullPath });
 }
+if (typeof MM2TestRunner !== 'undefined') {
+    MM2TestRunner._currentDomainSlug = null;
+}
 
-runAllTests(console.log).then(({ passed, failed }) => {
+if (cliOptions.listOnly) {
+    for (const suite of MM2TestRunner._suites) {
+        console.log(`${suite.slug || '-'} : ${suite.domainName}`);
+    }
+    process.exit(0);
+}
+
+runAllTests(console.log, { domains: cliOptions.domains }).then(({ passed, failed }) => {
     if (failed > 0) {
         console.error(`Tests failed with ${failed} errors.`);
         process.exit(1);

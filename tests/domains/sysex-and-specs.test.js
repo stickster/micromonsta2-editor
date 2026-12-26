@@ -380,4 +380,28 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         assertEqual(MM2_CC_MAP.get(89).directClamp, true, 'CC 89 FILTER_TRACKING uses direct clamp');
     });
 
+    await runSection('\n--- [52] Test Runner Domain Filter Tests ---', async () => {
+        const mockSuites = [
+            { slug: 'midi-and-sync', domainName: 'MIDI, Hardware Sync and Connection Lifecycle', suiteFn: () => {} },
+            { slug: 'wavetable', domainName: 'Wavetable Engine and Library', suiteFn: () => {} },
+            { slug: 'tab-sync', domainName: 'Cross-Tab Synchronization', suiteFn: () => {} }
+        ];
+        assertEqual(MM2TestRunner.filterSuites(mockSuites, []).length, 3, 'Empty filter returns all suites');
+        const bySlug = MM2TestRunner.filterSuites(mockSuites, ['midi-and-sync']);
+        assertEqual(bySlug.length, 1, 'Matches exact domain slug');
+        assertEqual(bySlug[0].slug, 'midi-and-sync', 'Selects matching slug suite');
+        const byPath = MM2TestRunner.filterSuites(mockSuites, ['tests/domains/wavetable.test.js']);
+        assertEqual(byPath.length, 1, 'Normalizes domain path filters');
+        assertEqual(byPath[0].slug, 'wavetable', 'Selects wavetable from path filter');
+        const byName = MM2TestRunner.filterSuites(mockSuites, ['cross-tab', 'wavetable']);
+        assertEqual(byName.length, 2, 'Supports multiple case-insensitive name/slug filters');
+        let threw = false;
+        try {
+            MM2TestRunner.filterSuites(mockSuites, ['nonexistent-domain']);
+        } catch (err) {
+            threw = /No test domains matched/.test(err.message);
+        }
+        assert(threw, 'Throws descriptive error when no domains match');
+    });
+
 });
