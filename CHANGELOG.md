@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Match ADSR envelope handle styling to filter cutoff handle.
 - **UI:** Simplify Part A/B button labels and tooltips.
 - **UI:** Match disabled Chord control opacity to inactive Modulation Matrix rows.
+- **Editor:** Clear Compare diff highlights and refresh sync badge when Live Sync is active.
 
 ---
 

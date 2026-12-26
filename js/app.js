@@ -238,7 +238,7 @@ class App {
 
     updateCompareDiffUI() {
         const isLive = !!(this.midi && this.midi.liveSync && this.isConnectionGood);
-        const diffs = this.getModifiedParameters(this.activeSlot);
+        const diffs = isLive ? [] : this.getModifiedParameters(this.activeSlot);
         const modifiedKeys = new Set(diffs.map(d => d.key));
 
         if (typeof document !== 'undefined') {
@@ -246,7 +246,7 @@ class App {
                 document.querySelectorAll('.editor-grid [data-param], #prog-tempo-container [data-param]').forEach(el => {
                     const key = el.getAttribute('data-param');
                     if (el.classList) {
-                        el.classList.toggle('is-modified-param', !this.isComparing && modifiedKeys.has(key));
+                        el.classList.toggle('is-modified-param', !isLive && !this.isComparing && modifiedKeys.has(key));
                     }
                 });
             }
@@ -1713,10 +1713,9 @@ class App {
             btnCompare.disabled = isLive;
             if (isLive) {
                 btnCompare.title = 'Compare disabled while Live Sync is active';
-            } else {
-                this.updateCompareDiffUI();
             }
         }
+        this.updateCompareDiffUI();
     }
 
     toggleCompare(forceState) { return this.historyManager.toggleCompare(forceState); }
@@ -3368,6 +3367,9 @@ class App {
             this.midi.saveSettings();
         }
         this.updateLiveSyncUI();
+        if (isEnabled && this.isConnectionGood) {
+            this.updateSyncStatus(this.syncIdleStatus);
+        }
         if (broadcast && this.tabSync) {
             this.tabSync.broadcast('LIVE_SYNC_CHANGED', { liveSync: isEnabled });
         }

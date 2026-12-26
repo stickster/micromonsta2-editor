@@ -582,6 +582,19 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
         mockCompare.id = 'btn-prog-compare';
         mockCompare.textContent = 'Compare: Off';
         document.registerMockElement('btn-prog-compare', mockCompare);
+        const mockBadge = document.createElement('div');
+        mockBadge.id = 'editor-sync-badge';
+        document.registerMockElement('editor-sync-badge', mockBadge);
+
+        const cutoffWrap = document.createElement('div');
+        cutoffWrap.setAttribute('data-param', 'FILTER_FREQ');
+        const origQSA = document.querySelectorAll;
+        document.querySelectorAll = (sel) => {
+            if (sel === '.editor-grid [data-param], #prog-tempo-container [data-param]') {
+                return [cutoffWrap];
+            }
+            return [];
+        };
 
         try {
             assertEqual(diffApp.getModifiedParameters(0).length, 0, 'No modified parameters initially');
@@ -590,6 +603,7 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
 
             diffApp.onParameterChanged('FILTER_FREQ', 120, { isFinal: true });
             diffApp.onParameterChanged('FILTER_RESO', 55, { isFinal: true });
+            assert(cutoffWrap.classList.contains('is-modified-param'), 'Offline edit highlights modified control');
             const diffs = diffApp.getModifiedParameters(0);
             assertEqual(diffs.length, 2, 'Tracks 2 modified parameters against snapshot');
             assert(mockCompare.title.includes('2 changes'), 'Compare tooltip shows count of changed parameters');
@@ -599,12 +613,36 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
             diffApp.toggleCompare(true);
             assertEqual(diffApp.getModifiedParameters(0).length, 2, 'Compare diff preserves modified parameter count while previewing original');
             diffApp.toggleCompare(false);
+
+            // Enabling Live Sync suppresses Compare highlights/diff behavior while streaming NRPN
+            const sentNrpn = [];
+            diffApp.midi.inPort = { id: 'in-1', name: 'MicroMonsta 2' };
+            diffApp.midi.outPort = { id: 'out-1', name: 'MicroMonsta 2', send: (m) => sentNrpn.push(Array.from(m)) };
+            diffApp.midi.hardwareResponsive = true;
+            diffApp._setLiveSyncState(true);
+
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Enabling Live Sync clears Compare highlight classes');
+            assertEqual(mockCompare.disabled, true, 'Compare button is disabled when Live Sync is active');
+            assertEqual(mockCompare.title, 'Compare disabled while Live Sync is active', 'Compare tooltip reflects disabled Live Sync state');
+            assertEqual(mockBadge.getAttribute('aria-label'), 'Live Synced', 'Enabling Live Sync updates sync badge to Live Synced');
+
+            diffApp.onParameterChanged('FILTER_FREQ', 90, { isFinal: true });
+            assert(sentNrpn.length > 0, 'Live Sync streams NRPN on parameter edit');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Editing parameters in Live Sync does not add Compare highlight class');
+            assertEqual(mockCompare.title, 'Compare disabled while Live Sync is active', 'Streaming in Live Sync does not overwrite disabled Compare tooltip');
+
+            diffApp._setLiveSyncState(false);
+            diffApp._refreshSyncStatusAfterLiveSyncDisable();
+            diffApp.undo();
             diffApp.undo();
             diffApp.undo();
             assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Undoing all edits clears modified parameters');
             assert(mockCompare.title.includes('no parameter changes'), 'Compare tooltip clears after reverting changes');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Reverting edits clears Compare highlight class');
         } finally {
+            document.querySelectorAll = origQSA;
             document.registerMockElement('btn-prog-compare', null);
+            document.registerMockElement('editor-sync-badge', null);
         }
     });
 
