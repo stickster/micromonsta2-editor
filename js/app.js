@@ -933,14 +933,14 @@ class App {
         if (btnPartA) {
             btnPartA.textContent = isMono ? 'Part A (12V)' : 'Part A (6V)';
             btnPartA.title = isMono
-                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony)'
-                : 'Edit Part A (Layer A: 6-voice polyphony)';
+                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony) • Drag to Memory M1-M4 to store'
+                : 'Edit Part A (Layer A: 6-voice polyphony) • Drag to Memory M1-M4 to store';
         }
 
         if (btnPartB) {
             btnPartB.style.display = isMono ? 'none' : 'inline-block';
             btnPartB.textContent = 'Part B (6V)';
-            btnPartB.title = 'Edit Part B (Layer B: 6-voice polyphony)';
+            btnPartB.title = 'Edit Part B (Layer B: 6-voice polyphony) • Drag to Memory M1-M4 to store';
         }
 
         if (btnCopyOther) {

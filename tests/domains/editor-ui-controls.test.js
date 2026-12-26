@@ -2167,6 +2167,42 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
                 const strippedEntities = dialogHtml.replace(/&(?:copy|middot|amp|mdash|ndash);/g, '');
                 assert(!strippedEntities.includes('&'), 'Shortcuts dialog contains no unescaped ampersands');
             }
+
+            const helpBtnMatch = globalThis.INDEX_HTML.match(/<button[^>]*id="btn-header-help"[\s\S]*?<\/button>/i);
+            assert(!!helpBtnMatch, 'index.html includes #btn-header-help icon button');
+            if (helpBtnMatch) {
+                const helpHtml = helpBtnMatch[0];
+                assert(helpHtml.includes('aria-label="Keyboard Shortcuts (?)"'), 'Header help button sets accessible aria-label');
+                assert(helpHtml.includes('openShortcutsDialog()'), 'Header help button opens shortcuts dialog');
+                assert(helpHtml.includes('<svg') && helpHtml.includes('aria-hidden="true"'), 'Header help button uses decorative SVG icon without text label');
+            }
+
+            assert(
+                globalThis.INDEX_HTML.includes('id="btn-part-a"') &&
+                globalThis.INDEX_HTML.includes('Drag to Memory M1-M4 to store'),
+                'index.html Part A/B tooltips advertise dragging to Memory M1-M4'
+            );
+        }
+
+        // 1c. Part A/B dynamic tooltips advertise dragging to Memory M1-M4
+        {
+            const tipApp = new App();
+            const mockA = document.createElement('button');
+            mockA.id = 'btn-part-a';
+            const mockB = document.createElement('button');
+            mockB.id = 'btn-part-b';
+            document.registerMockElement('btn-part-a', mockA);
+            document.registerMockElement('btn-part-b', mockB);
+            try {
+                tipApp.setTimbralMode('monotimbral');
+                assert(mockA.title.includes('Drag to Memory M1-M4 to store'), 'Monotimbral Part A tooltip explains drag to Memory M1-M4');
+                tipApp.setTimbralMode('bitimbral');
+                assert(mockA.title.includes('Drag to Memory M1-M4 to store'), 'Bitimbral Part A tooltip explains drag to Memory M1-M4');
+                assert(mockB.title.includes('Drag to Memory M1-M4 to store'), 'Bitimbral Part B tooltip explains drag to Memory M1-M4');
+            } finally {
+                document.registerMockElement('btn-part-a', null);
+                document.registerMockElement('btn-part-b', null);
+            }
         }
         if (typeof require !== 'undefined') {
             const fs = require('fs');
