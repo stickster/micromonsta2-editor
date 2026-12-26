@@ -332,6 +332,10 @@ class App {
     _refreshSectionNode(container) {
         if (!container || typeof container.querySelectorAll !== 'function') return;
         container.querySelectorAll('[data-param]').forEach(el => el.refresh && el.refresh());
+        if (container.classList && container.classList.contains('matrix-slot-row') && container.refresh) {
+            container.refresh();
+        }
+        container.querySelectorAll('.matrix-slot-row').forEach(r => r.refresh && r.refresh());
     }
 
     getLeaderStateSnapshot() {
@@ -1921,7 +1925,7 @@ class App {
         if (catSelect) catSelect.value = timbre.category;
 
         // Refresh all controls in editor grid and program bar
-        document.querySelectorAll('.editor-grid [data-param], #prog-tempo-container [data-param]').forEach(el => {
+        document.querySelectorAll('.editor-grid [data-param], #prog-tempo-container [data-param], .editor-grid .matrix-slot-row').forEach(el => {
             if (el.refresh) el.refresh();
         });
 

@@ -681,6 +681,15 @@ main.app-main {
     border-color: var(--border-highlight);
 }
 
+.matrix-slot-row.is-inactive {
+    opacity: 0.5;
+}
+
+.matrix-slot-row.is-inactive:hover,
+.matrix-slot-row.is-inactive:focus-within {
+    opacity: 0.85;
+}
+
 .matrix-slot-row.slot-drop-hover {
     border-color: var(--accent-cyan);
     background: rgba(0, 210, 255, 0.08);

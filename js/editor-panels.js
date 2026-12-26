@@ -720,26 +720,42 @@ class EditorPanelBuilder {
             slotRow.className = 'matrix-slot-row';
             slotRow.setAttribute('data-slot', m);
 
+            const updateSlotActiveState = () => {
+                const prog = typeof timbre === 'function' ? timbre() : timbre;
+                const inactive = !prog ||
+                    prog.getValue(`MTX${m}_SRC`) === 0 ||
+                    prog.getValue(`MTX${m}_DST`) === 0 ||
+                    prog.getValue(`MTX${m}_AMT`) === 128;
+                slotRow.classList.toggle('is-inactive', inactive);
+            };
+            const slotOnChange = (k, v, meta) => {
+                if (onChange) onChange(k, v, meta);
+                updateSlotActiveState();
+            };
+
             const badge = document.createElement('div');
             badge.className = 'matrix-slot-badge';
             badge.textContent = `${m}`;
             badge.title = `Slot ${m} • Drag to copy to another slot`;
 
-            this._wireSlotCopy(badge, slotRow, 'mtx', m, timbre, onChange, () => this.app._refreshSectionNode(slotRow), 'Slot');
+            this._wireSlotCopy(badge, slotRow, 'mtx', m, timbre, onChange, () => {
+                this.app._refreshSectionNode(slotRow);
+                updateSlotActiveState();
+            }, 'Slot');
 
-            const srcSelect = createSelect(`MTX${m}_SRC`, timbre, onChange);
+            const srcSelect = createSelect(`MTX${m}_SRC`, timbre, slotOnChange);
             srcSelect.classList.add('mtx-select-src');
-            this.app.wireMtxFieldDragDrop(srcSelect, 'src', m, timbre, onChange);
+            this.app.wireMtxFieldDragDrop(srcSelect, 'src', m, timbre, slotOnChange);
 
             const arrow = document.createElement('span');
             arrow.className = 'matrix-arrow';
             arrow.textContent = '→';
 
-            const dstSelect = createSelect(`MTX${m}_DST`, timbre, onChange);
+            const dstSelect = createSelect(`MTX${m}_DST`, timbre, slotOnChange);
             dstSelect.classList.add('mtx-select-dst');
-            this.app.wireMtxFieldDragDrop(dstSelect, 'dst', m, timbre, onChange);
+            this.app.wireMtxFieldDragDrop(dstSelect, 'dst', m, timbre, slotOnChange);
 
-            const amtSlider = createBipolarSlider(`MTX${m}_AMT`, timbre, onChange, { label: 'Amt' });
+            const amtSlider = createBipolarSlider(`MTX${m}_AMT`, timbre, slotOnChange, { label: 'Amt' });
 
             const actions = this._createSlotActions({
                 randomTitle: `Smart randomize Slot ${m}`,
@@ -747,11 +763,13 @@ class EditorPanelBuilder {
                 onRandomize: () => {
                     randomizeSection('mtx', m, timbre(), onChange);
                     this.app._refreshSectionNode(slotRow);
+                    updateSlotActiveState();
                     this.app.showNotification(`Randomized Matrix Slot ${m}`, 'info');
                 },
                 onReset: () => {
                     resetSectionToInit('mtx', m, timbre(), onChange);
                     this.app._refreshSectionNode(slotRow);
+                    updateSlotActiveState();
                 }
             });
 
@@ -761,6 +779,8 @@ class EditorPanelBuilder {
             slotRow.appendChild(dstSelect);
             slotRow.appendChild(amtSlider);
             slotRow.appendChild(actions);
+            slotRow.refresh = updateSlotActiveState;
+            updateSlotActiveState();
 
             mtxList.appendChild(slotRow);
         }

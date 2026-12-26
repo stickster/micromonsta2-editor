@@ -2756,4 +2756,36 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         assertEqual(randApp.activeTimbre.getValue('FILTER_FREQ'), 150, 'Undo reverses Randomize completely');
     });
 
+    await runSection('\n--- [81] Modulation Matrix Inactive Row Dimming Tests ---', async () => {
+        const mtxApp = new App();
+        if (mtxApp.tabSync) {
+            mtxApp.tabSync.destroy();
+            mtxApp.tabSync = null;
+        }
+        const mtxCard = mtxApp.panelBuilder._buildMatrixCard(() => mtxApp.activeTimbre, mtxApp.createOnChange());
+        const rows = mtxCard.querySelectorAll('.matrix-slot-row');
+        assertEqual(rows.length, 12, 'Matrix renders 12 slot rows');
+
+        // Default Init patch: Slot 1 has LFO1*Wheel -> Pitch (+8), Slots 2..12 are Off -> Off (0)
+        assert(!rows[0].classList.contains('is-inactive'), 'Active Slot 1 is not dimmed');
+        assert(rows[1].classList.contains('is-inactive'), 'Empty Slot 2 is dimmed with .is-inactive');
+
+        // Zeroing Slot 1 amount marks it inactive; setting non-zero marks it active
+        const amt1 = rows[0].querySelector('[data-param="MTX1_AMT"]');
+        const amtInput1 = amt1.querySelector('input[type="range"]');
+        amtInput1.value = '128';
+        amtInput1.dispatchEvent({ type: 'input' });
+        assert(rows[0].classList.contains('is-inactive'), 'Zeroing Slot 1 amount dims the row');
+
+        amtInput1.value = '160';
+        amtInput1.dispatchEvent({ type: 'input' });
+        assert(!rows[0].classList.contains('is-inactive'), 'Restoring non-zero amount un-dims Slot 1');
+
+        // Setting Src -> Off dims row; restoring Src un-dims row
+        const srcSel1 = rows[0].querySelector('.mtx-select-src').querySelector('select');
+        srcSel1.value = '0';
+        srcSel1.dispatchEvent({ type: 'change' });
+        assert(rows[0].classList.contains('is-inactive'), 'Setting Slot 1 source to Off dims row');
+    });
+
 });
