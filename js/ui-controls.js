@@ -1791,7 +1791,7 @@ function createAdsrHandle(kind, label) {
         'aria-label': label
     });
     const hit = svgEl('circle', { class: 'adsr-handle-hit', cx: 0, cy: 0, r: 8 });
-    const dot = svgEl('circle', { class: 'adsr-handle-dot', cx: 0, cy: 0, r: 3.4 });
+    const dot = svgEl('circle', { class: 'adsr-handle-dot', cx: 0, cy: 0, r: 3 });
     group.appendChild(hit);
     group.appendChild(dot);
     return group;

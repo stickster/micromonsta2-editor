@@ -2901,6 +2901,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             const env1Box = envCard.querySelector('.adsr-graph-card');
             const handles = env1Box.querySelectorAll('.adsr-handle');
             assertEqual(handles.length, 3, 'ADSR visualizer renders 3 interactive handles (Attack, Decay/Sustain, Release/Sustain)');
+            assertEqual(handles[0].querySelector('.adsr-handle-dot').getAttribute('r'), '3', 'ADSR handle dot matches filter handle radius');
             assert(env1Box.querySelector('.adsr-visualizer').classList.contains('is-interactive'), 'ADSR visualizer marks interactive state');
 
             // 2-arg createADSRVisualizer remains read-only and non-throwing
