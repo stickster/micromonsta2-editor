@@ -303,6 +303,44 @@ class WavetableUI {
         }
     }
 
+    _waterfallSliceFromPointer(canvas, e) {
+        const rect = canvas && canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+        if (!rect || rect.height <= 0) return null;
+        const H = canvas.height || 128;
+        const canvasY = ((e.clientY - rect.top) / rect.height) * H;
+        const depth = Math.min(Math.max((H - 18 - canvasY) / (H - 42), 0), 1);
+        return Math.min(MM2_WT_SLICES - 1, Math.max(0, Math.round(depth * (MM2_WT_SLICES - 1))));
+    }
+
+    _wireWaterfallInteraction(canvas, wt, onSelectSlice) {
+        if (!canvas || typeof canvas.addEventListener !== 'function') return;
+        let scrubbing = false;
+
+        const selectFromEvent = (e) => {
+            const sliceIdx = this._waterfallSliceFromPointer(canvas, e);
+            if (sliceIdx === null) return;
+            onSelectSlice(sliceIdx);
+        };
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            scrubbing = true;
+            if (typeof canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
+                try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+            selectFromEvent(e);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (!scrubbing) return;
+            selectFromEvent(e);
+        });
+
+        const stop = () => { scrubbing = false; };
+        canvas.addEventListener('pointerup', stop);
+        canvas.addEventListener('pointercancel', stop);
+    }
+
     _drawSliceEditorCanvas(canvas, wt) {
         if (!canvas || typeof canvas.getContext !== 'function') return;
         const ctx = canvas.getContext('2d');
@@ -525,6 +563,7 @@ class WavetableUI {
         waterfall.className = 'wt-waterfall-canvas';
         waterfall.width = 560;
         waterfall.height = 128;
+        waterfall.title = 'Click or drag to select any of the 33 slices';
         this._drawWaterfallCanvas(waterfall, wt);
         body.appendChild(waterfall);
 
@@ -544,20 +583,31 @@ class WavetableUI {
         shapeSlider.max = '127';
         shapeSlider.value = String(this.previewShape);
         shapeSlider.className = 'wt-shape-slider';
-        shapeSlider.oninput = () => {
-            this.previewShape = parseInt(shapeSlider.value, 10) || 0;
-            this.activeSlice = Math.round((this.previewShape / 127) * (MM2_WT_SLICES - 1));
-            updateShapeLabel();
-            this._syncAuditioner();
-            this._drawWaterfallCanvas(waterfall, wt);
-            this._drawSliceEditorCanvas(sliceCanvas, wt);
-        };
         previewBar.appendChild(shapeLbl);
         previewBar.appendChild(shapeSlider);
         body.appendChild(previewBar);
 
         const sliceStrip = document.createElement('div');
         sliceStrip.className = 'wt-slice-strip';
+        const sliceButtons = [];
+        const btnKf = document.createElement('button');
+        btnKf.type = 'button';
+        btnKf.id = 'btn-wt-keyframe';
+        btnKf.className = 'btn btn-sm btn-subtle';
+
+        const syncSliceControls = () => {
+            updateShapeLabel();
+            shapeSlider.value = String(this.previewShape);
+            sliceButtons.forEach((sb, s) => {
+                sb.classList.toggle('active', s === this.activeSlice);
+                sb.classList.toggle('keyframe', !!wt.keyframeMask[s]);
+                sb.title = `Slice ${s + 1}${wt.keyframeMask[s] ? ' (Keyframe)' : ''}`;
+            });
+            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
+            this._drawWaterfallCanvas(waterfall, wt);
+            this._drawSliceEditorCanvas(sliceCanvas, wt);
+        };
+
         for (let s = 0; s < MM2_WT_SLICES; s++) {
             const sb = document.createElement('button');
             sb.type = 'button';
@@ -572,9 +622,17 @@ class WavetableUI {
                 this._syncAuditioner();
                 this.render();
             };
+            sliceButtons.push(sb);
             sliceStrip.appendChild(sb);
         }
         body.appendChild(sliceStrip);
+
+        shapeSlider.oninput = () => {
+            this.previewShape = parseInt(shapeSlider.value, 10) || 0;
+            this.activeSlice = Math.round((this.previewShape / 127) * (MM2_WT_SLICES - 1));
+            this._syncAuditioner();
+            syncSliceControls();
+        };
 
         // Slice mode toggle + morph/copy controls
         const modeBar = document.createElement('div');
@@ -629,9 +687,6 @@ class WavetableUI {
             this.render();
         };
 
-        const btnKf = document.createElement('button');
-        btnKf.type = 'button';
-        btnKf.className = 'btn btn-sm btn-subtle';
         btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
         btnKf.onclick = () => {
             wt.keyframeMask[this.activeSlice] = !wt.keyframeMask[this.activeSlice];
@@ -667,8 +722,18 @@ class WavetableUI {
         sliceCanvas.height = 170;
         this._drawSliceEditorCanvas(sliceCanvas, wt);
         this._wireSliceCanvasInteraction(sliceCanvas, wt, () => {
+            if (sliceButtons[this.activeSlice]) {
+                sliceButtons[this.activeSlice].classList.toggle('keyframe', !!wt.keyframeMask[this.activeSlice]);
+            }
+            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
             this._drawSliceEditorCanvas(sliceCanvas, wt);
             this._drawWaterfallCanvas(waterfall, wt);
+            this._syncAuditioner();
+        });
+        this._wireWaterfallInteraction(waterfall, wt, (sliceIdx) => {
+            this.activeSlice = sliceIdx;
+            this.previewShape = Math.round((sliceIdx / (MM2_WT_SLICES - 1)) * 127);
+            syncSliceControls();
             this._syncAuditioner();
         });
         body.appendChild(sliceCanvas);

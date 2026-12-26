@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **UI:** Oscillator pane tweaks.
+- **Wavetables:** Make all 33 slices clickable in waterfall view.
 
 ---
 

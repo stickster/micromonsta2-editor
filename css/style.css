@@ -3998,6 +3998,11 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     border-radius: 6px;
 }
 
+.wt-waterfall-canvas {
+    cursor: pointer;
+    touch-action: none;
+}
+
 .wt-draw-canvas,
 .wt-harmonics-canvas {
     cursor: crosshair;

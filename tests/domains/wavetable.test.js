@@ -171,6 +171,16 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             wtApp.wavetableLibrary.addWavetable(other);
             wtApp.wavetableUI.loadWavetable(other);
             assertEqual(wtApp.wavetableUI.currentTable.name, 'LoadedWT', 'loadWavetable opens selected table in editor');
+
+            // Waterfall wavetable view: each of the 33 slices is clickable
+            const waterfall = mockContainer.querySelector('.wt-waterfall-canvas');
+            assert(!!waterfall, 'Waterfall wavetable canvas renders');
+            waterfall.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 128 });
+            waterfall.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 280, clientY: 24 });
+            assertEqual(wtApp.wavetableUI.activeSlice, 32, 'Clicking top of waterfall selects slice 32');
+            waterfall.dispatchEvent({ type: 'pointermove', clientX: 280, clientY: 110 });
+            assertEqual(wtApp.wavetableUI.activeSlice, 0, 'Dragging to bottom of waterfall selects slice 0');
+            waterfall.dispatchEvent({ type: 'pointerup' });
         } finally {
             document.registerMockElement('wavetables-container', null);
         }
