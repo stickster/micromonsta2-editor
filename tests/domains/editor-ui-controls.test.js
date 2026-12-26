@@ -2713,4 +2713,47 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [79] Global Patch Randomize & Mutate Tests ---', async () => {
+        if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            assert(globalThis.INDEX_HTML.includes('id="btn-prog-randomize"'), 'index.html renders #btn-prog-randomize button');
+            assert(globalThis.INDEX_HTML.includes('id="btn-prog-mutate"'), 'index.html renders #btn-prog-mutate button');
+        }
+
+        const randApp = new App();
+        if (randApp.tabSync) {
+            randApp.tabSync.destroy();
+            randApp.tabSync = null;
+        }
+        randApp.activeTimbre.name = 'KeepMe';
+        randApp.activeTimbre.setValue('LAY_MASTER_VOLUME', 72);
+        randApp.activeTimbre.setValue('VCE_PBRANGE_DOWN', 54);
+        randApp.activeTimbre.setValue('VCE_PBRANGE_UP', 7);
+        randApp.activeTimbre.setValue('FILTER_FREQ', 150);
+
+        // Constrained randomize preserves master volume, pitch bend, name, and keeps patch playable
+        randApp.randomizeActivePart(() => 0.4);
+        assertEqual(randApp.activeTimbre.name, 'KeepMe', 'Global Randomize preserves patch name');
+        assertEqual(randApp.activeTimbre.getValue('LAY_MASTER_VOLUME'), 72, 'Global Randomize preserves LAY_MASTER_VOLUME');
+        assertEqual(randApp.activeTimbre.getValue('OSC1_TUNE'), 64, 'Global Randomize keeps OSC1_TUNE centered at 0');
+        assert(randApp.activeTimbre.getValue('MIX_OSC1') >= 72, 'Global Randomize guarantees audible MIX_OSC1');
+        assert(randApp.activeTimbre.getValue('FILTER_FREQ') >= 48, 'Global Randomize keeps filter above minimum threshold');
+        assertEqual(randApp.undoStack.length, 1, 'Global Randomize pushes single atomic undo step');
+
+        // Mutate applies bounded ±15% changes on continuous parameters and preserves volume/tuning
+        const beforeMutate = randApp.activeTimbre.clone();
+        randApp.mutateActivePart(0.15, () => 0.85);
+        assertEqual(randApp.activeTimbre.getValue('LAY_MASTER_VOLUME'), 72, 'Mutate preserves LAY_MASTER_VOLUME');
+        assertEqual(randApp.activeTimbre.getValue('VCE_PBRANGE_DOWN'), 54, 'Mutate preserves VCE_PBRANGE_DOWN');
+        assertEqual(randApp.activeTimbre.getValue('VCE_PBRANGE_UP'), 7, 'Mutate preserves VCE_PBRANGE_UP');
+        assertEqual(randApp.activeTimbre.getValue('OSC1_TUNE'), 64, 'Mutate preserves coarse OSC1_TUNE');
+        const freqDelta = Math.abs(randApp.activeTimbre.getValue('FILTER_FREQ') - beforeMutate.getValue('FILTER_FREQ'));
+        assert(freqDelta <= Math.round(255 * 0.15) + 1, `Mutate bounds FILTER_FREQ change within 15% (delta=${freqDelta})`);
+        assertEqual(randApp.undoStack.length, 2, 'Mutate pushes single atomic undo step');
+
+        randApp.undo();
+        assertEqual(randApp.activeTimbre.getValue('FILTER_FREQ'), beforeMutate.getValue('FILTER_FREQ'), 'Undo reverses Mutate completely');
+        randApp.undo();
+        assertEqual(randApp.activeTimbre.getValue('FILTER_FREQ'), 150, 'Undo reverses Randomize completely');
+    });
+
 });

@@ -2405,6 +2405,113 @@ class App {
         }
     }
 
+    _applySyntheticPatchVariation(nextProg, label, actionVerb) {
+        const canSync = this.midi.liveSync && this.isConnectionGood;
+        this.replacePartWithRawData(this.activeSlot, nextProg.rawData, label, {
+            sendToHardware: false,
+            syncStatus: canSync ? 'synced' : 'modified',
+            source: 'randomize'
+        });
+
+        if (canSync) {
+            try {
+                this.midi.sendProgram(this.activeTimbre, this.activeSlot);
+                this.showNotification(`${actionVerb} patch and synced with hardware.`, 'success');
+            } catch (err) {
+                this.showNotification(`${actionVerb} patch, but hardware sync failed: ${err.message}`, 'warning');
+            }
+        } else {
+            this.showNotification(`${actionVerb} patch (${this.activeSlot === 0 ? 'Part A' : 'Part B'}).`, 'info');
+        }
+    }
+
+    randomizeActivePart(rng = Math.random) {
+        const nextProg = this.activeTimbre.clone();
+        if (typeof SECTION_DEFINITIONS !== 'undefined') {
+            for (const [sectionType, def] of Object.entries(SECTION_DEFINITIONS)) {
+                if (typeof def.randomize !== 'function' || sectionType === 'lfo_group' || sectionType === 'mtx_group') {
+                    continue;
+                }
+                for (let idx = 1; idx <= def.count; idx++) {
+                    if (sectionType === 'mtx' && idx > 4) {
+                        nextProg.setValue(`MTX${idx}_SRC`, 0);
+                        nextProg.setValue(`MTX${idx}_DST`, 0);
+                        nextProg.setValue(`MTX${idx}_AMT`, 128);
+                        continue;
+                    }
+                    const vals = def.randomize(nextProg, idx);
+                    for (const [k, v] of Object.entries(vals)) {
+                        nextProg.setValue(k, v);
+                    }
+                }
+            }
+        }
+        // Keep core playability and safety bounds intact
+        nextProg.setValue('LAY_MASTER_VOLUME', this.activeTimbre.getValue('LAY_MASTER_VOLUME'));
+        nextProg.setValue('OSC1_TUNE', 64);
+        nextProg.setValue('MIX_OSC1', Math.max(72, nextProg.getValue('MIX_OSC1')));
+        nextProg.setValue('FILTER_FREQ', Math.max(48, nextProg.getValue('FILTER_FREQ')));
+        nextProg.setValue('ENV1_ATK', Math.min(55, nextProg.getValue('ENV1_ATK')));
+        if (nextProg.getValue('ENV1_SUS') < 48 && nextProg.getValue('ENV1_DCY') < 48) {
+            nextProg.setValue('ENV1_SUS', 96);
+        }
+        nextProg.setValue('VCE_DETUNE', Math.floor(rng() * 48));
+        nextProg.setValue('VCE_DETUNE_OSC', Math.floor(rng() * 40));
+        nextProg.setValue('VCE_PAN_SPREAD', Math.floor(rng() * 80));
+
+        const partLabel = `Part ${this.activeSlot === 0 ? 'A' : 'B'}`;
+        this._applySyntheticPatchVariation(nextProg, `Randomize ${partLabel}`, 'Randomized');
+        return nextProg;
+    }
+
+    mutateActivePart(fraction = 0.15, rng = Math.random) {
+        const nextProg = this.activeTimbre.clone();
+        const skipKeys = new Set([
+            'LAY_MASTER_VOLUME', 'LAY_TEMPO',
+            'VCE_PBRANGE_DOWN', 'VCE_PBRANGE_UP',
+            'OSC1_TUNE', 'OSC2_TUNE', 'OSC3_TUNE'
+        ]);
+        const prefixAllowed = /^(OSC\d_(?:SHAPE|FINETUNE)|MIX_|FILTER_(?:FREQ|RESO|ENV2|TRACKING|FM)|ENV\d_(?:ATK|DCY|SUS|REL|VCA_VEL_SENS|FLT_VEL_SENS)|VCE_(?:DETUNE|DETUNE_OSC|PAN_SPREAD|GLIDE)|LAG_AMT1|MORPH_KNOB|DLY_PARAM[123]|REV_PARAM[123]|IFX_EQ)$/;
+
+        const mutateKey = (key) => {
+            const def = typeof PARAM_MAP !== 'undefined' ? PARAM_MAP.get(key) : null;
+            if (!def || def.values) return false;
+            const min = def.min ?? 0;
+            const max = def.max ?? 127;
+            const span = Math.max(1, Math.round((max - min) * fraction));
+            const cur = nextProg.getValue(key);
+            const delta = Math.round((rng() * 2 - 1) * span);
+            if (delta === 0) return false;
+            const next = Math.min(max, Math.max(min, cur + delta));
+            if (next === cur) return false;
+            nextProg.setValue(key, next);
+            return true;
+        };
+
+        let changed = 0;
+        if (typeof MM2_PARAMETERS !== 'undefined') {
+            for (const def of MM2_PARAMETERS) {
+                if (skipKeys.has(def.key)) continue;
+                if (prefixAllowed.test(def.key)) {
+                    if (mutateKey(def.key)) changed++;
+                } else if (/^MTX(\d+)_AMT$/.test(def.key)) {
+                    const slot = def.key.match(/^MTX(\d+)_AMT$/)[1];
+                    if (nextProg.getValue(`MTX${slot}_SRC`) > 0 && nextProg.getValue(`MTX${slot}_DST`) > 0) {
+                        if (mutateKey(def.key)) changed++;
+                    }
+                }
+            }
+        }
+        if (changed === 0) {
+            const curFreq = nextProg.getValue('FILTER_FREQ');
+            nextProg.setValue('FILTER_FREQ', curFreq > 128 ? curFreq - 8 : curFreq + 8);
+        }
+
+        const partLabel = `Part ${this.activeSlot === 0 ? 'A' : 'B'}`;
+        this._applySyntheticPatchVariation(nextProg, `Mutate ${partLabel}`, 'Mutated');
+        return nextProg;
+    }
+
     exportPartSysEx(slot = this.activeSlot) {
         const idx = slot === 1 ? 1 : 0;
         const timbre = this.getTimbre(idx);
@@ -2489,6 +2596,12 @@ class App {
 
         const btnInit = document.getElementById('btn-prog-init');
         if (btnInit) btnInit.onclick = () => this.initActivePart();
+
+        const btnRandomize = document.getElementById('btn-prog-randomize');
+        if (btnRandomize) btnRandomize.onclick = () => this.randomizeActivePart();
+
+        const btnMutate = document.getElementById('btn-prog-mutate');
+        if (btnMutate) btnMutate.onclick = () => this.mutateActivePart();
 
         const btnPush = document.getElementById('btn-prog-push');
         if (btnPush) {
