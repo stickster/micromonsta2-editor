@@ -3027,6 +3027,37 @@ footer.audition-footer {
     gap: 6px;
 }
 
+.settings-system-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.settings-system-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px 12px;
+}
+
+.settings-system-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.settings-system-field label {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.settings-system-field select,
+.settings-system-field input {
+    height: 28px;
+    padding: 3px 6px;
+    font-size: 11px;
+}
+
 .settings-fw-unknown {
     color: var(--text-muted);
 }

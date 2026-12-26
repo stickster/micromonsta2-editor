@@ -750,6 +750,7 @@ class App {
 
         this.midi.on('system-info-received', ({ baseChannel, autoSynced, mismatch }) => {
             this.updateConnectionStatus();
+            this.updateHardwareSystemUI();
             if (autoSynced) {
                 this.showNotification(`Synced MIDI Base Channel to MicroMonsta 2 (${this._formatMidiChannelLabel(baseChannel)}).`, 'info');
             } else if (mismatch) {
@@ -757,6 +758,11 @@ class App {
                 const appLabel = this._formatMidiChannelLabel(this.midi.baseChannel);
                 this.showNotification(`MIDI channel mismatch: MicroMonsta 2 is on ${hwLabel}, but Base Channel is set to ${appLabel}.`, 'warning');
             }
+        });
+
+        this.midi.on('system-parameter-received', () => {
+            this.updateConnectionStatus();
+            this.updateHardwareSystemUI();
         });
 
         this.midi.on('state-change', () => this._refreshMidiUI());
@@ -1243,6 +1249,7 @@ class App {
         if (btnProbe && btnProbe.classList) {
             btnProbe.classList.toggle('btn-primary', needsProbe);
         }
+        this.updateHardwareSystemUI();
     }
 
     switchView(viewName) {
@@ -3883,8 +3890,113 @@ class App {
             headerGithub.title = `MicroMonsta 2 Editor v${App.VERSION} on GitHub`;
         }
 
+        this.buildHardwareSystemUI();
         this.updateSettingsTelemetry();
         this._updateFirmwareBadge();
+    }
+
+    buildHardwareSystemUI() {
+        if (typeof document === 'undefined' || typeof SYSTEM_PARAMETERS === 'undefined') return;
+        const container = document.getElementById('hardware-system-fields');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const btnRefresh = document.getElementById('btn-refresh-hw-system');
+        if (btnRefresh) {
+            btnRefresh.onclick = async () => {
+                if (!this.midi || !this.midi.inPort || !this.midi.outPort) {
+                    this.showNotification('Connect MicroMonsta 2 ports first.', 'warning');
+                    return;
+                }
+                const res = await this.midi.querySystemSettings(500, { autoSyncChannel: false });
+                this.updateSettingsTelemetry();
+                if (res) {
+                    this.showNotification('Refreshed hardware SYSTEM settings.', 'success');
+                } else {
+                    this.showNotification('Failed to read hardware SYSTEM settings.', 'warning');
+                }
+            };
+        }
+
+        for (const def of SYSTEM_PARAMETERS) {
+            const row = document.createElement('div');
+            row.className = 'settings-system-field';
+            const lbl = document.createElement('label');
+            lbl.setAttribute('for', `hw-sys-${def.field}`);
+            lbl.textContent = def.label;
+            row.appendChild(lbl);
+
+            let input;
+            if (def.values || def.assignLookup) {
+                input = document.createElement('select');
+                input.className = 'control-select settings-control';
+                const opts = def.assignLookup && typeof LOOKUPS !== 'undefined'
+                    ? LOOKUPS.assignTargets.slice(1, 60)
+                    : (def.values || []);
+                opts.forEach((optText, i) => {
+                    const opt = document.createElement('option');
+                    const val = def.assignLookup ? i + 1 : i;
+                    opt.value = String(val);
+                    opt.textContent = String(optText);
+                    input.appendChild(opt);
+                });
+            } else {
+                input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'control-input settings-control';
+                const off = def.offset || 0;
+                input.min = String(def.min + off);
+                input.max = String(def.max + off);
+            }
+            input.id = `hw-sys-${def.field}`;
+            input.setAttribute('data-sys-field', def.field);
+            input.onchange = async () => {
+                if (!this.midi || !this.isConnectionGood || this.isUnsupportedFirmware) return;
+                const parsed = parseInt(input.value, 10);
+                if (isNaN(parsed)) return;
+                const off = (!def.values && !def.assignLookup) ? (def.offset || 0) : 0;
+                const rawVal = Math.max(def.min, Math.min(def.max, parsed - off));
+                const ok = this.midi.sendSystemNrpn(def.key, rawVal);
+                this.updateSettingsTelemetry();
+                if (ok && def.nrpn === 2048 && this._canUseV31SysEx()) {
+                    const activeRam = await this.midi.queryActiveRamState(800);
+                    if (activeRam) {
+                        this._handlePanelStateNotification({ ...activeRam, isNotification: true });
+                    }
+                }
+            };
+            row.appendChild(input);
+            container.appendChild(row);
+        }
+
+        this.updateHardwareSystemUI();
+    }
+
+    updateHardwareSystemUI() {
+        if (typeof document === 'undefined' || typeof SYSTEM_PARAMETERS === 'undefined') return;
+        const container = document.getElementById('hardware-system-fields');
+        if (!container) return;
+        const note = document.getElementById('hardware-system-note');
+        const btnRefresh = document.getElementById('btn-refresh-hw-system');
+        const sys = this.midi ? this.midi.hardwareSystemSettings : null;
+        const editable = !!(this.isConnectionGood && !this.isUnsupportedFirmware && sys);
+        if (btnRefresh) {
+            btnRefresh.disabled = !(this.isConnectionGood && !this.isUnsupportedFirmware);
+        }
+        if (note) {
+            note.textContent = editable
+                ? 'Edits apply immediately to hardware RAM via NRPN 2048–2082. Hold SYSTEM on the unit to save permanently.'
+                : 'Connect MicroMonsta 2 (v3.1+) to view and edit all 35 hardware SYSTEM settings.';
+        }
+        for (const def of SYSTEM_PARAMETERS) {
+            const el = (container.querySelector && container.querySelector(`#hw-sys-${def.field}`)) ||
+                document.getElementById(`hw-sys-${def.field}`);
+            if (!el) continue;
+            el.disabled = !editable;
+            const raw = sys && sys[def.field] !== undefined ? sys[def.field] : def.defaultVal;
+            const off = (!def.values && !def.assignLookup) ? (def.offset || 0) : 0;
+            el.value = String(raw + off);
+        }
     }
 
     _applyIncomingParamToUI(paramKey, value, slot = 0, { autoSwitchTab = false, updateSync = false } = {}) {

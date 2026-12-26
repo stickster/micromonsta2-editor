@@ -2963,4 +2963,136 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [84] Full 35-Byte SYSTEM 0x08 Parser, NRPN 2048-2082, and Settings UI ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const sysFields = document.createElement('div');
+        sysFields.id = 'hardware-system-fields';
+        const sysNote = document.createElement('p');
+        sysNote.id = 'hardware-system-note';
+        const btnRefresh = document.createElement('button');
+        btnRefresh.id = 'btn-refresh-hw-system';
+        const regIds = [
+            ['hardware-system-fields', sysFields],
+            ['hardware-system-note', sysNote],
+            ['btn-refresh-hw-system', btnRefresh]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            const app = new App();
+            if (app.tabSync) {
+                app.tabSync.destroy();
+                app.tabSync = null;
+            }
+            app.midi.saveSettings = () => { };
+            app.showNotification = () => { };
+
+            const sysDump = new Uint8Array(SYSEX_SYSTEM_LEN);
+            sysDump.set(SYSEX_HEADER, 0);
+            sysDump[6] = CMD_SYSTEM_DUMP;
+            sysDump[7] = SYSEX_V3_1_FW_ID;
+            sysDump[8] = 1;   // Bitimbral
+            sysDump[9] = 4;   // Ch 5
+            sysDump[10] = 3;  // NRPN + SysEx
+            sysDump[11] = 2;  // USB MIDI clock
+            sysDump[13] = 24; // MPE bend range 24
+            sysDump[18] = 8;  // 440 Hz (432 + 8)
+            sysDump[22] = 16; // Pot 1 assign = Cutoff
+            sysDump[34] = 65; // Kbd octave +1 (raw - 64)
+            sysDump[42] = 7;  // Chord type 7
+            sysDump[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+
+            const parsedSys = parseSystemSysEx(sysDump);
+            assert(parsedSys !== null, 'parseSystemSysEx decodes full 44-byte dump');
+            assertEqual(parsedSys.clockSource, 2, 'parseSystemSysEx decodes clockSource');
+            assertEqual(parsedSys.mpeBendRange, 24, 'parseSystemSysEx decodes mpeBendRange');
+            assertEqual(parsedSys.masterTune, 8, 'parseSystemSysEx decodes masterTune');
+            assertEqual(parsedSys.pot1Assign, 16, 'parseSystemSysEx decodes pot1Assign');
+            assertEqual(parsedSys.keyboardOctave, 65, 'parseSystemSysEx decodes keyboardOctave');
+            assertEqual(parsedSys.chordType7, 7, 'parseSystemSysEx decodes chordType7');
+
+            const sentMsgs = [];
+            const progA = new MM2Program();
+            progA.name = 'SYS_A';
+            const sendStatus = (code) => {
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+            app.midi.inPort = { id: 's-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = {
+                id: 's-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    sentMsgs.push(new Uint8Array(bytes));
+                    if (bytes[0] === 0xF0) {
+                        const cmd = bytes[6];
+                        setTimeout(() => {
+                            if (cmd === CMD_QUERY_SYSTEM) {
+                                app.midi.handleCompleteSysEx(sysDump);
+                                sendStatus(STATUS_OK);
+                            } else if (cmd === CMD_QUERY_ACTIVE_RAM) {
+                                const msg = new Uint8Array(SYSEX_ACTIVE_MONO_LEN);
+                                msg.set(SYSEX_HEADER, 0);
+                                msg[6] = CMD_ACTIVE_RAM;
+                                msg[7] = 0;
+                                msg.set(encodePBlock(progA, 0, 1), 8);
+                                msg[SYSEX_ACTIVE_MONO_LEN - 1] = SYSEX_END;
+                                app.midi.handleCompleteSysEx(msg);
+                                sendStatus(STATUS_OK);
+                            }
+                        }, 3);
+                    }
+                }
+            };
+            app.midi.baseChannel = 4;
+            app.midi.hardwareResponsive = true;
+            app.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 0, label: '3.1.0' });
+
+            app.buildHardwareSystemUI();
+            assertEqual(btnRefresh.disabled, false, 'Refresh SYSTEM button enabled when v3.1 connected');
+            await btnRefresh.onclick();
+
+            assertEqual(sysFields.querySelector('#hw-sys-clockSource').value, '2', 'Settings UI reflects clockSource from 0x08');
+            assertEqual(sysFields.querySelector('#hw-sys-masterTune').value, '440', 'Settings UI converts masterTune offset +432 Hz');
+            assertEqual(sysFields.querySelector('#hw-sys-keyboardOctave').value, '1', 'Settings UI converts keyboardOctave offset -64');
+
+            // Edit masterTune (442 Hz -> raw 10 -> NRPN 2058: MSB 16, LSB 10)
+            sentMsgs.length = 0;
+            const tuneEl = sysFields.querySelector('#hw-sys-masterTune');
+            tuneEl.value = '442';
+            await tuneEl.onchange();
+            assertEqual(sentMsgs.length, 1, 'Editing SYSTEM field transmits NRPN');
+            assertEqual(sentMsgs[0][0], 0xB0 | 4, 'SYSTEM NRPN transmitted on Layer A channel 4');
+            assertEqual(sentMsgs[0][2], 16, 'SYSTEM NRPN MSB = 16');
+            assertEqual(sentMsgs[0][5], 10, 'SYS_MASTER_TUNE NRPN LSB = 10 (2058)');
+            assertEqual(sentMsgs[0][8], 10, 'SYS_MASTER_TUNE raw value = 10 (442 Hz)');
+
+            // Changing SYS_MIDI_CH (2049) transmits on OLD channel (4) then switches local baseChannel to 9
+            sentMsgs.length = 0;
+            const chEl = sysFields.querySelector('#hw-sys-baseChannel');
+            chEl.value = '9';
+            await chEl.onchange();
+            assertEqual(sentMsgs[0][0], 0xB0 | 4, 'Channel change NRPN 2049 sends on previous channel first');
+            assertEqual(sentMsgs[0][5], 1, 'SYS_MIDI_CH NRPN LSB = 1 (2049)');
+            assertEqual(sentMsgs[0][8], 9, 'SYS_MIDI_CH sets target channel 9 (Ch 10)');
+            assertEqual(app.midi.baseChannel, 9, 'Local baseChannel switches to new channel after TX');
+
+            // Changing SYS_MODE (2048) queries 0x49 and updates active mode cleanly
+            const modeEl = sysFields.querySelector('#hw-sys-systemMode');
+            modeEl.value = '0';
+            await modeEl.onchange();
+            await wait(15);
+            assertEqual(app.synthTimbralMode, 'monotimbral', 'Changing SYS_MODE queries 0x49 and updates mode');
+            assertEqual(app.timbreA.name, 'SYS_A', 'Mode change 0x49 refreshes active program');
+
+            // Inbound SYSTEM NRPN on Layer A channel updates UI state
+            for (const pkt of [[0xB0 | 9, 99, 16], [0xB0 | 9, 98, 13], [0xB0 | 9, 6, 1]]) {
+                app.midi.onMidiMessage({ data: new Uint8Array(pkt) });
+            }
+            assertEqual(app.midi.hardwareSystemSettings.potMode, 1, 'Inbound SYSTEM NRPN updates hardwareSystemSettings');
+            assertEqual(sysFields.querySelector('#hw-sys-potMode').value, '1', 'Inbound SYSTEM NRPN refreshes Settings UI');
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });

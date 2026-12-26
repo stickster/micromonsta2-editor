@@ -301,11 +301,19 @@ function parseStatusSysEx(bytes) {
 function parseSystemSysEx(bytes) {
     if (!_hasValidMM2Header(bytes, SYSEX_SYSTEM_LEN, CMD_SYSTEM_DUMP)) return null;
     const formatId = bytes[OFFSET_FW];
-    const systemMode = bytes[8];
     const baseChannel = bytes[9];
-    const midiFeedback = bytes[10];
     if (baseChannel > 15) return null;
-    return { formatId, systemMode, baseChannel, midiFeedback };
+    const out = { formatId };
+    if (typeof SYSTEM_PARAMETERS !== 'undefined') {
+        for (const def of SYSTEM_PARAMETERS) {
+            out[def.field] = clamp(bytes[def.sysEx], def.min, def.max);
+        }
+    } else {
+        out.systemMode = bytes[8];
+        out.baseChannel = baseChannel;
+        out.midiFeedback = bytes[10];
+    }
+    return out;
 }
 
 /**

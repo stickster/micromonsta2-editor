@@ -31,6 +31,7 @@ class MidiManager {
         this.hardwareSystemMode = null; // null | 0 (Mono) | 1 (Bitimbral) | 2 (COMBI)
         this.hardwareCombiMode = null; // null | 0 (Only A) | 1 (Multi A+B) | 2 (Stack A+B) | 3 (Split A+B)
         this.hardwareMidiFeedback = null; // null | 0 (Off) | 1 (CC) | 2 (NRPN) | 3 (NRPN + SysEx)
+        this.hardwareSystemSettings = null; // Full 35-field parsed 0x08 object or null
         this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
         this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
@@ -517,6 +518,7 @@ class MidiManager {
         this.hardwareSystemMode = null;
         this.hardwareCombiMode = null;
         this.hardwareMidiFeedback = null;
+        this.hardwareSystemSettings = null;
         this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
         this.cancelProbe();
@@ -1037,6 +1039,7 @@ class MidiManager {
 
     _applyHardwareSystemInfo(sysInfo, { autoSyncChannel = false } = {}) {
         if (!sysInfo) return;
+        this.hardwareSystemSettings = { ...sysInfo };
         this.hardwareBaseChannel = sysInfo.baseChannel;
         this.hardwareSystemMode = sysInfo.systemMode;
         this.hardwareMidiFeedback = sysInfo.midiFeedback;
@@ -1397,6 +1400,26 @@ class MidiManager {
             return;
         }
 
+        // SYSTEM NRPNs (2048..2082) arrive only on Layer A's channel (7-bit)
+        const sysDef = (typeof SYSTEM_NRPN_TO_PARAM !== 'undefined') ? SYSTEM_NRPN_TO_PARAM.get(nrpnNum) : null;
+        if (sysDef) {
+            if (channel !== chA || isLsb) return;
+            const clamped = clamp(state.dataMsb, sysDef.min, sysDef.max);
+            if (!this.hardwareSystemSettings) this.hardwareSystemSettings = {};
+            this.hardwareSystemSettings[sysDef.field] = clamped;
+            if (sysDef.field === 'systemMode') this.hardwareSystemMode = clamped;
+            if (sysDef.field === 'midiFeedback') this.hardwareMidiFeedback = clamped;
+            if (sysDef.field === 'baseChannel') this.hardwareBaseChannel = clamped;
+            this.markHardwareResponsive(true);
+            this.emit('system-parameter-received', {
+                key: sysDef.key,
+                field: sysDef.field,
+                value: clamped,
+                nrpn: nrpnNum
+            });
+            return;
+        }
+
         const paramDef = NRPN_TO_PARAM.get(nrpnNum);
         if (!paramDef) return;
 
@@ -1513,11 +1536,43 @@ class MidiManager {
     /**
      * Sends a 7-bit SYSTEM parameter change (NRPN 2048..2082) on Layer A's MIDI channel.
      */
-    sendSystemNrpn(nrpnNum, value) {
+    /**
+     * Sends a 7-bit SYSTEM parameter change (NRPN 2048..2082) on Layer A's MIDI channel.
+     * Accepts a SYSTEM_PARAM_MAP key, field name, or numeric NRPN address.
+     */
+    sendSystemNrpn(keyOrNrpn, value) {
         if (!this.outPort || this.isUnsupportedFirmware) return false;
-        const chA = this.baseChannel === 15 ? 0 : (Number(this.baseChannel) || 0);
-        const msg = MidiManager.buildNRPN7(chA, nrpnNum, value);
-        return this._sendMidi(msg, { type: 'nrpn-system', nrpn: nrpnNum, value, bytes: msg }, 'SYSTEM NRPN');
+        const def = typeof SYSTEM_PARAM_MAP !== 'undefined'
+            ? (SYSTEM_PARAM_MAP.get(keyOrNrpn) || (typeof keyOrNrpn === 'number' && typeof SYSTEM_NRPN_TO_PARAM !== 'undefined' ? SYSTEM_NRPN_TO_PARAM.get(keyOrNrpn) : null))
+            : null;
+        const nrpnNum = def ? def.nrpn : Number(keyOrNrpn);
+        if (!Number.isFinite(nrpnNum)) return false;
+        const clamped = def ? clamp(Math.round(value), def.min, def.max) : clamp(Math.round(value), 0, 127);
+
+        // Channel changes must be transmitted on the current hardware channel first, then switch
+        const txBase = (nrpnNum === 2049 && this.hardwareBaseChannel !== null)
+            ? this.hardwareBaseChannel
+            : (Number(this.baseChannel) || 0);
+        const chA = txBase === 15 ? 0 : txBase;
+        const msg = MidiManager.buildNRPN7(chA, nrpnNum, clamped);
+        const ok = this._sendMidi(msg, { type: 'nrpn-system', nrpn: nrpnNum, value: clamped, bytes: msg }, 'SYSTEM NRPN');
+        if (!ok) return false;
+
+        if (!this.hardwareSystemSettings) this.hardwareSystemSettings = {};
+        if (def) {
+            this.hardwareSystemSettings[def.field] = clamped;
+            if (def.field === 'systemMode') this.hardwareSystemMode = clamped;
+            if (def.field === 'midiFeedback') this.hardwareMidiFeedback = clamped;
+            if (nrpnNum === 2049) {
+                this.hardwareBaseChannel = clamped;
+                if (this.baseChannel !== clamped) {
+                    this.baseChannel = clamped;
+                    this.saveSettings();
+                    this.emit('base-channel-changed', this.baseChannel);
+                }
+            }
+        }
+        return true;
     }
 
     /**

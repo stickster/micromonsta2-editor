@@ -329,6 +329,20 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="synth-card settings-card" id="hardware-system-card">
+                        <div class="synth-card-header settings-system-header">
+                            <span>Hardware SYSTEM Settings (v3.1+)</span>
+                            <button type="button" id="btn-refresh-hw-system" class="btn btn-sm btn-subtle"
+                                title="Query all 35 hardware SYSTEM settings (0x48)">Refresh SYSTEM</button>
+                        </div>
+                        <div class="synth-card-body settings-card-body">
+                            <p class="setting-desc" id="hardware-system-note">Edits apply immediately to hardware RAM via NRPN 2048–2082. Hold SYSTEM on the unit to save permanently.</p>
+                            <div id="hardware-system-fields" class="settings-system-grid">
+                                <!-- Populated dynamically by app.js -->
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="settings-side-col">

@@ -586,6 +586,56 @@ for (const cDef of COMBI_PARAMETERS) {
     COMBI_NRPN_TO_PARAM.set(cDef.nrpn, cDef);
     INIT_COMBI_COMMON[cDef.field] = cDef.defaultVal;
 }
+
+const SYSTEM_PARAMETERS = [
+    { key: 'SYS_MODE', field: 'systemMode', label: 'System Mode', sysEx: 8, nrpn: 2048, min: 0, max: 2, defaultVal: 0, values: ['Monotimbral', 'Bitimbral', 'COMBI'] },
+    { key: 'SYS_MIDI_CH', field: 'baseChannel', label: 'MIDI Channel', sysEx: 9, nrpn: 2049, min: 0, max: 15, defaultVal: 0, values: [...Array.from({ length: 15 }, (_, i) => `Ch ${i + 1}`), 'MPE'] },
+    { key: 'SYS_MIDI_FEEDBACK', field: 'midiFeedback', label: 'MIDI Feedback', sysEx: 10, nrpn: 2050, min: 0, max: 3, defaultVal: 0, values: ['Off', 'CC', 'NRPN', 'NRPN + SysEx'] },
+    { key: 'SYS_CLOCK_SOURCE', field: 'clockSource', label: 'Clock Source', sysEx: 11, nrpn: 2051, min: 0, max: 2, defaultVal: 0, values: ['Internal', 'DIN MIDI', 'USB MIDI'] },
+    { key: 'SYS_ARP_BEAT_SYNC', field: 'arpBeatSync', label: 'Arp Beat Sync', sysEx: 12, nrpn: 2052, min: 0, max: 1, defaultVal: 0, values: ['Off', 'On'] },
+    { key: 'SYS_MPE_BEND_RANGE', field: 'mpeBendRange', label: 'MPE Bend Range', sysEx: 13, nrpn: 2053, min: 0, max: 96, defaultVal: 48 },
+    { key: 'SYS_MPE_CC74_TGT', field: 'mpeCc74Target', label: 'MPE CC74 Target', sysEx: 14, nrpn: 2054, min: 0, max: 2, defaultVal: 0, values: ['Matrix', 'Cutoff', 'Modwheel'] },
+    { key: 'SYS_MPE_CC74_MODE', field: 'mpeCc74Mode', label: 'MPE CC74 Mode', sysEx: 15, nrpn: 2055, min: 0, max: 1, defaultVal: 1, values: ['Absolute', 'Relative'] },
+    { key: 'SYS_RELEASE_VEL', field: 'releaseVelocity', label: 'Release Velocity', sysEx: 16, nrpn: 2056, min: 0, max: 1, defaultVal: 0, values: ['Off', 'On'] },
+    { key: 'SYS_AUDIO_OUT', field: 'audioOutput', label: 'Audio Output', sysEx: 17, nrpn: 2057, min: 0, max: 1, defaultVal: 0, values: ['Stereo A+B', 'Mono A:L B:R'] },
+    { key: 'SYS_MASTER_TUNE', field: 'masterTune', label: 'Master Tune (Hz)', sysEx: 18, nrpn: 2058, min: 0, max: 13, offset: 432, defaultVal: 8 },
+    { key: 'SYS_LCD_CONTRAST', field: 'lcdContrast', label: 'LCD Contrast', sysEx: 19, nrpn: 2059, min: 0, max: 127, defaultVal: 64 },
+    { key: 'SYS_BTN_HOLD', field: 'buttonHoldTime', label: 'Button Hold Time', sysEx: 20, nrpn: 2060, min: 0, max: 3, defaultVal: 1, values: ['200 ms', '300 ms', '400 ms', '500 ms'] },
+    { key: 'SYS_POT_MODE', field: 'potMode', label: 'Potentiometer Mode', sysEx: 21, nrpn: 2061, min: 0, max: 1, defaultVal: 0, values: ['Jump', 'Scale'] },
+    { key: 'SYS_POT1_ASSIGN', field: 'pot1Assign', label: 'Pot 1 Assign', sysEx: 22, nrpn: 2062, min: 1, max: 59, defaultVal: 1, assignLookup: true },
+    { key: 'SYS_POT2_ASSIGN', field: 'pot2Assign', label: 'Pot 2 Assign', sysEx: 23, nrpn: 2063, min: 1, max: 59, defaultVal: 16, assignLookup: true },
+    { key: 'SYS_POT3_ASSIGN', field: 'pot3Assign', label: 'Pot 3 Assign', sysEx: 24, nrpn: 2064, min: 1, max: 59, defaultVal: 17, assignLookup: true },
+    { key: 'SYS_ENC1_ASSIGN', field: 'enc1Assign', label: 'Encoder 1 Assign', sysEx: 25, nrpn: 2065, min: 1, max: 59, defaultVal: 21, assignLookup: true },
+    { key: 'SYS_ENC2_ASSIGN', field: 'enc2Assign', label: 'Encoder 2 Assign', sysEx: 26, nrpn: 2066, min: 1, max: 59, defaultVal: 22, assignLookup: true },
+    { key: 'SYS_ENC3_ASSIGN', field: 'enc3Assign', label: 'Encoder 3 Assign', sysEx: 27, nrpn: 2067, min: 1, max: 59, defaultVal: 23, assignLookup: true },
+    { key: 'SYS_ENC4_ASSIGN', field: 'enc4Assign', label: 'Encoder 4 Assign', sysEx: 28, nrpn: 2068, min: 1, max: 59, defaultVal: 24, assignLookup: true },
+    { key: 'SYS_INT_KBD', field: 'internalKeyboard', label: 'Internal Keyboard', sysEx: 29, nrpn: 2069, min: 0, max: 1, defaultVal: 1, values: ['Off', 'On'] },
+    { key: 'SYS_KBD_SRC', field: 'keyboardSource', label: 'Keyboard Source', sysEx: 30, nrpn: 2070, min: 0, max: 2, defaultVal: 0, values: ['SYSTEM', 'PROGRAM', 'PROGRAM A'] },
+    { key: 'SYS_KBD_MIDI_IN', field: 'keyboardMidiIn', label: 'Kbd MIDI Input', sysEx: 31, nrpn: 2071, min: 0, max: 1, defaultVal: 0, values: ['Off', 'On'] },
+    { key: 'SYS_KBD_KEY', field: 'keyboardKey', label: 'Keyboard Key', sysEx: 32, nrpn: 2072, min: 0, max: 11, defaultVal: 0, values: LOOKUPS.notes },
+    { key: 'SYS_KBD_SCALE', field: 'keyboardScale', label: 'Keyboard Scale', sysEx: 33, nrpn: 2073, min: 0, max: 20, defaultVal: 0, values: LOOKUPS.scales },
+    { key: 'SYS_KBD_OCTAVE', field: 'keyboardOctave', label: 'Keyboard Octave', sysEx: 34, nrpn: 2074, min: 61, max: 67, offset: -64, defaultVal: 64 },
+    { key: 'SYS_CHORD_EXPAND', field: 'chordExpansion', label: 'Chord Expansion', sysEx: 35, nrpn: 2075, min: 0, max: 1, defaultVal: 0, values: ['Off', 'On'] },
+    ...Array.from({ length: 7 }, (_, i) => ({
+        key: `SYS_CHORD_TYPE${i + 1}`,
+        field: `chordType${i + 1}`,
+        label: `Chord Type ${i + 1}`,
+        sysEx: 36 + i,
+        nrpn: 2076 + i,
+        min: 0,
+        max: 63,
+        defaultVal: 0,
+        values: LOOKUPS.chords
+    }))
+];
+
+const SYSTEM_PARAM_MAP = new Map();
+const SYSTEM_NRPN_TO_PARAM = new Map();
+for (const sDef of SYSTEM_PARAMETERS) {
+    SYSTEM_PARAM_MAP.set(sDef.key, sDef);
+    SYSTEM_PARAM_MAP.set(sDef.field, sDef);
+    SYSTEM_NRPN_TO_PARAM.set(sDef.nrpn, sDef);
+}
 for (const p of MM2_PARAMETERS) {
     PARAM_MAP.set(p.key, p);
     if (p.nrpn !== undefined) {
