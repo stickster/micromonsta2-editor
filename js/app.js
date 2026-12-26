@@ -3985,8 +3985,8 @@ class App {
         }
         if (note) {
             note.textContent = editable
-                ? 'Edits apply immediately to hardware RAM via NRPN 2048–2082. Hold SYSTEM on the unit to save permanently.'
-                : 'Connect MicroMonsta 2 (v3.1+) to view and edit all 35 hardware SYSTEM settings.';
+                ? 'Changes update hardware RAM right away. Hold SYSTEM on the synth to save.'
+                : 'Connect a v3.1+ MicroMonsta 2 to view and edit hardware system settings.';
         }
         for (const def of SYSTEM_PARAMETERS) {
             const el = (container.querySelector && container.querySelector(`#hw-sys-${def.field}`)) ||

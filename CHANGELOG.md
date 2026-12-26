@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **UI:** Move Hardware System right, Editor Preferences under MIDI Hardware, and tighten copy.
 - **Docs:** Update v3.1 protocol rules and codebase map to reflect completed support.
 - **Librarian:** Add v3.1 hardware EEPROM read and write support (`0x63`/`0x23`, `0x64`/`0x24`).
 - **Settings:** Expand `0x08` SYSTEM parser and add Settings UI for NRPN `2048-2082`.

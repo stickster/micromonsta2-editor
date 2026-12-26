@@ -1151,8 +1151,8 @@ class LibrarianUI {
             if (op === 'read-combi' || op === 'write-combi') {
                 const cLabel = `C${String(Math.max(0, Math.min(99, startSlot))).padStart(2, '0')}`;
                 previewEl.textContent = op === 'read-combi'
-                    ? `Target: Hardware COMBI ${cLabel} -> Editor`
-                    : `Target: Editor COMBI -> Hardware EEPROM ${cLabel} (writes common settings plus A and B backing programs)`;
+                    ? `Target: Hardware COMBI ${cLabel} to Editor`
+                    : `Target: Editor COMBI to ${cLabel} (writes common settings, Part A, and Part B)`;
                 if (previewEl.classList) previewEl.classList.remove('eeprom-alias-warning');
                 return;
             }
@@ -1162,7 +1162,7 @@ class LibrarianUI {
             const info = MidiManager.describeEepromProgramRange(startBank, startSlot, Math.max(1, writeCount));
             let msg = `Range: ${info.label}`;
             if (info.touchesCombiAliases) {
-                msg += ` — WARNING: Overlaps Bank 3/4 COMBI programs (C${String(info.combiFirst).padStart(2, '0')}–C${String(info.combiLast).padStart(2, '0')}).`;
+                msg += ` (overlaps Bank 3/4 COMBI slots C${String(info.combiFirst).padStart(2, '0')} to C${String(info.combiLast).padStart(2, '0')})`;
             }
             if (info.overflow) {
                 msg += ' Exceeds 500-slot hardware capacity.';
