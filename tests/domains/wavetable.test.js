@@ -246,6 +246,13 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             drawCanvas.dispatchEvent({ type: 'pointerup' });
             assertEqual(stopCalls, 2, 'Pointerup on waveform canvas stops audition');
             assertEqual(wtApp.wavetableUI.auditioner.isPlaying, false, 'Note stops on pointerup');
+
+            // Spell out "Keyframe" on Mark/Unmark button
+            const kfBtn = mockContainer.querySelector('#btn-wt-keyframe');
+            assert(!!kfBtn, 'Keyframe toggle button exists');
+            assertEqual(kfBtn.textContent, 'Unmark Keyframe', 'Spells out Unmark Keyframe for active keyframe slice');
+            kfBtn.onclick();
+            assertEqual(mockContainer.querySelector('#btn-wt-keyframe').textContent, 'Mark Keyframe', 'Spells out Mark Keyframe when active slice is unmarked');
         } finally {
             document.registerMockElement('wavetables-container', null);
         }

@@ -701,7 +701,7 @@ class WavetableUI {
                 sb.classList.toggle('keyframe', !!wt.keyframeMask[s]);
                 sb.title = `Slice ${s + 1}${wt.keyframeMask[s] ? ' (Keyframe)' : ''}`;
             });
-            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
+            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
             this._drawWaterfallCanvas(waterfall, wt);
             this._drawSliceEditorCanvas(sliceCanvas, wt);
         };
@@ -785,7 +785,7 @@ class WavetableUI {
             this.render();
         };
 
-        btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
+        btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
         btnKf.onclick = () => {
             wt.keyframeMask[this.activeSlice] = !wt.keyframeMask[this.activeSlice];
             this.render();
@@ -824,7 +824,7 @@ class WavetableUI {
             if (sliceButtons[this.activeSlice]) {
                 sliceButtons[this.activeSlice].classList.toggle('keyframe', !!wt.keyframeMask[this.activeSlice]);
             }
-            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark KF' : 'Mark KF';
+            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
             this._drawSliceEditorCanvas(sliceCanvas, wt);
             this._drawWaterfallCanvas(waterfall, wt);
             this._syncAuditioner();
