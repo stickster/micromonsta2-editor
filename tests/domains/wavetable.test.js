@@ -172,18 +172,50 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             wtApp.wavetableUI.loadWavetable(other);
             assertEqual(wtApp.wavetableUI.currentTable.name, 'LoadedWT', 'loadWavetable opens selected table in editor');
 
-            // Audition button removed; waterfall and waveform canvases sound while held
+            // Audition button removed; Note (C0-C8) and Volume (0-127) knobs placed left of New button
             assertEqual(mockContainer.querySelector('#btn-wt-audition'), null, 'Audition toggle button is removed');
+            const actionsRow = mockContainer.querySelector('.wt-editor-actions');
+            assert(!!actionsRow && actionsRow.children[0].classList.contains('wt-tone-knobs'), 'Tone knobs container sits before New button');
+            assertEqual(actionsRow.children[1].id, 'btn-wt-new', 'New button immediately follows tone knobs container');
+            const noteKnob = mockContainer.querySelector('#wt-note-knob');
+            const volumeKnob = mockContainer.querySelector('#wt-volume-knob');
+            assert(!!noteKnob && !!volumeKnob, 'Note and Volume knobs render in wavetable header');
+            const noteValEl = noteKnob.querySelector('.knob-value');
+            const volValEl = volumeKnob.querySelector('.knob-value');
+            assertEqual(noteValEl.textContent, 'C3', 'Default audition note knob displays C3');
+            assertEqual(volValEl.textContent, '100', 'Default audition volume knob displays 100');
+
+            noteKnob.dispatchEvent({ type: 'keydown', key: 'Home', preventDefault: () => {} });
+            assertEqual(wtApp.wavetableUI.auditionNote, 12, 'Note knob Home moves to MIDI 12 (C0)');
+            assertEqual(noteValEl.textContent, 'C0', 'Note knob minimum displays C0');
+            noteKnob.dispatchEvent({ type: 'keydown', key: 'End', preventDefault: () => {} });
+            assertEqual(wtApp.wavetableUI.auditionNote, 108, 'Note knob End moves to MIDI 108 (C8)');
+            assertEqual(noteValEl.textContent, 'C8', 'Note knob maximum displays C8');
+            noteKnob.dispatchEvent({ type: 'dblclick', preventDefault: () => {} });
+            assertEqual(wtApp.wavetableUI.auditionNote, 48, 'Double-clicking Note knob resets to MIDI 48 (C3)');
+
+            volumeKnob.dispatchEvent({ type: 'keydown', key: 'Home', preventDefault: () => {} });
+            assertEqual(wtApp.wavetableUI.auditionVolume, 0, 'Volume knob Home moves to 0');
+            volumeKnob.dispatchEvent({ type: 'keydown', key: 'End', preventDefault: () => {} });
+            assertEqual(wtApp.wavetableUI.auditionVolume, 127, 'Volume knob End moves to 127');
+
             let startCalls = 0;
             let stopCalls = 0;
+            let lastAudFreq = 0;
+            let lastAudVol = 0;
             wtApp.wavetableUI.auditioner = {
                 isPlaying: false,
-                start() {
+                start(wtArg, shapeArg, freqArg, volArg) {
                     this.isPlaying = true;
                     startCalls++;
+                    lastAudFreq = freqArg;
+                    lastAudVol = volArg;
                     return true;
                 },
-                update() {},
+                update(wtArg, shapeArg, freqArg, volArg) {
+                    lastAudFreq = freqArg;
+                    lastAudVol = volArg;
+                },
                 stop() {
                     this.isPlaying = false;
                     stopCalls++;
@@ -197,6 +229,8 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             waterfall.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 280, clientY: 24 });
             assertEqual(wtApp.wavetableUI.activeSlice, 32, 'Clicking top of waterfall selects slice 32');
             assertEqual(startCalls, 1, 'Pointerdown on waterfall starts audition');
+            assertEqual(lastAudVol, 127, 'Audition receives Volume knob setting');
+            assert(Math.abs(lastAudFreq - 130.8127) < 0.1, 'Audition receives C3 Note knob frequency');
             waterfall.dispatchEvent({ type: 'pointermove', clientX: 280, clientY: 110 });
             assertEqual(wtApp.wavetableUI.activeSlice, 0, 'Dragging to bottom of waterfall selects slice 0');
             waterfall.dispatchEvent({ type: 'pointerup' });
@@ -279,11 +313,16 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         aud.ctx = mockCtx;
         const wt = WavetableEngine.createBlankWavetable('MorphAud', 'basic-morph');
 
-        assertEqual(aud.start(wt, 0, 130.81), true, 'start returns true');
+        assertEqual(aud.start(wt, 0, 130.81, 64), true, 'start returns true with volume');
         assertEqual(createdOscs.length, 2, 'start creates exactly 2 oscillators');
         assertEqual(createdOscs[0].startCalls[0], createdOscs[1].startCalls[0], 'Both oscillators start at the exact same timestamp');
         const waveCountAfterStart = createdOscs[0].waveCalls.length + createdOscs[1].waveCalls.length;
         assertEqual(waveCountAfterStart, 2, 'Each oscillator receives one initial PeriodicWave');
+        const initMasterTarget = aud.masterGain.gain.calls.find(c => c.fn === 'setTargetAtTime');
+        assert(!!initMasterTarget && Math.abs(initMasterTarget.v - aud._volumeToGain(64)) < 1e-6, 'start applies volume gain curve');
+        aud.update(wt, 0, 261.62, 127);
+        const updatedMasterTarget = aud.masterGain.gain.calls[aud.masterGain.gain.calls.length - 1];
+        assert(Math.abs(updatedMasterTarget.v - aud._volumeToGain(127)) < 1e-6, 'update adjusts master gain for Volume knob');
 
         // Sweeping within slice pair [0, 1] (shape 1, 2, 3 -> sliceFloat 0.25, 0.50, 0.76)
         mockCtx.currentTime = 1.1;

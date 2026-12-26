@@ -3980,6 +3980,20 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     display: flex;
     gap: 8px;
     align-items: center;
+    flex-wrap: wrap;
+}
+
+.wt-tone-knobs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 4px;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.wt-tone-knobs .knob-container.knob-small .knob-label {
+    max-width: none;
 }
 
 .wt-editor-body {

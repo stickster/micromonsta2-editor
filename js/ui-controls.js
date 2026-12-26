@@ -127,8 +127,8 @@ function fromDisplayNumber(def, num) {
     return num;
 }
 
-function initParamControl(paramKey, program, className) {
-    const def = PARAM_MAP.get(paramKey);
+function initParamControl(paramKey, program, className, customDef = null) {
+    const def = customDef || PARAM_MAP.get(paramKey);
     const container = document.createElement('div');
     const getProg = () => resolveProgram(program);
     if (!def) {
@@ -227,7 +227,7 @@ function attachInlineValueEditor({
             input.min = toDisplayNumber(def, min);
             input.max = toDisplayNumber(def, max);
         }
-        input.value = String(toDisplayNumber(def, initialVal));
+        input.value = def.parseDisplay ? formatParamDisplay(def, initialVal) : String(toDisplayNumber(def, initialVal));
 
         triggerEl.textContent = '';
         triggerEl.appendChild(input);
@@ -240,9 +240,19 @@ function attachInlineValueEditor({
             closed = true;
             activeCancel = null;
             if (shouldCommit) {
-                const parsedNum = parseInt(input.value.trim(), 10);
-                if (!isNaN(parsedNum)) {
-                    const targetVal = Math.min(max, Math.max(min, fromDisplayNumber(def, parsedNum)));
+                let targetVal = null;
+                if (typeof def.parseDisplay === 'function') {
+                    const customParsed = def.parseDisplay(input.value.trim());
+                    if (customParsed !== null && !isNaN(customParsed)) {
+                        targetVal = Math.min(max, Math.max(min, customParsed));
+                    }
+                } else {
+                    const parsedNum = parseInt(input.value.trim(), 10);
+                    if (!isNaN(parsedNum)) {
+                        targetVal = Math.min(max, Math.max(min, fromDisplayNumber(def, parsedNum)));
+                    }
+                }
+                if (targetVal !== null) {
                     const currentProg = getProg();
                     if (currentProg && targetVal !== initialVal) {
                         currentProg.setValue(paramKey, targetVal);
@@ -293,9 +303,9 @@ function attachInlineValueEditor({
                     if (onChangeCallback) onChangeCallback(paramKey, nextVal, { isInterim: true, prevVal: initialVal });
                     refresh();
                 }
-                input.value = String(toDisplayNumber(def, nextVal));
+                input.value = def.parseDisplay ? formatParamDisplay(def, nextVal) : String(toDisplayNumber(def, nextVal));
                 if (input.select) input.select();
-            } else if (inputType === 'text') {
+            } else if (inputType === 'text' && !def.parseDisplay) {
                 const allowsNegative = toDisplayNumber(def, min) < 0;
                 const isAllowedChar = ev.key === '-' ? allowsNegative : /^[0-9+]$/.test(ev.key);
                 if (!ev.ctrlKey && !ev.metaKey && !['Backspace', 'Delete', 'Tab'].includes(ev.key) && !isAllowedChar) {
@@ -844,7 +854,7 @@ function attachDebouncedStepping({ container, valueEl, paramKey, bounds, getProg
  * Creates an interactive rotary knob element
  */
 function createKnob(paramKey, program, onChangeCallback, opts = {}) {
-    const { def, container, getProg } = initParamControl(paramKey, program, '');
+    const { def, container, getProg } = initParamControl(paramKey, program, '', opts.def || null);
     if (!def) {
         console.warn(`Cannot create knob for unknown parameter: ${paramKey}`);
         container.textContent = paramKey;

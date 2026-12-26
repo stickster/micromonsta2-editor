@@ -6,6 +6,23 @@
  * and compliant 33 x 512 WAV export for Audiothingies' official transfer utility.
  */
 
+const WT_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const WT_MIN_MIDI_NOTE = 12; // C0
+const WT_MAX_MIDI_NOTE = 108; // C8
+const WT_NOTE_LABELS = Array.from(
+    { length: WT_MAX_MIDI_NOTE - WT_MIN_MIDI_NOTE + 1 },
+    (_, i) => `${WT_NOTE_NAMES[(WT_MIN_MIDI_NOTE + i) % 12]}${Math.floor((WT_MIN_MIDI_NOTE + i) / 12) - 1}`
+);
+
+function parseWtNoteDisplay(str) {
+    if (!str) return null;
+    const trimmed = String(str).trim().toUpperCase();
+    const idx = WT_NOTE_LABELS.findIndex(n => n.toUpperCase() === trimmed);
+    if (idx !== -1) return idx;
+    const num = parseInt(trimmed, 10);
+    return Number.isNaN(num) ? null : num - WT_MIN_MIDI_NOTE;
+}
+
 class WavetableUI {
     constructor(app) {
         this.app = app;
@@ -14,7 +31,8 @@ class WavetableUI {
         this.harmonicView = 'mag'; // 'mag' | 'phase'
         this.searchQuery = '';
         this.previewShape = 0;
-        this.auditionNote = 48; // C3
+        this.auditionNote = 48; // C3 (12..108 => C0..C8)
+        this.auditionVolume = 100; // 0..127
         this.sliceClipboard = null;
         this.currentTable = null; // MM2Wavetable currently open in editor
         this.auditioner = typeof WavetableAuditioner !== 'undefined' ? new WavetableAuditioner() : null;
@@ -59,14 +77,24 @@ class WavetableUI {
 
     _syncAuditioner() {
         if (this.auditioner && this.auditioner.isPlaying && this.currentTable) {
-            this.auditioner.update(this.currentTable, this.previewShape, this._midiNoteToHz(this.auditionNote));
+            this.auditioner.update(
+                this.currentTable,
+                this.previewShape,
+                this._midiNoteToHz(this.auditionNote),
+                this.auditionVolume
+            );
         }
     }
 
     _startAudition(wt = null) {
         const table = wt || this.currentTable;
         if (!this.auditioner || !table) return false;
-        return this.auditioner.start(table, this.previewShape, this._midiNoteToHz(this.auditionNote));
+        return this.auditioner.start(
+            table,
+            this.previewShape,
+            this._midiNoteToHz(this.auditionNote),
+            this.auditionVolume
+        );
     }
 
     loadWavetable(wt) {
@@ -531,6 +559,47 @@ class WavetableUI {
         const headBtns = document.createElement('div');
         headBtns.className = 'wt-editor-actions';
 
+        const toneProgram = {
+            getValue: (k) => (k === 'WT_AUDITION_NOTE' ? this.auditionNote - WT_MIN_MIDI_NOTE : this.auditionVolume),
+            setValue: (k, v) => {
+                if (k === 'WT_AUDITION_NOTE') {
+                    this.auditionNote = Math.min(WT_MAX_MIDI_NOTE, Math.max(WT_MIN_MIDI_NOTE, WT_MIN_MIDI_NOTE + v));
+                } else if (k === 'WT_AUDITION_VOLUME') {
+                    this.auditionVolume = Math.min(127, Math.max(0, v));
+                }
+                this._syncAuditioner();
+            }
+        };
+        const toneKnobs = document.createElement('div');
+        toneKnobs.className = 'wt-tone-knobs';
+        const noteKnob = createKnob('WT_AUDITION_NOTE', toneProgram, () => this._syncAuditioner(), {
+            small: true,
+            def: {
+                label: 'Note',
+                title: 'Audition Note (C0-C8)',
+                min: 0,
+                max: WT_NOTE_LABELS.length - 1,
+                default: 48 - WT_MIN_MIDI_NOTE,
+                values: WT_NOTE_LABELS,
+                parseDisplay: parseWtNoteDisplay
+            }
+        });
+        noteKnob.id = 'wt-note-knob';
+
+        const volumeKnob = createKnob('WT_AUDITION_VOLUME', toneProgram, () => this._syncAuditioner(), {
+            small: true,
+            def: {
+                label: 'Volume',
+                title: 'Audition Volume (0-127)',
+                min: 0,
+                max: 127,
+                default: 100
+            }
+        });
+        volumeKnob.id = 'wt-volume-knob';
+        toneKnobs.appendChild(noteKnob);
+        toneKnobs.appendChild(volumeKnob);
+
         const btnNew = document.createElement('button');
         btnNew.type = 'button';
         btnNew.id = 'btn-wt-new';
@@ -576,6 +645,7 @@ class WavetableUI {
         btnExport.textContent = 'Export WAV';
         btnExport.onclick = () => this._exportWavetable(wt);
 
+        headBtns.appendChild(toneKnobs);
         headBtns.appendChild(btnNew);
         headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);

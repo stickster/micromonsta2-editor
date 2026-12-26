@@ -1044,9 +1044,15 @@ class WavetableAuditioner {
         this.wavetable = null;
         this.shape = 0;
         this.frequency = 130.81; // C3
+        this.volume = 100;
         this._cachedWavetable = null;
         this._waveCache = new Array(MM2_WT_SLICES).fill(null);
         this._waveCacheRev = new Uint32Array(MM2_WT_SLICES);
+    }
+
+    _volumeToGain(volume = 100) {
+        const norm = _wtClamp(Number(volume) || 0, 0, 127) / 127;
+        return Math.pow(norm, 1.4) * 0.30;
     }
 
     _ensureContext() {
@@ -1085,7 +1091,7 @@ class WavetableAuditioner {
         return { sliceFloat, lower, upper, frac };
     }
 
-    start(wavetable, shape = 0, frequency = 130.81) {
+    start(wavetable, shape = 0, frequency = 130.81, volume = null) {
         const ctx = this._ensureContext();
         if (!ctx || !wavetable) return false;
         this.stop();
@@ -1095,12 +1101,15 @@ class WavetableAuditioner {
         this.wavetable = wavetable;
         this.shape = shape;
         this.frequency = frequency;
+        if (volume !== null) {
+            this.volume = _wtClamp(Number(volume) || 0, 0, 127);
+        }
 
         const t0 = ctx.currentTime + 0.005;
         const { lower, upper, frac } = this._shapeToSlicePos(shape);
         const masterGain = ctx.createGain();
         masterGain.gain.setValueAtTime(0, t0);
-        masterGain.gain.setTargetAtTime(0.22, t0, 0.006);
+        masterGain.gain.setTargetAtTime(this._volumeToGain(this.volume), t0, 0.006);
         masterGain.connect(ctx.destination);
 
         const specs = [
@@ -1127,10 +1136,11 @@ class WavetableAuditioner {
         return true;
     }
 
-    update(wavetable = null, shape = null, frequency = null) {
+    update(wavetable = null, shape = null, frequency = null, volume = null) {
         if (wavetable) this.wavetable = wavetable;
         if (shape !== null) this.shape = shape;
         if (frequency !== null) this.frequency = frequency;
+        if (volume !== null) this.volume = _wtClamp(Number(volume) || 0, 0, 127);
         if (!this.isPlaying || !this.ctx || !this.wavetable || this.voices.length < 2) return;
 
         const ctx = this.ctx;
@@ -1140,6 +1150,10 @@ class WavetableAuditioner {
             voice.targetGain = target;
             voice.gain.gain.setTargetAtTime(target, now, tau);
         };
+
+        if (volume !== null && this.masterGain) {
+            this.masterGain.gain.setTargetAtTime(this._volumeToGain(this.volume), now, tau);
+        }
 
         if (frequency !== null) {
             this.voices[0].osc.frequency.setTargetAtTime(this.frequency, now, tau);
