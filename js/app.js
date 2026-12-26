@@ -737,8 +737,6 @@ class App {
         });
 
         this.midi.on('base-channel-changed', (ch) => {
-            const selChan = document.getElementById('settings-base-channel');
-            if (selChan) selChan.value = ch;
             this.updateConnectionStatus();
             if (this.tabSync && this.tabSync.isLeader && typeof this.tabSync.broadcast === 'function') {
                 this.tabSync.broadcast('BASE_CHANNEL_CHANGED', {
@@ -3784,7 +3782,6 @@ class App {
         if (typeof document === 'undefined') return;
         const selIn = document.getElementById('settings-midi-in');
         const selOut = document.getElementById('settings-midi-out');
-        const selChan = document.getElementById('settings-base-channel');
         const btnReconnect = document.getElementById('btn-reconnect-midi');
         const btnProbe = document.getElementById('btn-probe-hardware');
 
@@ -3835,17 +3832,6 @@ class App {
         }
         if (selOut) {
             selOut.onchange = () => this._handlePortSelection('Output', selOut.value);
-        }
-        if (selChan) {
-            selChan.value = this.midi.baseChannel;
-            selChan.onchange = () => {
-                this.midi.baseChannel = parseInt(selChan.value, 10);
-                this.midi.saveSettings();
-                this.updateConnectionStatus();
-                if (this.midi.inPort && this.midi.outPort) {
-                    this._syncHardwareSystemChannel({ autoSyncChannel: false });
-                }
-            };
         }
 
         const undoInput = document.getElementById('settings-undo-levels');
@@ -4125,10 +4111,6 @@ class App {
         if (typeof baseChannel === 'number' && !isNaN(baseChannel)) {
             this.midi.baseChannel = baseChannel;
             this.midi.saveSettings();
-            if (typeof document !== 'undefined') {
-                const selChan = document.getElementById('settings-base-channel');
-                if (selChan) selChan.value = baseChannel;
-            }
         }
         if (hardwareBaseChannel !== undefined) {
             this.midi.hardwareBaseChannel = hardwareBaseChannel;
@@ -4199,10 +4181,6 @@ class App {
         if (typeof state.baseChannel === 'number' && !isNaN(state.baseChannel) && this.midi) {
             this.midi.baseChannel = state.baseChannel;
             this.midi.saveSettings();
-            if (typeof document !== 'undefined') {
-                const selChan = document.getElementById('settings-base-channel');
-                if (selChan) selChan.value = state.baseChannel;
-            }
         }
         if (state.liveSync !== undefined && this.midi) {
             this.midi.liveSync = !!state.liveSync;

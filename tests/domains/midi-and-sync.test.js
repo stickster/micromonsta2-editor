@@ -1605,8 +1605,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const btnProbe = document.createElement('button');
         btnProbe.id = 'btn-probe-hardware';
         btnProbe.className = 'btn';
-        const selChan = document.createElement('select');
-        selChan.id = 'settings-base-channel';
 
         const regIds = [
             ['settings-periodic-check', chkPeriodic],
@@ -1619,8 +1617,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             ['settings-ch-a', chA],
             ['settings-ch-b', chB],
             ['btn-reconnect-midi', btnReconnect],
-            ['btn-probe-hardware', btnProbe],
-            ['settings-base-channel', selChan]
+            ['btn-probe-hardware', btnProbe]
         ];
         for (const [id, el] of regIds) document.registerMockElement(id, el);
 
@@ -2404,13 +2401,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const btnProbe = document.createElement('button');
         btnProbe.id = 'btn-probe-hardware';
         btnProbe.className = 'btn';
-        const selChan = document.createElement('select');
-        selChan.id = 'settings-base-channel';
-        for (let c = 0; c <= 15; c++) {
-            const opt = document.createElement('option');
-            opt.value = String(c);
-            selChan.appendChild(opt);
-        }
         const btnLiveSync = document.createElement('button');
         btnLiveSync.id = 'btn-prog-live-sync';
         btnLiveSync.className = 'btn-param-toggle btn-live-sync';
@@ -2428,7 +2418,6 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             ['settings-ch-a', chA],
             ['settings-ch-b', chB],
             ['btn-probe-hardware', btnProbe],
-            ['settings-base-channel', selChan],
             ['btn-prog-live-sync', btnLiveSync],
             ['btn-prog-fetch', btnFetch],
             ['btn-prog-push', btnPush]
@@ -2473,42 +2462,27 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             await wait(45);
             assertEqual(chApp.midi.hardwareBaseChannel, 11, '0x48 SYSTEM query records hardware channel');
             assertEqual(chApp.midi.baseChannel, 11, 'Connect probe auto-syncs baseChannel to hardware channel (Ch 12)');
-            assertEqual(String(selChan.value), '11', 'Settings Base Channel select updates to synced channel');
             assertEqual(chApp.midi.isChannelMismatch, false, 'No channel mismatch after auto-sync');
             assertEqual(statusText.textContent, 'Connected', 'Header status shows Connected after channel sync');
             assertEqual(linkState.textContent, 'Connected', 'Settings telemetry shows Connected after channel sync');
             assertEqual(chA.textContent, 'A: Ch 12', 'Settings Part A channel reflects Ch 12');
+            assertEqual(chB.textContent, 'B: Ch 13', 'Settings Part B channel reflects Ch 13');
 
-            // 3. Manually selecting a mismatched channel in Settings warns instead of reporting Connected
-            chApp._setLiveSyncState(true);
-            assertEqual(chApp.midi.liveSync, true, 'Live Sync active when channel matches');
-
-            selChan.value = '4'; // Wrong Ch 5 while MM2 is still on Ch 12
-            selChan.onchange();
-            assertEqual(chApp.midi.baseChannel, 4, 'Manual selection preserves user choice in Settings');
-            assertEqual(chApp.midi.isChannelMismatch, true, 'isChannelMismatch flags mismatched Base Channel');
-            assertEqual(statusText.textContent, 'Channel Mismatch', 'Header status reports Channel Mismatch instead of Connected');
-            assertEqual(statusDot.className, 'status-dot partial', 'Header status uses partial warning dot on channel mismatch');
-            assertEqual(linkState.textContent, 'Channel Mismatch', 'Settings telemetry reports Channel Mismatch');
-            assertEqual(chApp.midi.liveSync, false, 'Live Sync auto-disables on channel mismatch');
-            assertEqual(btnLiveSync.disabled, true, 'Live Sync button disabled during channel mismatch');
-            assertEqual(btnFetch.disabled, false, 'SysEx Fetch remains enabled during channel mismatch');
-            assertEqual(btnPush.disabled, false, 'SysEx Push remains enabled during channel mismatch');
-            assert(btnProbe.classList.contains('btn-primary'), 'Test Connection highlighted during channel mismatch');
-
-            await wait(30);
-            assertEqual(statusText.textContent, 'Channel Mismatch', 'Status remains Channel Mismatch after 0x48 re-check confirms mismatch');
-
-            // 4. Clicking Test Connection re-probes and auto-syncs back to hardware channel (including MPE = 15)
+            // 3. Re-probing after channel change on hardware (e.g. MPE = 15) auto-syncs seamlessly
             hwChannel = 15; // MPE on hardware
             btnProbe.onclick();
             await wait(45);
             assertEqual(chApp.midi.baseChannel, 15, 'Test Connection auto-syncs to MPE (15) from hardware');
-            assertEqual(chApp.midi.isChannelMismatch, false, 'Channel mismatch cleared after Test Connection sync');
-            assertEqual(statusText.textContent, 'Connected', 'Header status returns to Connected after sync');
+            assertEqual(chApp.midi.isChannelMismatch, false, 'Channel stays matched to MPE');
+            assertEqual(statusText.textContent, 'Connected', 'Header status remains Connected after MPE sync');
             assertEqual(chA.textContent, 'A: Ch 1', 'MPE Part A telemetry displays A: Ch 1');
             assertEqual(chB.textContent, 'B: Ch 16 (MPE)', 'MPE Part B telemetry displays B: Ch 16 (MPE)');
-            assertEqual(btnLiveSync.disabled, false, 'Live Sync re-enabled after channel sync');
+            assertEqual(btnLiveSync.disabled, false, 'Live Sync stays enabled after channel sync');
+
+            // 4. Settings HTML no longer exposes manual Base Channel override
+            if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+                assert(!globalThis.INDEX_HTML.includes('id="settings-base-channel"'), 'Settings view removes manual #settings-base-channel dropdown');
+            }
         } finally {
             for (const [id] of regIds) document.registerMockElement(id, null);
         }

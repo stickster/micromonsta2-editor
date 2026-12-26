@@ -1037,7 +1037,7 @@ class MidiManager {
         this.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, semver);
     }
 
-    _applyHardwareSystemInfo(sysInfo, { autoSyncChannel = false } = {}) {
+    _applyHardwareSystemInfo(sysInfo, { autoSyncChannel = true } = {}) {
         if (!sysInfo) return;
         this.hardwareSystemSettings = { ...sysInfo };
         this.hardwareBaseChannel = sysInfo.baseChannel;
@@ -1287,7 +1287,7 @@ class MidiManager {
      * Queries SYSTEM RAM settings via public v3.1 command 0x48 -> 0x08 + STATUS.
      * Optionally syncs local `baseChannel` to the hardware's configured MIDI channel.
      */
-    async querySystemSettings(timeoutMs = 500, { autoSyncChannel = false } = {}) {
+    async querySystemSettings(timeoutMs = 500, { autoSyncChannel = true } = {}) {
         if (this.isUnsupportedFirmware) return null;
         const sysInfo = await this._enqueueSysExQuery(SYSEX_QUERY_SYSTEM, CMD_SYSTEM_DUMP, timeoutMs);
         if (sysInfo) {
@@ -1344,7 +1344,7 @@ class MidiManager {
                 this._pendingQuery.replyData = sysInfo;
             } else {
                 this.markHardwareResponsive(true);
-                this._applyHardwareSystemInfo(sysInfo, { autoSyncChannel: false });
+                this._applyHardwareSystemInfo(sysInfo, { autoSyncChannel: true });
             }
             return;
         }
@@ -1746,7 +1746,7 @@ class MidiManager {
         if (!this.inPort || typeof this.inPort.open === 'undefined' && !this.outPort) {
             return null;
         }
-        return this.querySystemSettings(timeoutMs, { autoSyncChannel: false });
+        return this.querySystemSettings(timeoutMs, { autoSyncChannel: true });
     }
 
     /**
