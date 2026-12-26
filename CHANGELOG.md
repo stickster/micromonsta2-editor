@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Add header ? shortcuts icon button and Part A/B Memory drag tooltips.
 - **Editor:** Add Part A/B unsaved-edit indicators and beforeunload guard.
 - **Editor:** Add constrained global Randomize and Mutate actions.
+- **Editor:** Highlight modified controls and show change summary on Compare hover.
 
 ---
 

@@ -572,4 +572,40 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
         }
     });
 
+    await runSection('\n--- [80] Quick Compare Diffs & Modified Parameter Highlighting Tests ---', async () => {
+        const diffApp = new App();
+        if (diffApp.tabSync) {
+            diffApp.tabSync.destroy();
+            diffApp.tabSync = null;
+        }
+        const mockCompare = document.createElement('button');
+        mockCompare.id = 'btn-prog-compare';
+        mockCompare.textContent = 'Compare: Off';
+        document.registerMockElement('btn-prog-compare', mockCompare);
+
+        try {
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'No modified parameters initially');
+            diffApp.updateCompareDiffUI();
+            assert(mockCompare.title.includes('no parameter changes'), 'Compare tooltip reports zero changes initially');
+
+            diffApp.onParameterChanged('FILTER_FREQ', 120, { isFinal: true });
+            diffApp.onParameterChanged('FILTER_RESO', 55, { isFinal: true });
+            const diffs = diffApp.getModifiedParameters(0);
+            assertEqual(diffs.length, 2, 'Tracks 2 modified parameters against snapshot');
+            assert(mockCompare.title.includes('2 changes'), 'Compare tooltip shows count of changed parameters');
+            assert(mockCompare.title.includes('Cutoff: 255 -> 120'), 'Compare tooltip includes formatted parameter diff');
+            assert(mockCompare.title.includes('Reso: 0 -> 55'), 'Compare tooltip includes second changed parameter diff');
+
+            diffApp.toggleCompare(true);
+            assertEqual(diffApp.getModifiedParameters(0).length, 2, 'Compare diff preserves modified parameter count while previewing original');
+            diffApp.toggleCompare(false);
+            diffApp.undo();
+            diffApp.undo();
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Undoing all edits clears modified parameters');
+            assert(mockCompare.title.includes('no parameter changes'), 'Compare tooltip clears after reverting changes');
+        } finally {
+            document.registerMockElement('btn-prog-compare', null);
+        }
+    });
+
 });

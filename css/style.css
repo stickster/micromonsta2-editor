@@ -3225,6 +3225,21 @@ footer.audition-footer {
     border-color: #fff !important;
 }
 
+.knob-container.is-modified-param .knob-dial {
+    box-shadow: 0 0 0 1px rgba(0, 210, 255, 0.55);
+}
+
+.knob-container.is-modified-param .knob-label {
+    color: var(--accent-cyan);
+}
+
+.select-container.is-modified-param .control-select,
+.select-container.is-modified-param .osc-algo-trigger,
+.toggle-container.is-modified-param .btn-param-toggle,
+.bipolar-slider-container.is-modified-param .bipolar-track {
+    border-color: rgba(0, 210, 255, 0.55);
+}
+
 .sync-badge {
     width: 26px;
     height: 26px;

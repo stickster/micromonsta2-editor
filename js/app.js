@@ -215,6 +215,59 @@ class App {
         return false;
     }
 
+    getModifiedParameters(slot = this.activeSlot) {
+        const idx = slot === 1 ? 1 : 0;
+        const orig = idx === 1 ? this.originalSnapshotB : this.originalSnapshotA;
+        if (!orig || typeof MM2_PARAMETERS === 'undefined') return [];
+        const current = (this.isComparing && idx === this.activeSlot && this.compareSavedProgram)
+            ? this.compareSavedProgram
+            : this.getTimbre(idx);
+        if (!current) return [];
+
+        const diffs = [];
+        for (const def of MM2_PARAMETERS) {
+            const origVal = orig.getValue(def.key);
+            const curVal = current.getValue(def.key);
+            if (origVal !== curVal) {
+                diffs.push({ key: def.key, label: def.label || def.key, origVal, curVal, def });
+            }
+        }
+        return diffs;
+    }
+
+    updateCompareDiffUI() {
+        const isLive = !!(this.midi && this.midi.liveSync && this.isConnectionGood);
+        const diffs = this.getModifiedParameters(this.activeSlot);
+        const modifiedKeys = new Set(diffs.map(d => d.key));
+
+        if (typeof document !== 'undefined') {
+            if (typeof document.querySelectorAll === 'function') {
+                document.querySelectorAll('.editor-grid [data-param], #prog-tempo-container [data-param]').forEach(el => {
+                    const key = el.getAttribute('data-param');
+                    if (el.classList) {
+                        el.classList.toggle('is-modified-param', !this.isComparing && modifiedKeys.has(key));
+                    }
+                });
+            }
+
+            const btnCompare = document.getElementById('btn-prog-compare');
+            if (btnCompare && !isLive) {
+                if (diffs.length === 0) {
+                    btnCompare.title = 'Compare with original loaded patch (no parameter changes)';
+                } else {
+                    const fmt = typeof formatParamDisplay === 'function' ? formatParamDisplay : (_, v) => `${v}`;
+                    const preview = diffs.slice(0, 6)
+                        .map(d => `${d.label}: ${fmt(d.def, d.origVal)} -> ${fmt(d.def, d.curVal)}`)
+                        .join(', ');
+                    const extra = diffs.length > 6 ? `, +${diffs.length - 6} more` : '';
+                    const noun = diffs.length === 1 ? 'change' : 'changes';
+                    btnCompare.title = `Compare with original loaded patch (${diffs.length} ${noun}: ${preview}${extra})`;
+                }
+            }
+        }
+        return diffs;
+    }
+
     updatePartDirtyUI() {
         if (typeof document === 'undefined') return;
         const isMono = this.synthTimbralMode === 'monotimbral';
@@ -1654,9 +1707,11 @@ class App {
         const btnCompare = document.getElementById('btn-prog-compare');
         if (btnCompare) {
             btnCompare.disabled = isLive;
-            btnCompare.title = isLive
-                ? 'Compare disabled while Live Sync is active'
-                : 'Compare with original loaded patch (A/B testing)';
+            if (isLive) {
+                btnCompare.title = 'Compare disabled while Live Sync is active';
+            } else {
+                this.updateCompareDiffUI();
+            }
         }
     }
 
@@ -1668,6 +1723,7 @@ class App {
         }
         this.syncStatus = status;
         this.updatePartDirtyUI();
+        this.updateCompareDiffUI();
         if (typeof document === 'undefined') return;
         const badge = document.getElementById('editor-sync-badge');
         if (!badge) return;
@@ -1888,6 +1944,7 @@ class App {
 
         this.updateTimbralModeUI();
         this.updateUndoRedoUI();
+        this.updateCompareDiffUI();
         if (this.auditionKeyboard && typeof this.auditionKeyboard.updateKeymapLabels === 'function') {
             this.auditionKeyboard.updateKeymapLabels();
         }
