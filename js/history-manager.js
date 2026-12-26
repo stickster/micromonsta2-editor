@@ -353,6 +353,7 @@ class HistoryManager {
         }
         if (slot === this.app.activeSlot) {
             this.app.resetSoloMute();
+            this.app.resetMatrixBypass();
         }
         this.app.refreshEditorControls();
         this.updateUndoRedoUI();
@@ -410,6 +411,7 @@ class HistoryManager {
         }
         if (targetSlot === this.app.activeSlot) {
             this.app.resetSoloMute();
+            this.app.resetMatrixBypass();
         }
         this.app.refreshEditorControls();
         this.updateUndoRedoUI();

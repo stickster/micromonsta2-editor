@@ -833,6 +833,23 @@ main.app-main {
     background: rgba(238, 82, 83, 0.1);
 }
 
+.btn-mtx-bypass {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    min-width: 19px;
+}
+
+.btn-mtx-bypass.active {
+    background: var(--accent-orange);
+    color: #000;
+    border-color: transparent;
+}
+
+.btn-mtx-bypass.active:hover {
+    background: #ffaa42;
+    color: #000;
+}
+
 /* Bipolar Bidirectional Slider (-99 to +99) */
 .bipolar-slider-container {
     display: flex;

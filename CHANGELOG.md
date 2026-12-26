@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Highlight modified controls and show change summary on Compare hover.
 - **UI:** Dim inactive Modulation Matrix rows for clearer signal scanning.
 - **UI:** Group Modulation Matrix source and destination options with optgroups.
+- **Editor:** Add per-slot Modulation Matrix bypass toggle button.
 
 ---
 

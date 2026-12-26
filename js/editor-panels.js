@@ -56,9 +56,21 @@ class EditorPanelBuilder {
         return box;
     }
 
-    _createSlotActions({ randomTitle, clearTitle, onRandomize, onReset }) {
+    _createSlotActions({ randomTitle, clearTitle, bypassTitle, onBypass, onRandomize, onReset }) {
         const actions = document.createElement('div');
         actions.className = 'matrix-slot-actions';
+
+        let btnBypass = null;
+        if (onBypass) {
+            btnBypass = document.createElement('button');
+            btnBypass.type = 'button';
+            btnBypass.className = 'btn-slot-icon btn-mtx-bypass';
+            btnBypass.title = bypassTitle || 'Bypass Slot';
+            btnBypass.textContent = 'B';
+            btnBypass.setAttribute('aria-pressed', 'false');
+            btnBypass.onclick = onBypass;
+            actions.appendChild(btnBypass);
+        }
 
         if (onRandomize) {
             const btnRandom = document.createElement('button');
@@ -80,6 +92,7 @@ class EditorPanelBuilder {
             actions.appendChild(btnClear);
         }
 
+        actions.btnBypass = btnBypass;
         return actions;
     }
 
@@ -738,13 +751,23 @@ class EditorPanelBuilder {
             slotRow.className = 'matrix-slot-row';
             slotRow.setAttribute('data-slot', m);
 
+            let actions = null;
             const updateSlotActiveState = () => {
                 const prog = typeof timbre === 'function' ? timbre() : timbre;
+                const bypassed = !!(this.app && this.app.isMatrixSlotBypassed && this.app.isMatrixSlotBypassed(m));
                 const inactive = !prog ||
                     prog.getValue(`MTX${m}_SRC`) === 0 ||
                     prog.getValue(`MTX${m}_DST`) === 0 ||
                     prog.getValue(`MTX${m}_AMT`) === 128;
-                slotRow.classList.toggle('is-inactive', inactive);
+                slotRow.classList.toggle('is-bypassed', bypassed);
+                slotRow.classList.toggle('is-inactive', inactive || bypassed);
+                if (actions && actions.btnBypass) {
+                    actions.btnBypass.classList.toggle('active', bypassed);
+                    actions.btnBypass.setAttribute('aria-pressed', bypassed ? 'true' : 'false');
+                    actions.btnBypass.title = bypassed
+                        ? `Un-bypass Slot ${m} (restore amount)`
+                        : `Bypass Slot ${m} (temporarily mute amount)`;
+                }
             };
             const slotOnChange = (k, v, meta) => {
                 if (onChange) onChange(k, v, meta);
@@ -757,6 +780,7 @@ class EditorPanelBuilder {
             badge.title = `Slot ${m} • Drag to copy to another slot`;
 
             this._wireSlotCopy(badge, slotRow, 'mtx', m, timbre, onChange, () => {
+                if (this.app && this.app.clearMatrixSlotBypass) this.app.clearMatrixSlotBypass(m);
                 this.app._refreshSectionNode(slotRow);
                 updateSlotActiveState();
             }, 'Slot');
@@ -775,16 +799,24 @@ class EditorPanelBuilder {
 
             const amtSlider = createBipolarSlider(`MTX${m}_AMT`, timbre, slotOnChange, { label: 'Amt' });
 
-            const actions = this._createSlotActions({
+            actions = this._createSlotActions({
+                bypassTitle: `Bypass Slot ${m} (temporarily mute amount)`,
                 randomTitle: `Smart randomize Slot ${m}`,
                 clearTitle: `Clear Slot ${m}`,
+                onBypass: () => {
+                    if (this.app && this.app.toggleMatrixSlotBypass) {
+                        this.app.toggleMatrixSlotBypass(m);
+                    }
+                },
                 onRandomize: () => {
+                    if (this.app && this.app.clearMatrixSlotBypass) this.app.clearMatrixSlotBypass(m);
                     randomizeSection('mtx', m, timbre(), onChange);
                     this.app._refreshSectionNode(slotRow);
                     updateSlotActiveState();
                     this.app.showNotification(`Randomized Matrix Slot ${m}`, 'info');
                 },
                 onReset: () => {
+                    if (this.app && this.app.clearMatrixSlotBypass) this.app.clearMatrixSlotBypass(m);
                     resetSectionToInit('mtx', m, timbre(), onChange);
                     this.app._refreshSectionNode(slotRow);
                     updateSlotActiveState();

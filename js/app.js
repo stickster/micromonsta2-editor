@@ -164,6 +164,7 @@ class App {
         this._shortcutsDialogClickHandler = null;
         this._savedSnapshots = [null, null];
         this._beforeUnloadHandler = null;
+        this.mtxBypassSavedAmounts = {};
 
         this.bindEvents();
     }
@@ -1103,6 +1104,7 @@ class App {
         }
         if (slot !== this.activeSlot) {
             this.resetSoloMute({ restore: true });
+            this.resetMatrixBypass({ restore: true });
         }
         this.activeSlot = slot;
         this.midi.activeSlot = slot;
@@ -1164,6 +1166,10 @@ class App {
         }
         this.activeTimbre.setValue(key, val);
         this._updateSavedMixerLevel(key, val);
+        const mtxAmtMatch = /^MTX(\d+)_AMT$/.exec(key);
+        if (mtxAmtMatch) {
+            delete this.mtxBypassSavedAmounts[Number(mtxAmtMatch[1])];
+        }
         if (key === 'ARP_OFF_ON' || (key === 'ARP_LATCH' && !val) || key === 'VCE_UNISON' || key === 'VCE_MODE') {
             this.resetAuditionLatch(this.activeSlot);
         }
@@ -1856,6 +1862,94 @@ class App {
                 oscCard.refresh();
             }
         }
+    }
+
+    isMatrixSlotBypassed(slot) {
+        return Object.prototype.hasOwnProperty.call(this.mtxBypassSavedAmounts, slot);
+    }
+
+    clearMatrixSlotBypass(slot, { restore = false } = {}) {
+        if (!this.isMatrixSlotBypassed(slot)) return;
+        const orig = this.mtxBypassSavedAmounts[slot];
+        delete this.mtxBypassSavedAmounts[slot];
+        if (restore && orig !== undefined) {
+            const paramKey = `MTX${slot}_AMT`;
+            this.activeTimbre.setValue(paramKey, orig);
+            if (this.midi && this.midi.liveSync) {
+                this.midi.sendParameter(paramKey, orig);
+            }
+            if (typeof document !== 'undefined') {
+                document.querySelectorAll(`.editor-grid [data-param="${paramKey}"]`).forEach(el => {
+                    if (el.refresh) el.refresh();
+                });
+            }
+        }
+        if (typeof document !== 'undefined') {
+            document.querySelectorAll('.editor-grid .matrix-slot-row').forEach(row => {
+                if (row.getAttribute('data-slot') === String(slot) && row.refresh) {
+                    row.refresh();
+                }
+            });
+        }
+    }
+
+    resetMatrixBypass({ restore = false } = {}) {
+        const slots = Object.keys(this.mtxBypassSavedAmounts).map(Number);
+        if (restore) {
+            const timbre = this.activeTimbre;
+            for (const slot of slots) {
+                const orig = this.mtxBypassSavedAmounts[slot];
+                if (orig === undefined) continue;
+                const paramKey = `MTX${slot}_AMT`;
+                timbre.setValue(paramKey, orig);
+                if (this.midi && this.midi.liveSync) {
+                    this.midi.sendParameter(paramKey, orig);
+                }
+            }
+        }
+        this.mtxBypassSavedAmounts = {};
+        if (typeof document !== 'undefined') {
+            if (restore && slots.length > 0) {
+                document.querySelectorAll('.editor-grid [data-param^="MTX"]').forEach(el => {
+                    if (el.refresh) el.refresh();
+                });
+            }
+            document.querySelectorAll('.editor-grid .matrix-slot-row').forEach(row => {
+                if (row.refresh) row.refresh();
+            });
+        }
+    }
+
+    toggleMatrixSlotBypass(slot) {
+        if (this.isComparing) {
+            this.toggleCompare(false);
+        }
+        const timbre = this.activeTimbre;
+        const paramKey = `MTX${slot}_AMT`;
+        let targetVal;
+        if (this.isMatrixSlotBypassed(slot)) {
+            targetVal = this.mtxBypassSavedAmounts[slot] ?? 128;
+            delete this.mtxBypassSavedAmounts[slot];
+        } else {
+            this.mtxBypassSavedAmounts[slot] = timbre.getValue(paramKey);
+            targetVal = 128;
+        }
+        timbre.setValue(paramKey, targetVal);
+        if (this.midi && this.midi.liveSync) {
+            this.midi.sendParameter(paramKey, targetVal);
+        }
+        if (typeof document !== 'undefined') {
+            document.querySelectorAll(`.editor-grid [data-param="${paramKey}"]`).forEach(el => {
+                if (el.refresh) el.refresh();
+            });
+            document.querySelectorAll('.editor-grid .matrix-slot-row').forEach(row => {
+                if (row.getAttribute('data-slot') === String(slot) && row.refresh) {
+                    row.refresh();
+                }
+            });
+        }
+        this.updatePartDirtyUI();
+        this.updateCompareDiffUI();
     }
 
     /**
@@ -2996,6 +3090,7 @@ class App {
             if (choice === 'save') {
                 if (this.isComparing) this.toggleCompare(false);
                 this.resetSoloMute({ restore: true });
+                this.resetMatrixBypass({ restore: true });
                 this.exportPartSysEx(1);
                 this.setTimbralMode('monotimbral');
                 this.updateSyncStatus(safeSyncStatus);
@@ -3003,6 +3098,7 @@ class App {
             } else if (choice === 'store') {
                 if (this.isComparing) this.toggleCompare(false);
                 this.resetSoloMute({ restore: true });
+                this.resetMatrixBypass({ restore: true });
                 const stored = this.addPartToBank(1, { notify: false });
                 if (!stored) {
                     this.updateSyncStatus(safeSyncStatus);
@@ -3013,6 +3109,7 @@ class App {
                 this.showNotification(`Stored Part B "${stored.prog.name}" in bank "${stored.bank.name}" (Slot ${stored.bank.length}) and switched to Monotimbral mode.`, 'success');
             } else if (choice === 'nothing') {
                 if (this.isComparing) this.toggleCompare(false);
+                this.resetMatrixBypass();
                 this.setTimbralMode('monotimbral');
                 this.updateSyncStatus(safeSyncStatus);
                 this.showNotification('Hardware is in Monotimbral mode. Switched editor to Part A.', 'info');
@@ -3237,6 +3334,7 @@ class App {
 
         if (slot === this.activeSlot) {
             this.resetSoloMute();
+            this.resetMatrixBypass();
             this.undoStack = [];
             this.redoStack = [];
             this.updateUndoRedoUI();
@@ -3322,6 +3420,7 @@ class App {
         }
         this._hasDetectedMM2Once = true;
         this.resetSoloMute();
+        this.resetMatrixBypass();
         this.undoStack = [];
         this.redoStack = [];
         this.updateUndoRedoUI();

@@ -1697,7 +1697,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             mtxRows.forEach((row, idx) => {
                 const actionsEl = row.querySelector('.matrix-slot-actions');
                 const btns = actionsEl ? actionsEl.querySelectorAll('.btn-slot-icon') : [];
-                assertEqual(btns.length, 2, `Matrix Slot ${idx + 1} has only Randomize and Clear buttons (no Copy/Paste)`);
+                assertEqual(btns.length, 3, `Matrix Slot ${idx + 1} has only Bypass, Randomize, and Clear buttons (no Copy/Paste)`);
                 assert(btns.every(b => !/copy|paste/i.test(b.title || '')), `Matrix Slot ${idx + 1} has no Copy/Paste button`);
             });
         } catch (e) {
@@ -2796,6 +2796,86 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         const dstGroups = dstSel1.children.filter(c => c.tagName === 'OPTGROUP');
         assertEqual(dstGroups.map(g => g.label).join(','), 'Oscillators,Filter,Voice,Envelopes,LFOs,Effects and Arp', 'Destination select groups options into 6 optgroups');
         assertEqual(String(dstSel1.children[0].value), '0', 'Destination select keeps Off ungrouped at top');
+    });
+
+    await runSection('[82] Modulation Matrix Per-Slot Bypass Tests', async () => {
+        const mtxApp = new App();
+        mtxApp.synthTimbralMode = 'bitimbral';
+        const sent = [];
+        mtxApp.midi.liveSync = true;
+        mtxApp.midi.sendParameter = (k, v) => sent.push([k, v]);
+
+        const origAmt = mtxApp.activeTimbre.getValue('MTX1_AMT');
+        assert(origAmt !== 128, 'Init Slot 1 starts with non-zero modulation amount');
+
+        const mtxCard = mtxApp.panelBuilder._buildMatrixCard(() => mtxApp.activeTimbre, mtxApp.createOnChange());
+        const rows = mtxCard.querySelectorAll('.matrix-slot-row');
+        const row1 = rows[0];
+        const bypassBtn1 = row1.querySelector('.btn-mtx-bypass');
+        assert(bypassBtn1 !== null, 'Matrix slot renders Bypass B button');
+        assertEqual(bypassBtn1.textContent, 'B', 'Bypass button displays B');
+        assertEqual(bypassBtn1.getAttribute('aria-pressed'), 'false', 'Bypass button defaults aria-pressed=false');
+
+        const origQSA = document.querySelectorAll;
+        document.querySelectorAll = (sel) => {
+            if (sel === '.editor-grid .matrix-slot-row') return mtxCard.querySelectorAll('.matrix-slot-row');
+            if (sel === '.editor-grid [data-param^="MTX"]') {
+                return mtxCard.querySelectorAll('[data-param]').filter(el => /^MTX/.test(el.getAttribute('data-param') || ''));
+            }
+            const exact = sel.match(/\[data-param="([^"]+)"\]/);
+            if (exact) {
+                return mtxCard.querySelectorAll('[data-param]').filter(el => el.getAttribute('data-param') === exact[1]);
+            }
+            return [];
+        };
+
+        try {
+            // Bypass Slot 1
+            bypassBtn1.onclick();
+            assert(mtxApp.isMatrixSlotBypassed(1), 'Slot 1 is marked bypassed');
+            assertEqual(mtxApp.activeTimbre.getValue('MTX1_AMT'), 128, 'Bypass sets MTX1_AMT to 128 (0)');
+            assertEqual(mtxApp.undoStack.length, 0, 'Bypass toggle does not pollute Undo stack');
+            assert(row1.classList.contains('is-bypassed'), 'Bypass adds .is-bypassed to row');
+            assert(row1.classList.contains('is-inactive'), 'Bypass dims row with .is-inactive');
+            assert(bypassBtn1.classList.contains('active'), 'Bypass button gets .active');
+            assertEqual(bypassBtn1.getAttribute('aria-pressed'), 'true', 'Bypass button updates aria-pressed=true');
+            assertEqual(sent[sent.length - 1][0], 'MTX1_AMT', 'LiveSync transmits MTX1_AMT on bypass');
+            assertEqual(sent[sent.length - 1][1], 128, 'LiveSync transmits 128 on bypass');
+
+            // Un-bypass Slot 1
+            bypassBtn1.onclick();
+            assert(!mtxApp.isMatrixSlotBypassed(1), 'Second click un-bypasses Slot 1');
+            assertEqual(mtxApp.activeTimbre.getValue('MTX1_AMT'), origAmt, 'Un-bypass restores original MTX1_AMT');
+            assert(!row1.classList.contains('is-bypassed'), 'Un-bypass removes .is-bypassed');
+            assert(!row1.classList.contains('is-inactive'), 'Un-bypass restores active row styling');
+            assertEqual(bypassBtn1.getAttribute('aria-pressed'), 'false', 'Un-bypass updates aria-pressed=false');
+            assertEqual(sent[sent.length - 1][1], origAmt, 'LiveSync transmits restored amount on un-bypass');
+
+            // Manual slider edit while bypassed clears bypass cleanly
+            bypassBtn1.onclick();
+            mtxApp.onParameterChanged('MTX1_AMT', 170, { prevVal: 128, isFinal: true });
+            assert(!mtxApp.isMatrixSlotBypassed(1), 'Manual MTX1_AMT edit clears bypass state');
+            assertEqual(mtxApp.activeTimbre.getValue('MTX1_AMT'), 170, 'Manual MTX1_AMT edit preserves new amount');
+
+            // Part switch restores any bypassed slots on outgoing Part
+            mtxApp.toggleMatrixSlotBypass(1);
+            assertEqual(mtxApp.timbreA.getValue('MTX1_AMT'), 128, 'Part A Slot 1 bypassed before part switch');
+            mtxApp.selectPart(1);
+            assertEqual(mtxApp.activeSlot, 1, 'Switched to Part B');
+            assertEqual(mtxApp.timbreA.getValue('MTX1_AMT'), 170, 'Part switch restores bypassed Part A Slot 1 amount');
+            assert(!mtxApp.isMatrixSlotBypassed(1), 'Part switch clears active bypass map');
+
+            // Patch load clears stale bypass flags without mutating new patch
+            mtxApp.selectPart(0);
+            mtxApp.toggleMatrixSlotBypass(1);
+            const loaded = new MM2Program();
+            loaded.setValue('MTX1_AMT', 200);
+            mtxApp.replacePartWithRawData(0, loaded.rawData, 'Load Patch');
+            assert(!mtxApp.isMatrixSlotBypassed(1), 'Patch load clears bypass flags');
+            assertEqual(mtxApp.timbreA.getValue('MTX1_AMT'), 200, 'Patch load preserves incoming MTX1_AMT');
+        } finally {
+            document.querySelectorAll = origQSA;
+        }
     });
 
 });
