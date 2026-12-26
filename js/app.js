@@ -355,6 +355,8 @@ class App {
             timbreA: this.timbreA ? Array.from(this.timbreA.rawData) : null,
             timbreB: this.timbreB ? Array.from(this.timbreB.rawData) : null,
             hardwareResponsive: this.midi ? this.midi.hardwareResponsive : null,
+            baseChannel: this.midi ? this.midi.baseChannel : 14,
+            hardwareBaseChannel: this.midi ? this.midi.hardwareBaseChannel : null,
             liveSync: this.midi ? this.midi.liveSync : false
         };
     }
@@ -688,6 +690,9 @@ class App {
                 this.updateSyncStatus('failed');
             }
             this.updateConnectionStatus();
+            if (responsive === true && !isRemote && this.midi.hardwareBaseChannel === null) {
+                this._syncHardwareSystemChannel({ autoSyncChannel: true });
+            }
             if (!isRemote && this.tabSync && this.tabSync.isLeader) {
                 this.tabSync.broadcast('HARDWARE_STATUS', { responsive });
             }
@@ -712,6 +717,9 @@ class App {
                     this.showNotification(`MIDI ${type} "${name}" connected and verified.`, 'success');
                 }
             }
+            if (success) {
+                this._syncHardwareSystemChannel({ autoSyncChannel: true });
+            }
             if (this.tabSync && this.tabSync.isLeader) {
                 this.tabSync.broadcast('HARDWARE_PROBE_END', { success });
             }
@@ -720,7 +728,24 @@ class App {
         this.midi.on('base-channel-changed', (ch) => {
             const selChan = document.getElementById('settings-base-channel');
             if (selChan) selChan.value = ch;
-            this.updateSettingsTelemetry();
+            this.updateConnectionStatus();
+            if (this.tabSync && this.tabSync.isLeader && typeof this.tabSync.broadcast === 'function') {
+                this.tabSync.broadcast('BASE_CHANNEL_CHANGED', {
+                    baseChannel: ch,
+                    hardwareBaseChannel: this.midi.hardwareBaseChannel
+                });
+            }
+        });
+
+        this.midi.on('system-info-received', ({ baseChannel, autoSynced, mismatch }) => {
+            this.updateConnectionStatus();
+            if (autoSynced) {
+                this.showNotification(`Synced MIDI Base Channel to MicroMonsta 2 (${this._formatMidiChannelLabel(baseChannel)}).`, 'info');
+            } else if (mismatch) {
+                const hwLabel = this._formatMidiChannelLabel(baseChannel);
+                const appLabel = this._formatMidiChannelLabel(this.midi.baseChannel);
+                this.showNotification(`MIDI channel mismatch: MicroMonsta 2 is on ${hwLabel}, but Base Channel is set to ${appLabel}.`, 'warning');
+            }
         });
 
         this.midi.on('state-change', () => this._refreshMidiUI());
@@ -819,6 +844,31 @@ class App {
         });
     }
 
+    _formatMidiChannelLabel(ch) {
+        const n = Number(ch) || 0;
+        return n === 15 ? 'MPE (A: Ch 1, B: Ch 16)' : `Ch ${n + 1}`;
+    }
+
+    _syncHardwareSystemChannel({ autoSyncChannel = true } = {}) {
+        if (
+            this.isFollowerTab ||
+            !this.midi ||
+            !this.midi.inPort ||
+            !this.midi.outPort ||
+            this.isUnsupportedFirmware ||
+            typeof this.midi.querySystemSettings !== 'function'
+        ) {
+            return null;
+        }
+        const pending = this.midi._pendingQuery;
+        const queued = Array.isArray(this.midi._queryQueue) &&
+            this.midi._queryQueue.some(q => q.expectedReplyCmd === CMD_SYSTEM_DUMP);
+        if ((pending && pending.expectedReplyCmd === CMD_SYSTEM_DUMP) || queued) {
+            return null;
+        }
+        return this.midi.querySystemSettings(500, { autoSyncChannel });
+    }
+
     updateConnectionStatus() {
         this.updateLiveSyncUI();
         this._updateSyncActionDialogState();
@@ -850,6 +900,12 @@ class App {
                 dot.className = 'status-dot disconnected unresponsive';
                 text.textContent = `No Response`;
                 text.title = `Port open (${outName}), but MicroMonsta 2 hardware is not responding to SysEx/MIDI.\nCheck power and MIDI connections.`;
+            } else if (this.midi.isChannelMismatch) {
+                const hwLabel = this._formatMidiChannelLabel(this.midi.hardwareBaseChannel);
+                const appLabel = this._formatMidiChannelLabel(this.midi.baseChannel);
+                dot.className = 'status-dot partial';
+                text.textContent = 'Channel Mismatch';
+                text.title = `Port connected (${outName}), but MicroMonsta 2 is on ${hwLabel} while Base Channel is set to ${appLabel}.\nClick to fix in Settings.`;
             } else if (!isVerified) {
                 dot.className = 'status-dot standby';
                 text.textContent = `Standby`;
@@ -909,6 +965,9 @@ class App {
             if (this.midi.hardwareResponsive === false) {
                 dotClass = 'status-dot disconnected unresponsive';
                 label = 'No Response';
+            } else if (this.midi.isChannelMismatch) {
+                dotClass = 'status-dot partial';
+                label = 'Channel Mismatch';
             } else if (this.midi.hardwareResponsive === true) {
                 dotClass = 'status-dot connected';
                 label = 'Connected';
@@ -965,7 +1024,7 @@ class App {
 
         const hasBothPorts = !!(this.midi.inPort && this.midi.outPort);
         const needsScan = !this.midi.midiAccess || !!this.midi.permissionError || !hasBothPorts;
-        const needsProbe = !needsScan && !this.isConnectionGood;
+        const needsProbe = !needsScan && (!this.isConnectionGood || !!(this.midi && this.midi.isChannelMismatch));
 
         const btnReconnect = document.getElementById('btn-reconnect-midi');
         if (btnReconnect && btnReconnect.classList) {
@@ -1681,14 +1740,16 @@ class App {
     updateLiveSyncUI() {
         if (typeof document === 'undefined') return;
         const connGood = this.isConnectionGood;
-        if (!connGood && this.midi && this.midi.liveSync) {
+        const channelMismatch = !!(this.midi && this.midi.isChannelMismatch);
+        const canLiveSync = connGood && !channelMismatch;
+        if (!canLiveSync && this.midi && this.midi.liveSync) {
             this.midi.liveSync = false;
             this.midi.saveSettings();
         }
-        const isLive = !!(this.midi && this.midi.liveSync && connGood);
+        const isLive = !!(this.midi && this.midi.liveSync && canLiveSync);
         const btnLiveSync = document.getElementById('btn-prog-live-sync');
         if (btnLiveSync) {
-            btnLiveSync.disabled = !connGood;
+            btnLiveSync.disabled = !canLiveSync;
             if (btnLiveSync.classList) {
                 btnLiveSync.classList.toggle('active', isLive);
             }
@@ -1701,9 +1762,11 @@ class App {
             if (stateBadge) {
                 stateBadge.textContent = isLive ? 'ON' : 'OFF';
             }
-            btnLiveSync.title = connGood
+            btnLiveSync.title = canLiveSync
                 ? 'Real-time NRPN parameter streaming to MM2 hardware'
-                : 'Live Sync unavailable until MicroMonsta 2 connection is verified';
+                : (channelMismatch
+                    ? 'Live Sync unavailable: MIDI Base Channel does not match MicroMonsta 2 hardware'
+                    : 'Live Sync unavailable until MicroMonsta 2 connection is verified');
         }
 
         const btnFetch = document.getElementById('btn-prog-fetch');
@@ -3225,7 +3288,10 @@ class App {
             selChan.onchange = () => {
                 this.midi.baseChannel = parseInt(selChan.value, 10);
                 this.midi.saveSettings();
-                this.updateSettingsTelemetry();
+                this.updateConnectionStatus();
+                if (this.midi.inPort && this.midi.outPort) {
+                    this._syncHardwareSystemChannel({ autoSyncChannel: false });
+                }
             };
         }
 
@@ -3387,6 +3453,22 @@ class App {
         }
     }
 
+    applyRemoteBaseChannel(baseChannel, hardwareBaseChannel = undefined) {
+        if (!this.midi) return;
+        if (typeof baseChannel === 'number' && !isNaN(baseChannel)) {
+            this.midi.baseChannel = baseChannel;
+            this.midi.saveSettings();
+            if (typeof document !== 'undefined') {
+                const selChan = document.getElementById('settings-base-channel');
+                if (selChan) selChan.value = baseChannel;
+            }
+        }
+        if (hardwareBaseChannel !== undefined) {
+            this.midi.hardwareBaseChannel = hardwareBaseChannel;
+        }
+        this.updateConnectionStatus();
+    }
+
     _setLiveSyncState(enabled, { broadcast = true } = {}) {
         const isEnabled = !!enabled;
         if (this.midi) {
@@ -3436,6 +3518,17 @@ class App {
         }
         if (state.hardwareResponsive !== undefined && state.hardwareResponsive !== null && this.midi) {
             this.midi.applyRemoteHardwareStatus(state.hardwareResponsive);
+        }
+        if (state.hardwareBaseChannel !== undefined && this.midi) {
+            this.midi.hardwareBaseChannel = state.hardwareBaseChannel;
+        }
+        if (typeof state.baseChannel === 'number' && !isNaN(state.baseChannel) && this.midi) {
+            this.midi.baseChannel = state.baseChannel;
+            this.midi.saveSettings();
+            if (typeof document !== 'undefined') {
+                const selChan = document.getElementById('settings-base-channel');
+                if (selChan) selChan.value = state.baseChannel;
+            }
         }
         if (state.liveSync !== undefined && this.midi) {
             this.midi.liveSync = !!state.liveSync;

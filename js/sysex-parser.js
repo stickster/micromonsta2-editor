@@ -75,6 +75,20 @@ function parseStatusSysEx(bytes) {
 }
 
 /**
+ * Parses a 44-byte SYSTEM RAM dump reply (0x08).
+ * Format: F0 00 21 22 4D 02 08 31 <35 SYSTEM bytes> F7
+ */
+function parseSystemSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_SYSTEM_LEN, CMD_SYSTEM_DUMP)) return null;
+    const formatId = bytes[OFFSET_FW];
+    const systemMode = bytes[8];
+    const baseChannel = bytes[9];
+    const midiFeedback = bytes[10];
+    if (baseChannel > 15) return null;
+    return { formatId, systemMode, baseChannel, midiFeedback };
+}
+
+/**
  * Parses a 536-byte wavetable names reply (0x31).
  * Format: F0 00 21 22 4D 02 31 <48 * 11 ASCII bytes> F7
  */

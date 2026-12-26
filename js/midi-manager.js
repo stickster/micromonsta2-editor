@@ -27,6 +27,7 @@ class MidiManager {
         this.lastFetchedSlot = 0; // Tracks most recently requested slot (0=Part A, 1=Part B)
         this._pendingDumpQueue = []; // FIFO queue of in-flight 0x41/0x42 dump requests
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
+        this.hardwareBaseChannel = null; // null: unknown/unqueried, 0..15: channel from 0x08 SYSTEM dump
         this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
         this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
@@ -260,6 +261,7 @@ class MidiManager {
         this.saveSettings();
         if (!nextPort) {
             this._cancelAllQueries();
+            this.hardwareBaseChannel = null;
             this.setDetectedFirmware(null, null);
         }
         this.resetHardwareResponsiveness();
@@ -493,6 +495,13 @@ class MidiManager {
         this._finishProbe();
     }
 
+    /** True when hardware is reachable via SysEx but its reported MIDI channel differs from `baseChannel`. */
+    get isChannelMismatch() {
+        return this.hardwareResponsive === true &&
+            this.hardwareBaseChannel !== null &&
+            this.baseChannel !== this.hardwareBaseChannel;
+    }
+
     /** Clears local hardware responsiveness state (skipped on follower tabs). */
     resetHardwareResponsiveness() {
         if (!this.isLeader) {
@@ -501,6 +510,7 @@ class MidiManager {
             return;
         }
         this.hardwareResponsive = null;
+        this.hardwareBaseChannel = null;
         this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
         this.cancelProbe();
@@ -706,6 +716,7 @@ class MidiManager {
         this.cancelProbe();
         this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
+        this.hardwareBaseChannel = null;
         this._cancelAllQueries();
         this.resetHardwareResponsiveness();
         this.setDetectedFirmware(null, null);
@@ -896,7 +907,7 @@ class MidiManager {
     _runNextQuery() {
         if (this._pendingQuery || this._queryQueue.length === 0) return;
         const job = this._queryQueue.shift();
-        if (!this.outPort) {
+        if (!this.outPort || typeof this.outPort.send !== 'function') {
             job.resolve(null);
             this._runNextQuery();
             return;
@@ -937,7 +948,7 @@ class MidiManager {
 
     _enqueueSysExQuery(requestBytes, expectedReplyCmd, timeoutMs = 800, { maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
         return new Promise((resolve) => {
-            if (!this.outPort) {
+            if (!this.outPort || typeof this.outPort.send !== 'function') {
                 resolve(null);
                 return;
             }
@@ -989,6 +1000,37 @@ class MidiManager {
         this._runNextQuery();
     }
 
+    _applyHardwareSystemInfo(sysInfo, { autoSyncChannel = false } = {}) {
+        if (!sysInfo) return;
+        this.hardwareBaseChannel = sysInfo.baseChannel;
+        let autoSynced = false;
+        if (autoSyncChannel && this.baseChannel !== sysInfo.baseChannel) {
+            this.baseChannel = sysInfo.baseChannel;
+            this.saveSettings();
+            autoSynced = true;
+            this.emit('base-channel-changed', this.baseChannel);
+        }
+        this.emit('system-info-received', {
+            ...sysInfo,
+            autoSynced,
+            mismatch: this.isChannelMismatch
+        });
+    }
+
+    /**
+     * Queries SYSTEM RAM settings via public v3.1 command 0x48 -> 0x08 + STATUS.
+     * Optionally syncs local `baseChannel` to the hardware's configured MIDI channel.
+     */
+    async querySystemSettings(timeoutMs = 500, { autoSyncChannel = false } = {}) {
+        if (this.isUnsupportedFirmware) return null;
+        const sysInfo = await this._enqueueSysExQuery(SYSEX_QUERY_SYSTEM, CMD_SYSTEM_DUMP, timeoutMs);
+        if (sysInfo) {
+            this.markHardwareResponsive(true);
+            this._applyHardwareSystemInfo(sysInfo, { autoSyncChannel });
+        }
+        return sysInfo;
+    }
+
     /**
      * Queries installed firmware version via public v3.1 command 0x7F -> 0x3F + STATUS.
      * Resolves with `{ major, minor, patch, label }` or `null` on timeout/older firmware.
@@ -1026,6 +1068,18 @@ class MidiManager {
         if (statusObj) {
             this.emit('status-received', statusObj);
             this._handleQueryStatus(statusObj);
+            return;
+        }
+
+        const sysInfo = parseSystemSysEx(data);
+        if (sysInfo) {
+            if (this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_SYSTEM_DUMP) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = sysInfo;
+            } else {
+                this.markHardwareResponsive(true);
+                this._applyHardwareSystemInfo(sysInfo, { autoSyncChannel: false });
+            }
             return;
         }
 

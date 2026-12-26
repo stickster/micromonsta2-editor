@@ -2364,4 +2364,146 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [80] v3.1 SYSTEM 0x48 Channel Auto-Sync & Mismatch Detection Tests ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const makeSystemDump = (baseChannel, systemMode = 1, midiFeedback = 3) => {
+            const bytes = new Uint8Array(SYSEX_SYSTEM_LEN);
+            bytes.set(SYSEX_HEADER, 0);
+            bytes[OFFSET_CMD] = CMD_SYSTEM_DUMP;
+            bytes[OFFSET_FW] = SYSEX_V3_1_FW_ID;
+            bytes[8] = systemMode;
+            bytes[9] = baseChannel;
+            bytes[10] = midiFeedback;
+            bytes[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+            return bytes;
+        };
+
+        // 1. parseSystemSysEx validation
+        const parsedSys = parseSystemSysEx(makeSystemDump(9, 1, 3));
+        assert(parsedSys !== null, 'parseSystemSysEx parses valid 44-byte 0x08 dump');
+        assertEqual(parsedSys.baseChannel, 9, 'parseSystemSysEx extracts baseChannel 9 (Ch 10)');
+        assertEqual(parsedSys.systemMode, 1, 'parseSystemSysEx extracts systemMode 1 (Bitimbral)');
+        assertEqual(parseSystemSysEx(makeSystemDump(16)), null, 'parseSystemSysEx rejects baseChannel > 15');
+        assertEqual(parseSystemSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x08, 0xF7])), null, 'parseSystemSysEx rejects invalid length');
+
+        // 2. Connect probe queries 0x48 and auto-syncs baseChannel to MM2 hardware
+        const statusDot = { className: '' };
+        const statusText = { textContent: '', title: '' };
+        const linkDot = { className: '' };
+        const linkState = { textContent: '' };
+        const chA = { textContent: '' };
+        const chB = { textContent: '' };
+        const btnProbe = document.createElement('button');
+        btnProbe.id = 'btn-probe-hardware';
+        btnProbe.className = 'btn';
+        const selChan = document.createElement('select');
+        selChan.id = 'settings-base-channel';
+        for (let c = 0; c <= 15; c++) {
+            const opt = document.createElement('option');
+            opt.value = String(c);
+            selChan.appendChild(opt);
+        }
+        const btnLiveSync = document.createElement('button');
+        btnLiveSync.id = 'btn-prog-live-sync';
+        btnLiveSync.className = 'btn-param-toggle btn-live-sync';
+        btnLiveSync.innerHTML = '<span class="toggle-label">Live Sync</span><span class="toggle-state-badge">OFF</span>';
+        const btnFetch = document.createElement('button');
+        btnFetch.id = 'btn-prog-fetch';
+        const btnPush = document.createElement('button');
+        btnPush.id = 'btn-prog-push';
+
+        const regIds = [
+            ['midi-status-dot', statusDot],
+            ['midi-status-text', statusText],
+            ['settings-link-dot', linkDot],
+            ['settings-link-state', linkState],
+            ['settings-ch-a', chA],
+            ['settings-ch-b', chB],
+            ['btn-probe-hardware', btnProbe],
+            ['settings-base-channel', selChan],
+            ['btn-prog-live-sync', btnLiveSync],
+            ['btn-prog-fetch', btnFetch],
+            ['btn-prog-push', btnPush]
+        ];
+        for (const [id, el] of regIds) document.registerMockElement(id, el);
+
+        try {
+            const chApp = new App();
+            if (chApp.tabSync) {
+                chApp.tabSync.destroy();
+                chApp.tabSync = null;
+            }
+            chApp.midi.saveSettings = () => { };
+            chApp.showNotification = () => { };
+            chApp.midi.baseChannel = 2; // Stale Ch 3 in local settings
+            let hwChannel = 11; // MM2 hardware is on Ch 12
+
+            chApp.midi.midiAccess = { inputs: new Map(), outputs: new Map() };
+            chApp.midi.inPort = { id: 'ch-in', name: 'MicroMonsta 2' };
+            chApp.midi.outPort = {
+                id: 'ch-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[6] === 0x41) {
+                        setTimeout(() => {
+                            const p = new MM2Program();
+                            p.name = 'CH_TEST';
+                            chApp.midi.handleCompleteSysEx(p.toSysEx(-1));
+                        }, 5);
+                    } else if (bytes[6] === CMD_QUERY_SYSTEM) {
+                        setTimeout(() => {
+                            chApp.midi.handleCompleteSysEx(makeSystemDump(hwChannel));
+                            chApp.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
+                        }, 5);
+                    }
+                }
+            };
+            chApp.buildSettingsUI();
+            chApp.setupProgramBar();
+
+            chApp.midi.probeHardware(500);
+            await wait(45);
+            assertEqual(chApp.midi.hardwareBaseChannel, 11, '0x48 SYSTEM query records hardware channel');
+            assertEqual(chApp.midi.baseChannel, 11, 'Connect probe auto-syncs baseChannel to hardware channel (Ch 12)');
+            assertEqual(String(selChan.value), '11', 'Settings Base Channel select updates to synced channel');
+            assertEqual(chApp.midi.isChannelMismatch, false, 'No channel mismatch after auto-sync');
+            assertEqual(statusText.textContent, 'Connected', 'Header status shows Connected after channel sync');
+            assertEqual(linkState.textContent, 'Connected', 'Settings telemetry shows Connected after channel sync');
+            assertEqual(chA.textContent, 'A: Ch 12', 'Settings Part A channel reflects Ch 12');
+
+            // 3. Manually selecting a mismatched channel in Settings warns instead of reporting Connected
+            chApp._setLiveSyncState(true);
+            assertEqual(chApp.midi.liveSync, true, 'Live Sync active when channel matches');
+
+            selChan.value = '4'; // Wrong Ch 5 while MM2 is still on Ch 12
+            selChan.onchange();
+            assertEqual(chApp.midi.baseChannel, 4, 'Manual selection preserves user choice in Settings');
+            assertEqual(chApp.midi.isChannelMismatch, true, 'isChannelMismatch flags mismatched Base Channel');
+            assertEqual(statusText.textContent, 'Channel Mismatch', 'Header status reports Channel Mismatch instead of Connected');
+            assertEqual(statusDot.className, 'status-dot partial', 'Header status uses partial warning dot on channel mismatch');
+            assertEqual(linkState.textContent, 'Channel Mismatch', 'Settings telemetry reports Channel Mismatch');
+            assertEqual(chApp.midi.liveSync, false, 'Live Sync auto-disables on channel mismatch');
+            assertEqual(btnLiveSync.disabled, true, 'Live Sync button disabled during channel mismatch');
+            assertEqual(btnFetch.disabled, false, 'SysEx Fetch remains enabled during channel mismatch');
+            assertEqual(btnPush.disabled, false, 'SysEx Push remains enabled during channel mismatch');
+            assert(btnProbe.classList.contains('btn-primary'), 'Test Connection highlighted during channel mismatch');
+
+            await wait(30);
+            assertEqual(statusText.textContent, 'Channel Mismatch', 'Status remains Channel Mismatch after 0x48 re-check confirms mismatch');
+
+            // 4. Clicking Test Connection re-probes and auto-syncs back to hardware channel (including MPE = 15)
+            hwChannel = 15; // MPE on hardware
+            btnProbe.onclick();
+            await wait(45);
+            assertEqual(chApp.midi.baseChannel, 15, 'Test Connection auto-syncs to MPE (15) from hardware');
+            assertEqual(chApp.midi.isChannelMismatch, false, 'Channel mismatch cleared after Test Connection sync');
+            assertEqual(statusText.textContent, 'Connected', 'Header status returns to Connected after sync');
+            assertEqual(chA.textContent, 'A: Ch 1', 'MPE Part A telemetry displays A: Ch 1');
+            assertEqual(chB.textContent, 'B: Ch 16 (MPE)', 'MPE Part B telemetry displays B: Ch 16 (MPE)');
+            assertEqual(btnLiveSync.disabled, false, 'Live Sync re-enabled after channel sync');
+        } finally {
+            for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
 });

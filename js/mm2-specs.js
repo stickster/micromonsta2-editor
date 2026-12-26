@@ -18,9 +18,11 @@ const SYSEX_V2_FW_ID = 0x10; // 16 decimal (v2.7+ SysEx template)
 const CMD_LOAD_A = 0x01;
 const CMD_LOAD_B = 0x02;
 const CMD_LOAD_ACTIVE = 0x03;
+const CMD_SYSTEM_DUMP = 0x08;
 const CMD_STATUS = 0x0F;
 const CMD_WT_NAMES_REPLY = 0x31;
 const CMD_FW_ID_REPLY = 0x3F;
+const CMD_QUERY_SYSTEM = 0x48;
 const CMD_QUERY_WT_NAMES = 0x71;
 const CMD_QUERY_FW_ID = 0x7F;
 
@@ -38,11 +40,13 @@ const STATUS_NAMES = {
 // Hardware Fetch Request Commands (Firmware SysEx query)
 const SYSEX_FETCH_A = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x41, 0xF7]; // 'A' = 0x41
 const SYSEX_FETCH_B = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x42, 0xF7]; // 'B' = 0x42
+const SYSEX_QUERY_SYSTEM = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_SYSTEM, 0xF7];
 const SYSEX_QUERY_FW_ID = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_FW_ID, 0xF7];
 const SYSEX_QUERY_WT_NAMES = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_WT_NAMES, 0xF7];
 
 const SYSEX_FW_ID_LEN = 11;
 const SYSEX_STATUS_LEN = 9;
+const SYSEX_SYSTEM_LEN = 44; // 7 header + format 0x31 + 35 SYSTEM bytes + F7
 const SYSEX_WT_NAMES_LEN = 536; // 7 header + 48 * 11 bytes + F7
 
 // Official MicroMonsta 2 v3.1 factory wavetable names (Manual p. 52, slots WT01..WT48)

@@ -334,6 +334,9 @@ class TabSyncManager {
             case 'HARDWARE_STATUS':
                 app?.applyRemoteHardwareStatus?.(data.responsive);
                 break;
+            case 'BASE_CHANNEL_CHANGED':
+                app?.applyRemoteBaseChannel?.(data.baseChannel, data.hardwareBaseChannel);
+                break;
             case 'LIVE_SYNC_CHANGED':
                 app?.applyRemoteLiveSync?.(data.liveSync);
                 break;
