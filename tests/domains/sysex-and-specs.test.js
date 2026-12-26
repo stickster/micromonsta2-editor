@@ -404,4 +404,104 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
         assert(threw, 'Throws descriptive error when no domains match');
     });
 
+    await runSection('\n--- [53] v3.1 P/C Blocks, 0x04/0x23, 0x05/0x24, and 0x09/0x19 Parsers ---', async () => {
+        const progA = new MM2Program();
+        progA.name = 'PATCH A';
+        progA.setValue('FILTER_FREQ', 180);
+        progA.setHardwareAddress(1, 42);
+        const cloneA = progA.clone();
+        assertEqual(cloneA.hardwareBank, 1, 'clone preserves hardwareBank');
+        assertEqual(cloneA.hardwareProgram, 42, 'clone preserves hardwareProgram');
+
+        // 0x04 Addressed RAM roundtrip + v3.0 upgrade inside P block
+        const addrMsg = progA.toAddressedSysEx(1);
+        assertEqual(addrMsg.length, SYSEX_ADDRESSED_PROG_LEN, '0x04 addressed SysEx is 219 bytes');
+        const parsed04 = parseAddressedProgramSysEx(addrMsg);
+        assert(parsed04 !== null, 'parseAddressedProgramSysEx parses 0x04');
+        assertEqual(parsed04.layer, 1, '0x04 preserves layer');
+        assertEqual(parsed04.bank, 1, '0x04 preserves bank');
+        assertEqual(parsed04.program, 42, '0x04 preserves program');
+        assertEqual(new MM2Program(parsed04.rawBytes).name, 'PATCH A', '0x04 restores program name');
+        assertEqual(new MM2Program(parsed04.rawBytes).getValue('FILTER_FREQ'), 180, '0x04 restores 14-bit filter cutoff');
+
+        const v30AddrMsg = new Uint8Array(addrMsg);
+        v30AddrMsg[10] = SYSEX_V3_0_FW_ID;
+        v30AddrMsg[11 + (PARAM_MAP.get('MTX1_SRC').sysEx - OFFSET_NAME)] = 4; // v3.0 index 4 -> v3.1 index 6
+        const upgraded04 = parseAddressedProgramSysEx(v30AddrMsg);
+        assertEqual(upgraded04.subVersion, 'v3.0', '0x04 reports embedded v3.0 subVersion');
+        assertEqual(new MM2Program(upgraded04.rawBytes).getValue('MTX1_SRC'), 6, '0x04 upgrades v3.0 mod source to v3.1');
+
+        // 0x23 EEPROM program roundtrip + extractSysExMessagesWithMeta support
+        const eepromMsg = progA.toEepromSysEx(2, 77);
+        assertEqual(eepromMsg.length, SYSEX_EEPROM_PROG_LEN, '0x23 EEPROM SysEx is 218 bytes');
+        const parsed23 = parseEepromProgramSysEx(eepromMsg);
+        assert(parsed23 !== null, 'parseEepromProgramSysEx parses 0x23');
+        assertEqual(parsed23.bank, 2, '0x23 preserves bank');
+        assertEqual(parsed23.program, 77, '0x23 preserves program');
+        const extracted = extractSysExMessagesWithMeta(eepromMsg);
+        assertEqual(extracted.length, 1, 'extractSysExMessagesWithMeta imports 0x23 dumps');
+        assertEqual(extracted[0].bank, 2, 'extractSysExMessagesWithMeta retains 0x23 bank');
+        assertEqual(extracted[0].program, 77, 'extractSysExMessagesWithMeta retains 0x23 program');
+
+        // 0x05 / 0x24 COMBI roundtrip
+        const progB = new MM2Program();
+        progB.name = 'PATCH B';
+        progB.setValue('OSC1_SHAPE', 99);
+        const combiMsg = encodeCombiSysEx({
+            combi: 17,
+            common: { combiMode: 3, splitNote: 64, mixA: 60, mixB: 70, tempo: 145, transposeA: 63, transposeB: 65, pbAssign: 1, mwAssign: 2, atAssign: 0, susAssign: 1 },
+            partA: progA,
+            partB: progB
+        }, CMD_LOAD_COMBI);
+        assertEqual(combiMsg.length, SYSEX_COMBI_LEN, '0x05 COMBI SysEx is 438 bytes');
+        const parsed05 = parseCombiSysEx(combiMsg);
+        assert(parsed05 !== null, 'parseCombiSysEx parses 0x05');
+        assertEqual(parsed05.combi, 17, 'COMBI preserves combi number');
+        assertEqual(parsed05.common.combiMode, 3, 'COMBI preserves split mode');
+        assertEqual(parsed05.common.tempo, 145, 'COMBI preserves 14-bit tempo');
+        assertEqual(new MM2Program(parsed05.partB.rawBytes).name, 'PATCH B', 'COMBI restores Part B name');
+        assertEqual(new MM2Program(parsed05.partB.rawBytes).getValue('OSC1_SHAPE'), 99, 'COMBI restores Part B params');
+
+        // 0x09 / 0x19 Active RAM Mono (219B), Bitimbral (429B), COMBI (439B)
+        const mono09 = new Uint8Array(SYSEX_ACTIVE_MONO_LEN);
+        mono09.set(SYSEX_HEADER, 0);
+        mono09[OFFSET_CMD] = CMD_ACTIVE_RAM;
+        mono09[7] = SYSTEM_MODE_MONOTIMBRAL;
+        mono09.set(encodePBlock(progA, 0, 5), 8);
+        mono09[SYSEX_ACTIVE_MONO_LEN - 1] = SYSEX_END;
+        const parsedMono09 = parseActiveRamSysEx(mono09);
+        assert(parsedMono09 !== null && !parsedMono09.isNotification, '0x09 Mono parses cleanly');
+        assertEqual(parsedMono09.systemMode, SYSTEM_MODE_MONOTIMBRAL, '0x09 Mono systemMode is 0');
+        assertEqual(parsedMono09.partA.program, 5, '0x09 Mono Part A address retained');
+        assertEqual(parsedMono09.partB, null, '0x09 Mono omits Part B');
+
+        const bi19 = new Uint8Array(SYSEX_ACTIVE_BITIMBRAL_LEN);
+        bi19.set(SYSEX_HEADER, 0);
+        bi19[OFFSET_CMD] = CMD_PANEL_NOTIFY;
+        bi19[7] = SYSTEM_MODE_BITIMBRAL;
+        bi19.set(encodePBlock(progA, 1, 12), 8);
+        bi19.set(encodePBlock(progB, 2, 34), 218);
+        bi19[SYSEX_ACTIVE_BITIMBRAL_LEN - 1] = SYSEX_END;
+        const parsedBi19 = parseActiveRamSysEx(bi19);
+        assert(parsedBi19 !== null && parsedBi19.isNotification, '0x19 Bitimbral parses as notification');
+        assertEqual(parsedBi19.partA.program, 12, '0x19 Bitimbral Part A address');
+        assertEqual(parsedBi19.partB.bank, 2, '0x19 Bitimbral Part B bank');
+        assertEqual(new MM2Program(parsedBi19.partB.rawBytes).name, 'PATCH B', '0x19 Bitimbral Part B name');
+
+        const combi09 = new Uint8Array(SYSEX_ACTIVE_COMBI_LEN);
+        combi09.set(SYSEX_HEADER, 0);
+        combi09[OFFSET_CMD] = CMD_ACTIVE_RAM;
+        combi09[7] = SYSTEM_MODE_COMBI;
+        combi09.set(encodeCBlock({ combi: 88, common: { combiMode: 2 }, partA: progA, partB: progB }), 8);
+        combi09[SYSEX_ACTIVE_COMBI_LEN - 1] = SYSEX_END;
+        const parsedCombi09 = parseActiveRamSysEx(combi09);
+        assert(parsedCombi09 !== null && parsedCombi09.combi !== null, '0x09 COMBI parses cleanly');
+        assertEqual(parsedCombi09.combi.combi, 88, '0x09 COMBI number retained');
+
+        // Reject invalid hardware addresses or inactive bytes
+        const badAddr = new Uint8Array(addrMsg);
+        badAddr[8] = 5; // invalid bank > 4
+        assertEqual(parseAddressedProgramSysEx(badAddr), null, 'Rejects 0x04 with bank > 4');
+    });
+
 });

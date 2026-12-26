@@ -40,16 +40,236 @@ function getSysExSubVersion(bytes) {
 
 function _hasValidMM2Header(bytes, expectedLen, expectedCmd) {
     if (!bytes || !(bytes instanceof Uint8Array)) return false;
-    if (bytes.length !== expectedLen) return false;
+    if (expectedLen !== null && expectedLen !== undefined && bytes.length !== expectedLen) return false;
+    if (bytes.length < 8) return false;
     for (let i = 0; i < SYSEX_HEADER.length; i++) {
         if (bytes[i] !== SYSEX_HEADER[i]) return false;
     }
-    if (bytes[OFFSET_CMD] !== expectedCmd) return false;
-    if (bytes[expectedLen - 1] !== SYSEX_END) return false;
-    for (let i = 1; i < expectedLen - 1; i++) {
+    if (expectedCmd !== null && expectedCmd !== undefined && bytes[OFFSET_CMD] !== expectedCmd) return false;
+    if (bytes[bytes.length - 1] !== SYSEX_END) return false;
+    for (let i = 1; i < bytes.length - 1; i++) {
         if (bytes[i] > 127) return false;
     }
     return true;
+}
+
+const VALID_V3_PROG_FORMATS = new Set([SYSEX_V3_1_FW_ID, SYSEX_V3_0_FW_ID, SYSEX_V3_PRERELEASE_FW_ID]);
+const SYSEX_PROG_PARAM_LEN = 207;
+
+function _subVersionForFormatId(fwId) {
+    if (fwId === SYSEX_V3_0_FW_ID || fwId === SYSEX_V3_PRERELEASE_FW_ID) return 'v3.0';
+    if (fwId === SYSEX_V3_1_FW_ID) return 'v3.1';
+    return null;
+}
+
+/**
+ * Normalizes a `<formatId> <207 parameter bytes>` slice starting at `fmtOffset` into canonical 216-byte v3.1 bytes.
+ */
+function _normalizeRawSliceProgram(bytes, fmtOffset, cmdForOutput = CMD_LOAD_ACTIVE) {
+    if (fmtOffset + 1 + SYSEX_PROG_PARAM_LEN > bytes.length - 1) return null;
+    const formatId = bytes[fmtOffset];
+    if (!VALID_V3_PROG_FORMATS.has(formatId)) return null;
+    const tmp = new Uint8Array(SYSEX_V3_LEN);
+    tmp.set(SYSEX_HEADER, 0);
+    tmp[OFFSET_CMD] = cmdForOutput;
+    tmp[OFFSET_FW] = formatId;
+    tmp.set(bytes.subarray(fmtOffset + 1, fmtOffset + 1 + SYSEX_PROG_PARAM_LEN), OFFSET_NAME);
+    tmp[SYSEX_V3_LEN - 1] = SYSEX_END;
+    const rawBytes = normalizeProgram(tmp);
+    if (!rawBytes) return null;
+    return {
+        formatId,
+        subVersion: _subVersionForFormatId(formatId),
+        rawBytes
+    };
+}
+
+/**
+ * Parses a reusable 210-byte P block (`<bank> <program> <fmt> <207 params>`) starting at `pOffset`.
+ */
+function parsePBlock(bytes, pOffset, cmdForOutput = CMD_LOAD_ACTIVE) {
+    if (pOffset + SYSEX_P_BLOCK_LEN > bytes.length - 1) return null;
+    const bank = bytes[pOffset];
+    const program = bytes[pOffset + 1];
+    if (bank > 4 || program > 99) return null;
+    const parsedProg = _normalizeRawSliceProgram(bytes, pOffset + 2, cmdForOutput);
+    if (!parsedProg) return null;
+    return {
+        bank,
+        program,
+        formatId: parsedProg.formatId,
+        subVersion: parsedProg.subVersion,
+        rawBytes: parsedProg.rawBytes
+    };
+}
+
+/**
+ * Encodes a program into a reusable 210-byte P block (`<bank> <program> 0x31 <207 params>`).
+ */
+function encodePBlock(progOrBytes, bank = 0, program = 0) {
+    const rawSource = progOrBytes instanceof MM2Program ? progOrBytes.rawData : progOrBytes;
+    const norm = normalizeProgram(rawSource);
+    if (!norm) throw new Error('Invalid MicroMonsta 2 program data');
+    const block = new Uint8Array(SYSEX_P_BLOCK_LEN);
+    block[0] = clamp(Math.trunc(bank) || 0, 0, 4);
+    block[1] = clamp(Math.trunc(program) || 0, 0, 99);
+    block[2] = SYSEX_V3_1_FW_ID;
+    block.set(norm.subarray(OFFSET_NAME, OFFSET_NAME + SYSEX_PROG_PARAM_LEN), 3);
+    return block;
+}
+
+/**
+ * Builds a complete v3.1 addressed RAM (0x04, 219B) or EEPROM (0x23, 218B) program message.
+ */
+function encodeAddressedProgramSysEx(progOrBytes, layer = 0, bank = 0, program = 0) {
+    const pBlock = encodePBlock(progOrBytes, bank, program);
+    const out = new Uint8Array(SYSEX_ADDRESSED_PROG_LEN);
+    out.set(SYSEX_HEADER, 0);
+    out[OFFSET_CMD] = CMD_LOAD_ADDRESSED;
+    out[7] = layer ? 1 : 0;
+    out.set(pBlock, 8);
+    out[SYSEX_ADDRESSED_PROG_LEN - 1] = SYSEX_END;
+    return out;
+}
+
+function encodeEepromProgramSysEx(progOrBytes, bank = 0, program = 0) {
+    const pBlock = encodePBlock(progOrBytes, bank, program);
+    const out = new Uint8Array(SYSEX_EEPROM_PROG_LEN);
+    out.set(SYSEX_HEADER, 0);
+    out[OFFSET_CMD] = CMD_EEPROM_PROG;
+    out.set(pBlock, 7);
+    out[SYSEX_EEPROM_PROG_LEN - 1] = SYSEX_END;
+    return out;
+}
+
+/**
+ * Parses a v3.1 addressed RAM program (0x04, 219B) message.
+ */
+function parseAddressedProgramSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_ADDRESSED_PROG_LEN, CMD_LOAD_ADDRESSED)) return null;
+    const layer = bytes[7];
+    if (layer > 1) return null;
+    const pInfo = parsePBlock(bytes, 8, layer === 0 ? CMD_LOAD_A : CMD_LOAD_B);
+    if (!pInfo) return null;
+    return { cmd: CMD_LOAD_ADDRESSED, layer, ...pInfo };
+}
+
+/**
+ * Parses a v3.1 addressed EEPROM program (0x23, 218B) message.
+ */
+function parseEepromProgramSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_EEPROM_PROG_LEN, CMD_EEPROM_PROG)) return null;
+    const pInfo = parsePBlock(bytes, 7, CMD_LOAD_ACTIVE);
+    if (!pInfo) return null;
+    return { cmd: CMD_EEPROM_PROG, ...pInfo };
+}
+
+/**
+ * Parses a reusable 430-byte COMBI C block starting at `cOffset`.
+ */
+function parseCBlock(bytes, cOffset) {
+    if (cOffset + SYSEX_C_BLOCK_LEN > bytes.length - 1) return null;
+    const combi = bytes[cOffset];
+    const formatId = bytes[cOffset + 1];
+    if (combi > 99 || formatId !== SYSEX_V3_1_FW_ID) return null;
+    const common = {
+        combiMode: bytes[cOffset + 2],
+        splitNote: bytes[cOffset + 3],
+        mixA: bytes[cOffset + 4],
+        mixB: bytes[cOffset + 5],
+        tempo: readBytes(bytes, cOffset + 6, 2),
+        transposeA: bytes[cOffset + 8],
+        transposeB: bytes[cOffset + 9],
+        pbAssign: bytes[cOffset + 10],
+        mwAssign: bytes[cOffset + 11],
+        atAssign: bytes[cOffset + 12],
+        susAssign: bytes[cOffset + 13]
+    };
+    const partA = _normalizeRawSliceProgram(bytes, cOffset + 14, CMD_LOAD_A);
+    const partB = _normalizeRawSliceProgram(bytes, cOffset + 222, CMD_LOAD_B);
+    if (!partA || !partB) return null;
+    return { combi, formatId, common, partA, partB };
+}
+
+/**
+ * Encodes a COMBI object into a reusable 430-byte C block.
+ */
+function encodeCBlock({ combi = 0, common = {}, partA, partB }) {
+    const normA = normalizeProgram(partA instanceof MM2Program ? partA.rawData : partA);
+    const normB = normalizeProgram(partB instanceof MM2Program ? partB.rawData : partB);
+    if (!normA || !normB) throw new Error('Invalid Program A or B data for COMBI encoding');
+    const block = new Uint8Array(SYSEX_C_BLOCK_LEN);
+    block[0] = clamp(Math.trunc(combi) || 0, 0, 99);
+    block[1] = SYSEX_V3_1_FW_ID;
+    block[2] = clamp(Math.trunc(common.combiMode ?? 0), 0, 3);
+    block[3] = clamp(Math.trunc(common.splitNote ?? 60), 12, 127);
+    block[4] = clamp(Math.trunc(common.mixA ?? 64), 40, 88);
+    block[5] = clamp(Math.trunc(common.mixB ?? 64), 40, 88);
+    writeBytes(block, 6, 2, clamp(Math.trunc(common.tempo ?? 80), 0, 255));
+    block[8] = clamp(Math.trunc(common.transposeA ?? 64), 62, 66);
+    block[9] = clamp(Math.trunc(common.transposeB ?? 64), 62, 66);
+    block[10] = clamp(Math.trunc(common.pbAssign ?? 0), 0, 2);
+    block[11] = clamp(Math.trunc(common.mwAssign ?? 0), 0, 2);
+    block[12] = clamp(Math.trunc(common.atAssign ?? 0), 0, 2);
+    block[13] = clamp(Math.trunc(common.susAssign ?? 0), 0, 2);
+    block[14] = SYSEX_V3_1_FW_ID;
+    block.set(normA.subarray(OFFSET_NAME, OFFSET_NAME + SYSEX_PROG_PARAM_LEN), 15);
+    block[222] = SYSEX_V3_1_FW_ID;
+    block.set(normB.subarray(OFFSET_NAME, OFFSET_NAME + SYSEX_PROG_PARAM_LEN), 223);
+    return block;
+}
+
+/**
+ * Encodes a complete 438-byte COMBI RAM (0x05) or EEPROM (0x24) SysEx message.
+ */
+function encodeCombiSysEx(combiObj, cmd = CMD_LOAD_COMBI) {
+    if (cmd !== CMD_LOAD_COMBI && cmd !== CMD_EEPROM_COMBI) {
+        throw new Error(`Unsupported COMBI SysEx command: 0x${cmd.toString(16)}`);
+    }
+    const cBlock = encodeCBlock(combiObj);
+    const out = new Uint8Array(SYSEX_COMBI_LEN);
+    out.set(SYSEX_HEADER, 0);
+    out[OFFSET_CMD] = cmd;
+    out.set(cBlock, 7);
+    out[SYSEX_COMBI_LEN - 1] = SYSEX_END;
+    return out;
+}
+
+/**
+ * Parses a 438-byte COMBI SysEx dump (0x05 RAM or 0x24 EEPROM).
+ */
+function parseCombiSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, SYSEX_COMBI_LEN, null)) return null;
+    const cmd = bytes[OFFSET_CMD];
+    if (cmd !== CMD_LOAD_COMBI && cmd !== CMD_EEPROM_COMBI) return null;
+    const parsed = parseCBlock(bytes, 7);
+    if (!parsed) return null;
+    return { cmd, ...parsed };
+}
+
+/**
+ * Parses a unified v3.1 active RAM reply (0x09) or panel notification (0x19).
+ */
+function parseActiveRamSysEx(bytes) {
+    if (!_hasValidMM2Header(bytes, null, null)) return null;
+    const cmd = bytes[OFFSET_CMD];
+    if (cmd !== CMD_ACTIVE_RAM && cmd !== CMD_PANEL_NOTIFY) return null;
+    const systemMode = bytes[7];
+    const isNotification = cmd === CMD_PANEL_NOTIFY;
+    if (systemMode === SYSTEM_MODE_MONOTIMBRAL && bytes.length === SYSEX_ACTIVE_MONO_LEN) {
+        const partA = parsePBlock(bytes, 8, CMD_LOAD_A);
+        return partA ? { cmd, isNotification, systemMode, partA, partB: null, combi: null } : null;
+    }
+    if (systemMode === SYSTEM_MODE_BITIMBRAL && bytes.length === SYSEX_ACTIVE_BITIMBRAL_LEN) {
+        const partA = parsePBlock(bytes, 8, CMD_LOAD_A);
+        const partB = parsePBlock(bytes, 218, CMD_LOAD_B);
+        return (partA && partB) ? { cmd, isNotification, systemMode, partA, partB, combi: null } : null;
+    }
+    if (systemMode === SYSTEM_MODE_COMBI && bytes.length === SYSEX_ACTIVE_COMBI_LEN) {
+        const combi = parseCBlock(bytes, 8);
+        return combi ? { cmd, isNotification, systemMode, partA: combi.partA, partB: combi.partB, combi } : null;
+    }
+    return null;
 }
 
 /**
@@ -257,8 +477,9 @@ function programsMatch(progA, progB) {
 }
 
 /**
- * Extracts all valid MM2 SysEx messages with source firmware metadata from an arbitrary byte array
- * @returns {Array<{ bytes: Uint8Array, version: number, fwId: number }>}
+ * Extracts all valid MM2 program SysEx messages (legacy 0x01..0x03 or v3.1 0x04/0x23)
+ * with source firmware and optional hardware address metadata.
+ * @returns {Array<{ bytes: Uint8Array, version: number, fwId: number, bank?: number, program?: number }>}
  */
 function extractSysExMessagesWithMeta(rawBytes) {
     const messages = [];
@@ -275,6 +496,17 @@ function extractSysExMessagesWithMeta(rawBytes) {
                     version,
                     fwId: msg[OFFSET_FW]
                 });
+            } else {
+                const addressed = parseAddressedProgramSysEx(msg) || parseEepromProgramSysEx(msg);
+                if (addressed) {
+                    messages.push({
+                        bytes: addressed.rawBytes,
+                        version: 3,
+                        fwId: addressed.formatId,
+                        bank: addressed.bank,
+                        program: addressed.program
+                    });
+                }
             }
             startIdx = -1;
         }
@@ -314,6 +546,30 @@ class MM2Program {
         }
         this._selected = false;
         this._soundFingerprint = null;
+        this._hardwareBank = 0;
+        this._hardwareProgram = 0;
+    }
+
+    get hardwareBank() {
+        return this._hardwareBank;
+    }
+
+    set hardwareBank(bank) {
+        this._hardwareBank = clamp(Math.trunc(bank) || 0, 0, 4);
+    }
+
+    get hardwareProgram() {
+        return this._hardwareProgram;
+    }
+
+    set hardwareProgram(program) {
+        this._hardwareProgram = clamp(Math.trunc(program) || 0, 0, 99);
+    }
+
+    setHardwareAddress(bank = 0, program = 0) {
+        this.hardwareBank = bank;
+        this.hardwareProgram = program;
+        return this;
     }
 
     get rawData() {
@@ -399,11 +655,26 @@ class MM2Program {
     }
 
     /**
+     * Serializes program to a 219-byte v3.1 addressed RAM dump (0x04 <layer> P).
+     */
+    toAddressedSysEx(targetLayer = 0, bank = this._hardwareBank, program = this._hardwareProgram) {
+        return encodeAddressedProgramSysEx(this._data, targetLayer, bank, program);
+    }
+
+    /**
+     * Serializes program to a 218-byte v3.1 EEPROM write dump (0x23 P).
+     */
+    toEepromSysEx(bank = this._hardwareBank, program = this._hardwareProgram) {
+        return encodeEepromProgramSysEx(this._data, bank, program);
+    }
+
+    /**
      * Deep copy of this program
      */
     clone() {
         const copy = new MM2Program(this._data);
         copy.selected = this._selected;
+        copy.setHardwareAddress(this._hardwareBank, this._hardwareProgram);
         return copy;
     }
 

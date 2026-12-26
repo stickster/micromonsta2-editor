@@ -18,13 +18,28 @@ const SYSEX_V2_FW_ID = 0x10; // 16 decimal (v2.7+ SysEx template)
 const CMD_LOAD_A = 0x01;
 const CMD_LOAD_B = 0x02;
 const CMD_LOAD_ACTIVE = 0x03;
+const CMD_LOAD_ADDRESSED = 0x04;
+const CMD_LOAD_COMBI = 0x05;
 const CMD_SYSTEM_DUMP = 0x08;
+const CMD_ACTIVE_RAM = 0x09;
 const CMD_STATUS = 0x0F;
+const CMD_PANEL_NOTIFY = 0x19;
+const CMD_EEPROM_PROG = 0x23;
+const CMD_EEPROM_COMBI = 0x24;
 const CMD_WT_NAMES_REPLY = 0x31;
 const CMD_FW_ID_REPLY = 0x3F;
+const CMD_QUERY_ADDRESSED = 0x44;
+const CMD_QUERY_COMBI = 0x45;
 const CMD_QUERY_SYSTEM = 0x48;
+const CMD_QUERY_ACTIVE_RAM = 0x49;
+const CMD_READ_EEPROM_PROG = 0x63;
+const CMD_READ_EEPROM_COMBI = 0x64;
 const CMD_QUERY_WT_NAMES = 0x71;
 const CMD_QUERY_FW_ID = 0x7F;
+
+const SYSTEM_MODE_MONOTIMBRAL = 0;
+const SYSTEM_MODE_BITIMBRAL = 1;
+const SYSTEM_MODE_COMBI = 2;
 
 const STATUS_OK = 0x00;
 const STATUS_BUSY = 0x01;
@@ -40,14 +55,42 @@ const STATUS_NAMES = {
 // Hardware Fetch Request Commands (Firmware SysEx query)
 const SYSEX_FETCH_A = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x41, 0xF7]; // 'A' = 0x41
 const SYSEX_FETCH_B = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x42, 0xF7]; // 'B' = 0x42
+const SYSEX_QUERY_COMBI = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_COMBI, 0xF7];
 const SYSEX_QUERY_SYSTEM = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_SYSTEM, 0xF7];
+const SYSEX_QUERY_ACTIVE_RAM = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_ACTIVE_RAM, 0xF7];
 const SYSEX_QUERY_FW_ID = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_FW_ID, 0xF7];
 const SYSEX_QUERY_WT_NAMES = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_QUERY_WT_NAMES, 0xF7];
 
+const SYSEX_P_BLOCK_LEN = 210; // bank (1) + program (1) + format (1) + params (207)
+const SYSEX_C_BLOCK_LEN = 430; // combi (1) + format (1) + common (12) + fmtA (1) + A (207) + fmtB (1) + B (207)
+const SYSEX_ADDRESSED_PROG_LEN = 219; // 7 header + layer + P(210) + F7
+const SYSEX_EEPROM_PROG_LEN = 218; // 7 header + P(210) + F7
+const SYSEX_COMBI_LEN = 438; // 7 header + C(430) + F7
+const SYSEX_ACTIVE_MONO_LEN = 219; // 7 header + mode(0) + P_A(210) + F7
+const SYSEX_ACTIVE_BITIMBRAL_LEN = 429; // 7 header + mode(1) + P_A(210) + P_B(210) + F7
+const SYSEX_ACTIVE_COMBI_LEN = 439; // 7 header + mode(2) + C(430) + F7
 const SYSEX_FW_ID_LEN = 11;
 const SYSEX_STATUS_LEN = 9;
 const SYSEX_SYSTEM_LEN = 44; // 7 header + format 0x31 + 35 SYSTEM bytes + F7
 const SYSEX_WT_NAMES_LEN = 536; // 7 header + 48 * 11 bytes + F7
+
+/** Build a 9-byte v3.1 addressed RAM program read request (0x44 <layer>). */
+function buildQueryAddressedProgram(layer = 0) {
+    return [...SYSEX_HEADER, CMD_QUERY_ADDRESSED, layer ? 1 : 0, SYSEX_END];
+}
+
+/** Build a 10-byte v3.1 EEPROM program read request (0x63 <bank> <program>). */
+function buildReadEepromProgram(bank = 0, program = 0) {
+    const b = Math.max(0, Math.min(4, Math.trunc(bank) || 0));
+    const p = Math.max(0, Math.min(99, Math.trunc(program) || 0));
+    return [...SYSEX_HEADER, CMD_READ_EEPROM_PROG, b, p, SYSEX_END];
+}
+
+/** Build a 9-byte v3.1 EEPROM COMBI read request (0x64 <combi>). */
+function buildReadEepromCombi(combi = 0) {
+    const c = Math.max(0, Math.min(99, Math.trunc(combi) || 0));
+    return [...SYSEX_HEADER, CMD_READ_EEPROM_COMBI, c, SYSEX_END];
+}
 
 // Official MicroMonsta 2 v3.1 factory wavetable names (Manual p. 52, slots WT01..WT48)
 const FACTORY_WAVETABLE_NAMES = [
