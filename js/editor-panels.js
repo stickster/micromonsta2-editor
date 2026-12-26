@@ -447,7 +447,14 @@ class EditorPanelBuilder {
             gLabel.textContent = envLabels[i - 1];
 
             gCard.appendChild(gLabel);
-            gCard.appendChild(createADSRVisualizer(i, timbre));
+            gCard.appendChild(createADSRVisualizer(i, timbre, onChange));
+
+            gCard.addEventListener('dragstart', (e) => {
+                if (e.target && e.target.closest && e.target.closest('.adsr-handle')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
 
             gCard.onclick = () => {
                 this.app.selectedEnv = i;

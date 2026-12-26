@@ -19,6 +19,11 @@ function svgEl(tag, attrs = {}) {
     for (const [k, v] of Object.entries(attrs)) {
         if (v !== undefined && v !== null) {
             el.setAttribute(k, String(v));
+            if (k === 'class' && el.classList) {
+                String(v).trim().split(/\s+/).filter(Boolean).forEach(c => {
+                    if (!el.classList.contains(c)) el.classList.add(c);
+                });
+            }
         }
     }
     return el;
@@ -1753,15 +1758,155 @@ const ADSR_T_MIN = 0.002;
 const ADSR_T_MAX = 10;
 const ADSR_RC_K = 4;
 const ADSR_RC_NORM = 1 - Math.exp(-ADSR_RC_K);
+const ADSR_VIEW_W = 160;
+const ADSR_VIEW_H = 96;
+const ADSR_PAD_X = 6;
+const ADSR_PAD_Y = 6;
+const ADSR_BOTTOM_Y = ADSR_VIEW_H - ADSR_PAD_Y;
+const ADSR_TIME_DRAG_SPAN = 90;
+
+function svgClientToViewBox(svg, clientX, clientY, viewW, viewH) {
+    const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+    if (!rect || !rect.width || !rect.height) {
+        return { x: clientX, y: clientY };
+    }
+    return {
+        x: ((clientX - rect.left) / rect.width) * viewW,
+        y: ((clientY - rect.top) / rect.height) * viewH
+    };
+}
+
+function syncParamElements(key) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll(`[data-param="${key}"]`).forEach(el => {
+        if (el.refresh) el.refresh();
+    });
+}
+
+function createAdsrHandle(kind, label) {
+    const group = svgEl('g', {
+        class: `adsr-handle adsr-handle-${kind}`,
+        'data-handle': kind,
+        role: 'slider',
+        'aria-label': label
+    });
+    const hit = svgEl('circle', { class: 'adsr-handle-hit', cx: 0, cy: 0, r: 8 });
+    const dot = svgEl('circle', { class: 'adsr-handle-dot', cx: 0, cy: 0, r: 3.4 });
+    group.appendChild(hit);
+    group.appendChild(dot);
+    return group;
+}
+
+function setAdsrHandlePos(group, x, y) {
+    const cx = x.toFixed(2);
+    const cy = y.toFixed(2);
+    for (const circle of group.children) {
+        circle.setAttribute('cx', cx);
+        circle.setAttribute('cy', cy);
+    }
+}
+
+function attachAdsrDrag(svg, handles, envNumber, getProg, onChange, updateVisual) {
+    const clampVal = (v) => Math.max(0, Math.min(127, Math.round(v)));
+    const keyFor = (suffix) => `ENV${envNumber}_${suffix}`;
+    let dragState = null;
+
+    const computeNextValues = (kind, pt) => {
+        const dx = pt.x - dragState.startPt.x;
+        const { startVals } = dragState;
+        const next = {};
+        if (kind === 'atk') {
+            next.ATK = clampVal(startVals.ATK + (dx / ADSR_TIME_DRAG_SPAN) * 127);
+        } else if (kind === 'dcy') {
+            next.DCY = clampVal(startVals.DCY + (dx / ADSR_TIME_DRAG_SPAN) * 127);
+            next.SUS = clampVal(((ADSR_BOTTOM_Y - pt.y) / (ADSR_BOTTOM_Y - ADSR_PAD_Y)) * 127);
+        } else if (kind === 'rel') {
+            next.REL = clampVal(startVals.REL + (-dx / ADSR_TIME_DRAG_SPAN) * 127);
+            next.SUS = clampVal(((ADSR_BOTTOM_Y - pt.y) / (ADSR_BOTTOM_Y - ADSR_PAD_Y)) * 127);
+        }
+        return next;
+    };
+
+    const onPointerMove = (e) => {
+        if (!dragState) return;
+        const pt = svgClientToViewBox(svg, e.clientX, e.clientY, ADSR_VIEW_W, ADSR_VIEW_H);
+        const next = computeNextValues(dragState.kind, pt);
+        let changed = false;
+        for (const [suffix, val] of Object.entries(next)) {
+            if (val !== dragState.curVals[suffix]) {
+                dragState.curVals[suffix] = val;
+                const paramKey = keyFor(suffix);
+                onChange(paramKey, val, { isInterim: true, prevVal: dragState.startVals[suffix] });
+                syncParamElements(paramKey);
+                changed = true;
+            }
+        }
+        if (changed) updateVisual();
+    };
+
+    const onPointerUp = () => {
+        if (!dragState) return;
+        const { group, startVals, curVals } = dragState;
+        dragState = null;
+        group.classList.remove('dragging');
+
+        const changedKeys = Object.keys(curVals).filter(s => curVals[s] !== startVals[s]);
+        if (changedKeys.length > 0) {
+            withChangeGroup(onChange, `Envelope ${envNumber}`, () => {
+                for (const suffix of changedKeys) {
+                    const paramKey = keyFor(suffix);
+                    onChange(paramKey, curVals[suffix], { isFinal: true, prevVal: startVals[suffix] });
+                    syncParamElements(paramKey);
+                }
+            });
+            updateVisual();
+        }
+    };
+
+    for (const [kind, group] of Object.entries(handles)) {
+        group.addEventListener('mousedown', (e) => {
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+        });
+        group.addEventListener('pointerdown', (e) => {
+            if (typeof e.button === 'number' && e.button !== 0) return;
+            const prog = getProg();
+            if (!prog) return;
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+
+            const startPt = svgClientToViewBox(svg, e.clientX, e.clientY, ADSR_VIEW_W, ADSR_VIEW_H);
+            const startVals = kind === 'atk'
+                ? { ATK: prog.getValue(keyFor('ATK')) }
+                : kind === 'dcy'
+                    ? { DCY: prog.getValue(keyFor('DCY')), SUS: prog.getValue(keyFor('SUS')) }
+                    : { REL: prog.getValue(keyFor('REL')), SUS: prog.getValue(keyFor('SUS')) };
+
+            dragState = {
+                kind,
+                group,
+                startPt,
+                startVals,
+                curVals: { ...startVals }
+            };
+            group.classList.add('dragging');
+            startWindowPointerDrag(onPointerMove, onPointerUp);
+        });
+    }
+}
 
 /**
  * Creates an interactive SVG ADSR curve visualizer for Envelope 1, 2, or 3
  */
-function createADSRVisualizer(envNumber, program) {
+function createADSRVisualizer(envNumber, program, onChange = null) {
+    const isInteractive = typeof onChange === 'function';
+    const title = isInteractive
+        ? `Envelope ${envNumber} ADSR Curve. Drag handles to shape Attack, Decay, Sustain, and Release`
+        : `Envelope ${envNumber} ADSR Curve`;
     const { container, svg } = createVisualizerBox(
-        'adsr-visualizer',
-        `Envelope ${envNumber} ADSR Curve`,
-        '0 0 160 96',
+        isInteractive ? 'adsr-visualizer is-interactive' : 'adsr-visualizer',
+        title,
+        `0 0 ${ADSR_VIEW_W} ${ADSR_VIEW_H}`,
         ['data-env', envNumber]
     );
 
@@ -1779,6 +1924,15 @@ function createADSRVisualizer(envNumber, program) {
     svg.appendChild(pathBg);
     svg.appendChild(pathLine);
 
+    const handleDcy = createAdsrHandle('dcy', `Envelope ${envNumber} Decay and Sustain`);
+    const handleRel = createAdsrHandle('rel', `Envelope ${envNumber} Sustain and Release`);
+    const handleAtk = createAdsrHandle('atk', `Envelope ${envNumber} Attack`);
+    if (isInteractive) {
+        svg.appendChild(handleDcy);
+        svg.appendChild(handleRel);
+        svg.appendChild(handleAtk);
+    }
+
     const getProg = () => resolveProgram(program);
 
     function updateVisual() {
@@ -1789,11 +1943,9 @@ function createADSRVisualizer(envNumber, program) {
         const sus = prog.getValue(`ENV${envNumber}_SUS`);
         const rel = prog.getValue(`ENV${envNumber}_REL`);
 
-        const padX = 6;
-        const h = 96;
-        const padY = 6;
-        const bottomY = h - padY;
-        const topY = padY;
+        const padX = ADSR_PAD_X;
+        const bottomY = ADSR_BOTTOM_Y;
+        const topY = ADSR_PAD_Y;
 
         const toTime = (v) => (v <= 0 ? 0 : ADSR_T_MIN * Math.pow(ADSR_T_MAX / ADSR_T_MIN, (v - 1) / 126));
         const tA = toTime(atk), tD = toTime(dcy), tR = toTime(rel);
@@ -1802,7 +1954,7 @@ function createADSRVisualizer(envNumber, program) {
         const tSus = Math.max(0.3, (tA + tD + tR) / 3);
         const tTotal = tA + tD + tSus + tR;
 
-        const plotW = 160 - padX * 2;
+        const plotW = ADSR_VIEW_W - padX * 2;
         const xOf = (t) => padX + (t / tTotal) * plotW;
         const yOf = (lvl) => bottomY - lvl * (bottomY - topY);
 
@@ -1829,6 +1981,27 @@ function createADSRVisualizer(envNumber, program) {
 
         pathLine.setAttribute('d', strokePath);
         pathBg.setAttribute('d', fillPath);
+
+        if (isInteractive) {
+            const xA = xOf(tA);
+            const xD = xOf(tA + tD);
+            const xS = xOf(tA + tD + tSus);
+            const yS = yOf(susNorm);
+            setAdsrHandlePos(handleAtk, xA, topY);
+            setAdsrHandlePos(handleDcy, xD, yS);
+            setAdsrHandlePos(handleRel, xS, yS);
+        }
+    }
+
+    if (isInteractive) {
+        attachAdsrDrag(
+            svg,
+            { atk: handleAtk, dcy: handleDcy, rel: handleRel },
+            envNumber,
+            getProg,
+            onChange,
+            updateVisual
+        );
     }
 
     container.refresh = updateVisual;
@@ -1918,23 +2091,7 @@ function splitPassStopPaths(pts) {
 }
 
 function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
-    const toSvgCoords = (clientX, clientY) => {
-        const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
-        if (!rect || !rect.width || !rect.height) {
-            return { x: clientX, y: clientY };
-        }
-        return {
-            x: ((clientX - rect.left) / rect.width) * FILTER_VIEW_W,
-            y: ((clientY - rect.top) / rect.height) * FILTER_VIEW_H
-        };
-    };
-
-    const syncFilterKnob = (key) => {
-        if (typeof document === 'undefined') return;
-        document.querySelectorAll(`[data-param="${key}"]`).forEach(el => {
-            if (el.refresh) el.refresh();
-        });
-    };
+    const toSvgCoords = (clientX, clientY) => svgClientToViewBox(svg, clientX, clientY, FILTER_VIEW_W, FILTER_VIEW_H);
 
     let dragState = null;
 
@@ -1949,12 +2106,12 @@ function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
         if (nextFreq !== dragState.curFreq) {
             dragState.curFreq = nextFreq;
             onChange('FILTER_FREQ', nextFreq, { isInterim: true, prevVal: dragState.startFreq });
-            syncFilterKnob('FILTER_FREQ');
+            syncParamElements('FILTER_FREQ');
         }
         if (nextReso !== dragState.curReso) {
             dragState.curReso = nextReso;
             onChange('FILTER_RESO', nextReso, { isInterim: true, prevVal: dragState.startReso });
-            syncFilterKnob('FILTER_RESO');
+            syncParamElements('FILTER_RESO');
         }
         updateVisual();
     };
@@ -1971,11 +2128,11 @@ function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
             withChangeGroup(onChange, 'Filter Cutoff and Resonance', () => {
                 if (freqChanged) {
                     onChange('FILTER_FREQ', curFreq, { isFinal: true, prevVal: startFreq });
-                    syncFilterKnob('FILTER_FREQ');
+                    syncParamElements('FILTER_FREQ');
                 }
                 if (resoChanged) {
                     onChange('FILTER_RESO', curReso, { isFinal: true, prevVal: startReso });
-                    syncFilterKnob('FILTER_RESO');
+                    syncParamElements('FILTER_RESO');
                 }
             });
         }

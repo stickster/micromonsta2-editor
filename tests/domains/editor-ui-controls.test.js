@@ -2878,4 +2878,101 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('[83] Draggable ADSR Envelope Handle Tests', async () => {
+        const envApp = new App();
+        const prog = envApp.activeTimbre;
+        const onChange = envApp.createOnChange();
+        const envCard = envApp.panelBuilder.createEnvelopePanel(() => envApp.activeTimbre, onChange);
+
+        const origQSA = document.querySelectorAll;
+        document.querySelectorAll = (sel) => {
+            const paramMatch = sel.match(/\[data-param="([^"]+)"\]/);
+            if (paramMatch) {
+                return envCard.querySelectorAll('[data-param]').filter(el => el.getAttribute('data-param') === paramMatch[1]);
+            }
+            if (sel.startsWith('.adsr-visualizer')) {
+                const envAttr = sel.match(/\[data-env="(\d+)"\]/);
+                return envCard.querySelectorAll('.adsr-visualizer').filter(el => !envAttr || el.getAttribute('data-env') === envAttr[1]);
+            }
+            return [];
+        };
+
+        try {
+            const env1Box = envCard.querySelector('.adsr-graph-card');
+            const handles = env1Box.querySelectorAll('.adsr-handle');
+            assertEqual(handles.length, 3, 'ADSR visualizer renders 3 interactive handles (Attack, Decay/Sustain, Release/Sustain)');
+            assert(env1Box.querySelector('.adsr-visualizer').classList.contains('is-interactive'), 'ADSR visualizer marks interactive state');
+
+            // 2-arg createADSRVisualizer remains read-only and non-throwing
+            const staticBox = createADSRVisualizer(2, prog);
+            assertEqual(staticBox.querySelectorAll('.adsr-handle').length, 0, 'Read-only ADSR visualizer omits interactive drag handles');
+
+            // Mousedown on handle stops propagation so envelope card drag-copy does not hijack sculpt drags
+            let mousedownPrevented = false;
+            let mousedownStopped = false;
+            const atkHandle = env1Box.querySelector('.adsr-handle-atk');
+            atkHandle.dispatchEvent({
+                type: 'mousedown',
+                preventDefault: () => { mousedownPrevented = true; },
+                stopPropagation: () => { mousedownStopped = true; }
+            });
+            assert(mousedownPrevented && mousedownStopped, 'Handle mousedown prevents card drag-copy interception');
+
+            // Drag Attack handle horizontally: +45 viewBox units (~50% of 90px span) -> ATK ~64
+            atkHandle.dispatchEvent({
+                type: 'pointerdown',
+                button: 0,
+                clientX: 10,
+                clientY: 6,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            });
+            assert(atkHandle.classList.contains('dragging'), 'Attack handle acquires .dragging on pointerdown');
+            window.dispatchEvent({ type: 'pointermove', clientX: 55, clientY: 6 });
+            assertEqual(prog.getValue('ENV1_ATK'), 64, 'Dragging Attack handle right adjusts ENV1_ATK');
+            assertEqual(envApp.undoStack.length, 0, 'Interim ADSR drag moves do not record Undo entries yet');
+            window.dispatchEvent({ type: 'pointerup', clientX: 55, clientY: 6 });
+            assert(!atkHandle.classList.contains('dragging'), 'Attack handle clears .dragging on pointerup');
+            assertEqual(envApp.undoStack.length, 1, 'Releasing Attack handle commits 1 Undo step');
+
+            // Drag Decay/Sustain handle diagonally: +45px right and y=48 (midway between 6 and 90) -> DCY=64, SUS=64
+            const dcyHandle = env1Box.querySelector('.adsr-handle-dcy');
+            dcyHandle.dispatchEvent({
+                type: 'pointerdown',
+                button: 0,
+                clientX: 20,
+                clientY: 6,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            });
+            window.dispatchEvent({ type: 'pointermove', clientX: 65, clientY: 48 });
+            assertEqual(prog.getValue('ENV1_DCY'), 64, 'Dragging Decay handle right adjusts ENV1_DCY');
+            assertEqual(prog.getValue('ENV1_SUS'), 64, 'Dragging Decay handle down adjusts ENV1_SUS');
+            window.dispatchEvent({ type: 'pointerup', clientX: 65, clientY: 48 });
+            assertEqual(envApp.undoStack.length, 2, 'Decay/Sustain drag batches both parameters into 1 Undo transaction');
+
+            envApp.undo();
+            assertEqual(prog.getValue('ENV1_DCY'), 0, 'Single Undo reverts ENV1_DCY');
+            assertEqual(prog.getValue('ENV1_SUS'), 127, 'Single Undo reverts ENV1_SUS');
+
+            // Drag Release/Sustain handle left and down: -45px left and y=69 (25% height) -> REL=64, SUS=32
+            const relHandle = env1Box.querySelector('.adsr-handle-rel');
+            relHandle.dispatchEvent({
+                type: 'pointerdown',
+                button: 0,
+                clientX: 154,
+                clientY: 6,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            });
+            window.dispatchEvent({ type: 'pointermove', clientX: 109, clientY: 69 });
+            assertEqual(prog.getValue('ENV1_REL'), 64, 'Dragging Release handle left increases ENV1_REL');
+            assertEqual(prog.getValue('ENV1_SUS'), 32, 'Dragging Release handle down adjusts ENV1_SUS');
+            window.dispatchEvent({ type: 'pointerup', clientX: 109, clientY: 69 });
+            assertEqual(envApp.undoStack.length, 2, 'Release/Sustain drag batches into 1 Undo transaction');
+        } finally {
+            document.querySelectorAll = origQSA;
+        }
+    });
+
 });
