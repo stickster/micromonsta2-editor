@@ -1541,11 +1541,7 @@ class MidiManager {
         if (sysDef) {
             if (channel !== chA || isLsb) return;
             const clamped = clamp(state.dataMsb, sysDef.min, sysDef.max);
-            if (!this.hardwareSystemSettings) this.hardwareSystemSettings = {};
-            this.hardwareSystemSettings[sysDef.field] = clamped;
-            if (sysDef.field === 'systemMode') this.hardwareSystemMode = clamped;
-            if (sysDef.field === 'midiFeedback') this.hardwareMidiFeedback = clamped;
-            if (sysDef.field === 'baseChannel') this.hardwareBaseChannel = clamped;
+            this._applySystemField(sysDef.field, clamped);
             this.markHardwareResponsive(true);
             this.emit('system-parameter-received', {
                 key: sysDef.key,
@@ -1669,8 +1665,25 @@ class MidiManager {
     }
 
     /**
-     * Sends a 7-bit SYSTEM parameter change (NRPN 2048..2082) on Layer A's MIDI channel.
+     * Applies a single SYSTEM parameter update to cached hardware state and syncs local baseChannel.
+     * @param {string} field SYSTEM field name
+     * @param {number} value Clamped parameter value
      */
+    _applySystemField(field, value) {
+        if (!this.hardwareSystemSettings) this.hardwareSystemSettings = {};
+        this.hardwareSystemSettings[field] = value;
+        if (field === 'systemMode') this.hardwareSystemMode = value;
+        else if (field === 'midiFeedback') this.hardwareMidiFeedback = value;
+        else if (field === 'baseChannel') {
+            this.hardwareBaseChannel = value;
+            if (this.baseChannel !== value) {
+                this.baseChannel = value;
+                this.saveSettings();
+                this.emit('base-channel-changed', this.baseChannel);
+            }
+        }
+    }
+
     /**
      * Sends a 7-bit SYSTEM parameter change (NRPN 2048..2082) on Layer A's MIDI channel.
      * Accepts a SYSTEM_PARAM_MAP key, field name, or numeric NRPN address.
@@ -1693,19 +1706,10 @@ class MidiManager {
         const ok = this._sendMidi(msg, { type: 'nrpn-system', nrpn: nrpnNum, value: clamped, bytes: msg }, 'SYSTEM NRPN');
         if (!ok) return false;
 
-        if (!this.hardwareSystemSettings) this.hardwareSystemSettings = {};
         if (def) {
-            this.hardwareSystemSettings[def.field] = clamped;
-            if (def.field === 'systemMode') this.hardwareSystemMode = clamped;
-            if (def.field === 'midiFeedback') this.hardwareMidiFeedback = clamped;
-            if (nrpnNum === 2049) {
-                this.hardwareBaseChannel = clamped;
-                if (this.baseChannel !== clamped) {
-                    this.baseChannel = clamped;
-                    this.saveSettings();
-                    this.emit('base-channel-changed', this.baseChannel);
-                }
-            }
+            this._applySystemField(def.field, clamped);
+        } else if (!this.hardwareSystemSettings) {
+            this.hardwareSystemSettings = {};
         }
         return true;
     }

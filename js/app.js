@@ -3867,7 +3867,7 @@ class App {
                     this.showNotification('Connect MicroMonsta 2 ports first.', 'warning');
                     return;
                 }
-                const res = await this.midi.querySystemSettings(500, { autoSyncChannel: false });
+                const res = await this.midi.querySystemSettings(500, { autoSyncChannel: true });
                 this.updateSettingsTelemetry();
                 if (res) {
                     this.showNotification('Refreshed hardware SYSTEM settings.', 'success');
@@ -4087,6 +4087,9 @@ class App {
         }
         if (hardwareBaseChannel !== undefined) {
             this.midi.hardwareBaseChannel = hardwareBaseChannel;
+            if (this.midi.hardwareSystemSettings) {
+                this.midi.hardwareSystemSettings.baseChannel = hardwareBaseChannel;
+            }
         }
         this.updateConnectionStatus();
     }

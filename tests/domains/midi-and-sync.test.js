@@ -2946,10 +2946,16 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         sysNote.id = 'hardware-system-note';
         const btnRefresh = document.createElement('button');
         btnRefresh.id = 'btn-refresh-hw-system';
+        const chA = document.createElement('span');
+        chA.id = 'settings-ch-a';
+        const chB = document.createElement('span');
+        chB.id = 'settings-ch-b';
         const regIds = [
             ['hardware-system-fields', sysFields],
             ['hardware-system-note', sysNote],
-            ['btn-refresh-hw-system', btnRefresh]
+            ['btn-refresh-hw-system', btnRefresh],
+            ['settings-ch-a', chA],
+            ['settings-ch-b', chB]
         ];
         for (const [id, el] of regIds) document.registerMockElement(id, el);
 
@@ -3065,6 +3071,40 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             }
             assertEqual(app.midi.hardwareSystemSettings.potMode, 1, 'Inbound SYSTEM NRPN updates hardwareSystemSettings');
             assertEqual(sysFields.querySelector('#hw-sys-potMode').value, '1', 'Inbound SYSTEM NRPN refreshes Settings UI');
+
+            // Inbound SYS_MIDI_CH (NRPN 2049) from hardware knob updates baseChannel, Channels telemetry, and next-step routing
+            const sendHwChannelKnob = (txCh, nextBaseCh) => {
+                for (const pkt of [[0xB0 | txCh, 99, 16], [0xB0 | txCh, 98, 1], [0xB0 | txCh, 6, nextBaseCh]]) {
+                    app.midi.onMidiMessage({ data: new Uint8Array(pkt) });
+                }
+            };
+            sendHwChannelKnob(9, 10); // Ch 10 -> Ch 11 (announced on Ch 10)
+            assertEqual(app.midi.baseChannel, 10, 'Inbound NRPN 2049 updates local baseChannel to 10 (Ch 11)');
+            assertEqual(app.midi.hardwareBaseChannel, 10, 'Inbound NRPN 2049 updates hardwareBaseChannel to 10');
+            assertEqual(chA.textContent, 'A: Ch 11', 'Settings Channels telemetry Part A updates to Ch 11 on HW knob move');
+            assertEqual(chB.textContent, 'B: Ch 12', 'Settings Channels telemetry Part B updates to Ch 12 on HW knob move');
+            assertEqual(sysFields.querySelector('#hw-sys-baseChannel').value, '10', 'Hardware System MIDI Channel select reflects Ch 11');
+
+            sendHwChannelKnob(10, 11); // Ch 11 -> Ch 12 (announced on new Layer A Ch 11)
+            assertEqual(app.midi.baseChannel, 11, 'Consecutive HW knob turn on new channel updates baseChannel to 11 (Ch 12)');
+            assertEqual(chA.textContent, 'A: Ch 12', 'Consecutive HW knob turn updates Part A telemetry to Ch 12');
+            assertEqual(chB.textContent, 'B: Ch 13', 'Consecutive HW knob turn updates Part B telemetry to Ch 13');
+
+            sendHwChannelKnob(11, 15); // Ch 12 -> MPE
+            assertEqual(app.midi.baseChannel, 15, 'HW knob turn to MPE updates baseChannel to 15');
+            assertEqual(chA.textContent, 'A: Ch 1', 'HW knob turn to MPE updates Part A telemetry to Ch 1');
+            assertEqual(chB.textContent, 'B: Ch 16 (MPE)', 'HW knob turn to MPE updates Part B telemetry to Ch 16 (MPE)');
+
+            sendHwChannelKnob(0, 14); // MPE -> Ch 15 (announced on MPE Layer A Ch 1)
+            assertEqual(app.midi.baseChannel, 14, 'HW knob turn out of MPE updates baseChannel to 14 (Ch 15)');
+            assertEqual(chA.textContent, 'A: Ch 15', 'HW knob turn out of MPE updates Part A telemetry to Ch 15');
+            assertEqual(chB.textContent, 'B: Ch 16', 'HW knob turn out of MPE updates Part B telemetry to Ch 16');
+
+            // Refreshing SYSTEM settings also re-syncs baseChannel and Channels telemetry
+            await btnRefresh.onclick();
+            assertEqual(app.midi.baseChannel, 4, 'Refresh SYSTEM button syncs baseChannel from 0x08 dump');
+            assertEqual(chA.textContent, 'A: Ch 5', 'Refresh SYSTEM button updates Part A telemetry');
+            assertEqual(chB.textContent, 'B: Ch 6', 'Refresh SYSTEM button updates Part B telemetry');
         } finally {
             for (const [id] of regIds) document.registerMockElement(id, null);
         }
