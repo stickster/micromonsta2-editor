@@ -63,6 +63,12 @@ class WavetableUI {
         }
     }
 
+    _startAudition(wt = null) {
+        const table = wt || this.currentTable;
+        if (!this.auditioner || !table) return false;
+        return this.auditioner.start(table, this.previewShape, this._midiNoteToHz(this.auditionNote));
+    }
+
     loadWavetable(wt) {
         if (!wt) return;
         this.currentTable = wt.clone();
@@ -312,9 +318,27 @@ class WavetableUI {
         return Math.min(MM2_WT_SLICES - 1, Math.max(0, Math.round(depth * (MM2_WT_SLICES - 1))));
     }
 
+    _bindHoldRelease(canvas, onRelease) {
+        const finish = () => {
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('pointerup', finish);
+                window.removeEventListener('pointercancel', finish);
+                window.removeEventListener('blur', finish);
+            }
+            onRelease();
+        };
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pointerup', finish);
+            window.addEventListener('pointercancel', finish);
+            window.addEventListener('blur', finish);
+        }
+        return finish;
+    }
+
     _wireWaterfallInteraction(canvas, wt, onSelectSlice) {
         if (!canvas || typeof canvas.addEventListener !== 'function') return;
-        let scrubbing = false;
+        let active = false;
+        let releaseCleanup = null;
 
         const selectFromEvent = (e) => {
             const sliceIdx = this._waterfallSliceFromPointer(canvas, e);
@@ -324,19 +348,27 @@ class WavetableUI {
 
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== undefined && e.button !== 0) return;
-            scrubbing = true;
+            active = true;
             if (typeof canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
             }
             selectFromEvent(e);
+            this._startAudition(wt);
+            releaseCleanup = this._bindHoldRelease(canvas, () => {
+                if (!active) return;
+                active = false;
+                this.stopAudition();
+            });
         });
 
         canvas.addEventListener('pointermove', (e) => {
-            if (!scrubbing) return;
+            if (!active) return;
             selectFromEvent(e);
         });
 
-        const stop = () => { scrubbing = false; };
+        const stop = () => {
+            if (releaseCleanup) releaseCleanup();
+        };
         canvas.addEventListener('pointerup', stop);
         canvas.addEventListener('pointercancel', stop);
     }
@@ -402,6 +434,7 @@ class WavetableUI {
         let drawing = false;
         let lastIdx = null;
         let lastVal = null;
+        let releaseCleanup = null;
 
         const applyPointer = (e) => {
             const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
@@ -445,19 +478,30 @@ class WavetableUI {
         };
 
         canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
             drawing = true;
             lastIdx = null;
             lastVal = null;
             if (typeof canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
             }
+            this._startAudition(wt);
             applyPointer(e);
+            releaseCleanup = this._bindHoldRelease(canvas, () => {
+                if (!drawing) return;
+                drawing = false;
+                lastIdx = null;
+                lastVal = null;
+                this.stopAudition();
+            });
         });
         canvas.addEventListener('pointermove', (e) => {
             if (!drawing) return;
             applyPointer(e);
         });
-        const stop = () => { drawing = false; lastIdx = null; lastVal = null; };
+        const stop = () => {
+            if (releaseCleanup) releaseCleanup();
+        };
         canvas.addEventListener('pointerup', stop);
         canvas.addEventListener('pointercancel', stop);
     }
@@ -532,26 +576,10 @@ class WavetableUI {
         btnExport.textContent = 'Export WAV';
         btnExport.onclick = () => this._exportWavetable(wt);
 
-        const btnAudition = document.createElement('button');
-        btnAudition.type = 'button';
-        btnAudition.id = 'btn-wt-audition';
-        btnAudition.className = 'btn btn-sm' + (this.auditioner && this.auditioner.isPlaying ? ' active' : '');
-        btnAudition.textContent = this.auditioner && this.auditioner.isPlaying ? 'Stop' : 'Audition';
-        btnAudition.onclick = () => {
-            if (!this.auditioner) return;
-            if (this.auditioner.isPlaying) {
-                this.auditioner.stop();
-            } else {
-                this.auditioner.start(wt, this.previewShape, this._midiNoteToHz(this.auditionNote));
-            }
-            this.render();
-        };
-
         headBtns.appendChild(btnNew);
         headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);
         headBtns.appendChild(btnExport);
-        headBtns.appendChild(btnAudition);
         head.appendChild(headBtns);
         card.appendChild(head);
 
@@ -563,7 +591,7 @@ class WavetableUI {
         waterfall.className = 'wt-waterfall-canvas';
         waterfall.width = 560;
         waterfall.height = 128;
-        waterfall.title = 'Click or drag to select any of the 33 slices';
+        waterfall.title = 'Click or drag to select and audition any of the 33 slices';
         this._drawWaterfallCanvas(waterfall, wt);
         body.appendChild(waterfall);
 
@@ -720,6 +748,7 @@ class WavetableUI {
         sliceCanvas.className = this.editorMode === 'harmonics' ? 'wt-harmonics-canvas' : 'wt-draw-canvas';
         sliceCanvas.width = 560;
         sliceCanvas.height = 170;
+        sliceCanvas.title = 'Click and drag to edit waveform while auditioning tone';
         this._drawSliceEditorCanvas(sliceCanvas, wt);
         this._wireSliceCanvasInteraction(sliceCanvas, wt, () => {
             if (sliceButtons[this.activeSlice]) {

@@ -3996,11 +3996,11 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     background: var(--bg-oled);
     border: 1px solid var(--border-color);
     border-radius: 6px;
+    touch-action: none;
 }
 
 .wt-waterfall-canvas {
     cursor: pointer;
-    touch-action: none;
 }
 
 .wt-draw-canvas,

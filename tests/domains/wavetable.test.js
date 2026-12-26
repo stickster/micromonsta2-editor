@@ -172,15 +172,46 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             wtApp.wavetableUI.loadWavetable(other);
             assertEqual(wtApp.wavetableUI.currentTable.name, 'LoadedWT', 'loadWavetable opens selected table in editor');
 
-            // Waterfall wavetable view: each of the 33 slices is clickable
+            // Audition button removed; waterfall and waveform canvases sound while held
+            assertEqual(mockContainer.querySelector('#btn-wt-audition'), null, 'Audition toggle button is removed');
+            let startCalls = 0;
+            let stopCalls = 0;
+            wtApp.wavetableUI.auditioner = {
+                isPlaying: false,
+                start() {
+                    this.isPlaying = true;
+                    startCalls++;
+                    return true;
+                },
+                update() {},
+                stop() {
+                    this.isPlaying = false;
+                    stopCalls++;
+                }
+            };
+
+            // Waterfall wavetable view: each of the 33 slices is clickable and auditions while held
             const waterfall = mockContainer.querySelector('.wt-waterfall-canvas');
             assert(!!waterfall, 'Waterfall wavetable canvas renders');
             waterfall.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 128 });
             waterfall.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 280, clientY: 24 });
             assertEqual(wtApp.wavetableUI.activeSlice, 32, 'Clicking top of waterfall selects slice 32');
+            assertEqual(startCalls, 1, 'Pointerdown on waterfall starts audition');
             waterfall.dispatchEvent({ type: 'pointermove', clientX: 280, clientY: 110 });
             assertEqual(wtApp.wavetableUI.activeSlice, 0, 'Dragging to bottom of waterfall selects slice 0');
             waterfall.dispatchEvent({ type: 'pointerup' });
+            assertEqual(stopCalls, 1, 'Pointerup stops waterfall audition');
+
+            // Waveform draw canvas: mouse click-and-hold sounds note until pointerup
+            const drawCanvas = mockContainer.querySelector('.wt-draw-canvas');
+            assert(!!drawCanvas, 'Waveform draw canvas renders');
+            drawCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 170 });
+            drawCanvas.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 140, clientY: 42 });
+            assertEqual(startCalls, 2, 'Pointerdown on waveform canvas starts audition');
+            assertEqual(wtApp.wavetableUI.auditioner.isPlaying, true, 'Note stays sounding while mouse button is held on waveform');
+            drawCanvas.dispatchEvent({ type: 'pointerup' });
+            assertEqual(stopCalls, 2, 'Pointerup on waveform canvas stops audition');
+            assertEqual(wtApp.wavetableUI.auditioner.isPlaying, false, 'Note stops on pointerup');
         } finally {
             document.registerMockElement('wavetables-container', null);
         }
