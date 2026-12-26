@@ -2506,4 +2506,132 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [81] v3.1 Connect Handshake, 0x09/0x19 State, and 0x44/0x04 Addressed I/O ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const makeMockV31Device = ({ fw = [3, 1, 0], sysMode = 1, ch = 11, fb = 3, failFirstBusy = false } = {}) => {
+            const sentCmds = [];
+            let busyUsed = false;
+            const progA = new MM2Program();
+            progA.name = 'LIVE A';
+            const progB = new MM2Program();
+            progB.name = 'LIVE B';
+            const midi = new MidiManager();
+            midi.inPort = { id: 'in-1', name: 'MM2', open: () => Promise.resolve() };
+            const sendStatus = (code) => {
+                midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+            };
+            midi.outPort = {
+                id: 'out-1',
+                name: 'MM2',
+                open: () => Promise.resolve(),
+                send: (bytes) => {
+                    const cmd = bytes[6];
+                    sentCmds.push(cmd);
+                    setTimeout(() => {
+                        if (cmd === CMD_QUERY_FW_ID) {
+                            midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, fw[0], fw[1], fw[2], 0xF7]) });
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_SYSTEM) {
+                            const msg = new Uint8Array(SYSEX_SYSTEM_LEN);
+                            msg.set(SYSEX_HEADER, 0);
+                            msg[6] = CMD_SYSTEM_DUMP;
+                            msg[7] = SYSEX_V3_1_FW_ID;
+                            msg[8] = sysMode;
+                            msg[9] = ch;
+                            msg[10] = fb;
+                            msg[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+                            midi.onMidiMessage({ data: msg });
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_ACTIVE_RAM) {
+                            const len = sysMode === 1 ? SYSEX_ACTIVE_BITIMBRAL_LEN : SYSEX_ACTIVE_MONO_LEN;
+                            const msg = new Uint8Array(len);
+                            msg.set(SYSEX_HEADER, 0);
+                            msg[6] = CMD_ACTIVE_RAM;
+                            msg[7] = sysMode;
+                            msg.set(encodePBlock(progA, 1, 14), 8);
+                            if (sysMode === 1) msg.set(encodePBlock(progB, 2, 25), 218);
+                            msg[len - 1] = SYSEX_END;
+                            midi.onMidiMessage({ data: msg });
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_WT_NAMES) {
+                            const msg = new Uint8Array(SYSEX_WT_NAMES_LEN);
+                            msg.set(SYSEX_HEADER, 0);
+                            msg[6] = CMD_WT_NAMES_REPLY;
+                            msg.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+                            msg.set(new TextEncoder().encode('UserTable01'), 7);
+                            msg[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+                            midi.onMidiMessage({ data: msg });
+                            sendStatus(STATUS_OK);
+                        } else if (cmd === CMD_QUERY_ADDRESSED) {
+                            const layer = bytes[7];
+                            if (layer === 1 && sysMode === 0) {
+                                sendStatus(STATUS_INVALID);
+                            } else {
+                                const p = layer === 1 ? progB : progA;
+                                midi.onMidiMessage({ data: encodeAddressedProgramSysEx(p, layer, 1, layer === 1 ? 25 : 14) });
+                                sendStatus(STATUS_OK);
+                            }
+                        } else if (cmd === CMD_LOAD_ADDRESSED) {
+                            if (failFirstBusy && !busyUsed) {
+                                busyUsed = true;
+                                sendStatus(STATUS_BUSY);
+                            } else if (bytes[7] === 1 && sysMode === 0) {
+                                sendStatus(STATUS_INVALID);
+                            } else {
+                                sendStatus(STATUS_OK);
+                            }
+                        }
+                    }, 3);
+                }
+            };
+            return { midi, sentCmds, progA, progB };
+        };
+
+        // 1. Recommended v3.1 connectHandshake runs 0x7F -> 0x48 -> 0x49 -> 0x71 in sequence
+        const dev = makeMockV31Device({ fw: [3, 1, 2], sysMode: 1, ch: 11, fb: 3 });
+        const hs = await dev.midi.connectHandshake({ autoSyncChannel: true, includeWavetables: true });
+        assertEqual(hs.protocol, 'v3.1', 'connectHandshake resolves v3.1 protocol');
+        assertEqual(dev.sentCmds.join(','), [CMD_QUERY_FW_ID, CMD_QUERY_SYSTEM, CMD_QUERY_ACTIVE_RAM, CMD_QUERY_WT_NAMES].join(','), 'connectHandshake executes exact 7F, 48, 49, 71 order');
+        assertEqual(hs.fwId.label, '3.1.2', 'connectHandshake returns firmware semver');
+        assertEqual(dev.midi.baseChannel, 11, 'connectHandshake syncs baseChannel via 0x48');
+        assertEqual(dev.midi.hardwareMidiFeedback, 3, 'connectHandshake captures hardwareMidiFeedback');
+        assertEqual(hs.activeRam.systemMode, 1, 'connectHandshake captures Bitimbral mode from 0x09');
+        assertEqual(hs.activeRam.partB.bank, 2, '0x09 retains Part B save bank');
+        assertEqual(hs.activeRam.partB.program, 25, '0x09 retains Part B save program');
+        assertEqual(dev.midi.hardwareWavetableNames[0], 'UserTable01', '0x71 populates hardware wavetable names');
+
+        // 2. Unsolicited 0x19 does not satisfy or corrupt an in-flight 0x49 query
+        const panelEvents = [];
+        dev.midi.on('panel-state-received', (e) => panelEvents.push(e));
+        const pending49 = dev.midi.queryActiveRamState(500);
+        const notify19 = new Uint8Array(SYSEX_ACTIVE_MONO_LEN);
+        notify19.set(SYSEX_HEADER, 0);
+        notify19[6] = CMD_PANEL_NOTIFY;
+        notify19[7] = SYSTEM_MODE_MONOTIMBRAL;
+        notify19.set(encodePBlock(dev.progA, 0, 7), 8);
+        notify19[SYSEX_ACTIVE_MONO_LEN - 1] = SYSEX_END;
+        dev.midi.onMidiMessage({ data: notify19 }); // Immediate unsolicited 0x19 before 0x09 reply
+        const ramRes = await pending49;
+        assertEqual(panelEvents.length, 1, '0x19 emits panel-state-received independently');
+        assertEqual(panelEvents[0].partA.program, 7, '0x19 carries panel save program');
+        assertEqual(ramRes && ramRes.systemMode, 1, 'In-flight 0x49 waits for genuine 0x09 reply instead of 0x19');
+
+        // 3. 0x44 queryAddressedProgram and 0x04 sendAddressedProgram with BUSY retry and INVALID
+        const qA = await dev.midi.queryAddressedProgram(0, 500);
+        assertEqual(qA && qA.bank, 1, 'queryAddressedProgram 0x44 returns Part A bank');
+        const busyDev = makeMockV31Device({ sysMode: 0, failFirstBusy: true });
+        await busyDev.midi.connectHandshake({ includeWavetables: false });
+        const sendOk = await busyDev.midi.sendAddressedProgram(busyDev.progA, 0, 2, 19, { busyRetryDelayMs: 10 });
+        assertEqual(sendOk.ok, true, 'sendAddressedProgram 0x04 retries BUSY and succeeds on OK');
+        const sendInvalid = await busyDev.midi.sendAddressedProgram(busyDev.progB, 1, 0, 0);
+        assertEqual(sendInvalid.ok, false, 'sendAddressedProgram 0x04 reports non-OK for inactive Part B');
+        assertEqual(sendInvalid.code, STATUS_INVALID, 'sendAddressedProgram returns STATUS_INVALID');
+
+        // 4. Outdated v3.0 stops handshake before 0x48/0x49/0x71
+        const oldDev = makeMockV31Device({ fw: [3, 0, 5] });
+        const oldHs = await oldDev.midi.connectHandshake();
+        assertEqual(oldHs.protocol, 'v3.0', 'connectHandshake detects v3.0 from 0x3F');
+        assertEqual(oldDev.sentCmds.length, 1, 'connectHandshake halts after 0x7F when firmware is outdated');
+    });
+
 });

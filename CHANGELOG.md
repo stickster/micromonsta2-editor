@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **MIDI:** Add v3.1 handshake, `0x49`/`0x09`/`0x19` state, and `0x44`/`0x04` addressed I/O.
 - **SysEx:** Add v3.1 parsers and encoders for `0x04`, `0x23`, `0x05`, `0x24`, `0x09`, and `0x19`.
 - **Tests:** Add `--domain` filter and `--list` support to CLI test runner.
 - **Docs:** Add reference and codebase map repo skill to save tokens.

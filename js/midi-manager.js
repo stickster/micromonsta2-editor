@@ -28,6 +28,8 @@ class MidiManager {
         this._pendingDumpQueue = []; // FIFO queue of in-flight 0x41/0x42 dump requests
         this.hardwareResponsive = null; // null: unknown/untested, true: responding, false: unresponsive
         this.hardwareBaseChannel = null; // null: unknown/unqueried, 0..15: channel from 0x08 SYSTEM dump
+        this.hardwareSystemMode = null; // null | 0 (Mono) | 1 (Bitimbral) | 2 (COMBI)
+        this.hardwareMidiFeedback = null; // null | 0 (Off) | 1 (CC) | 2 (NRPN) | 3 (NRPN + SysEx)
         this.detectedFirmwareVersion = null; // null: undetected, 2: v2.x, 3: v3.x
         this.detectedFirmwareProfile = null; // null | 'v2' | 'v3.0' | 'v3.1'
         this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
@@ -511,6 +513,8 @@ class MidiManager {
         }
         this.hardwareResponsive = null;
         this.hardwareBaseChannel = null;
+        this.hardwareSystemMode = null;
+        this.hardwareMidiFeedback = null;
         this._pendingDumpQueue = [];
         this.lastFetchedSlot = 0;
         this.cancelProbe();
@@ -923,7 +927,11 @@ class MidiManager {
             entry.timer = setTimeout(() => {
                 if (this._pendingQuery !== entry) return;
                 this._pendingQuery = null;
-                entry.resolve(entry.hasReply ? entry.replyData : null);
+                if (entry.expectDataReply === false) {
+                    entry.resolve({ ok: false, code: null, name: 'TIMEOUT' });
+                } else {
+                    entry.resolve(entry.hasReply ? entry.replyData : null);
+                }
                 this._runNextQuery();
             }, entry.timeoutMs);
         };
@@ -941,20 +949,28 @@ class MidiManager {
         if (!sent) {
             clearTimeout(entry.timer);
             this._pendingQuery = null;
-            entry.resolve(null);
+            entry.resolve(entry.expectDataReply === false ? { ok: false, code: null, name: 'SEND_FAILED' } : null);
             this._runNextQuery();
         }
     }
 
-    _enqueueSysExQuery(requestBytes, expectedReplyCmd, timeoutMs = 800, { maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+    _enqueueSysExQuery(
+        requestBytes,
+        expectedReplyCmd,
+        timeoutMs = 800,
+        { maxBusyRetries = 2, busyRetryDelayMs = 150, expectedLayer = undefined } = {}
+    ) {
+        const expectDataReply = expectedReplyCmd !== CMD_STATUS;
         return new Promise((resolve) => {
             if (!this.outPort || typeof this.outPort.send !== 'function') {
-                resolve(null);
+                resolve(expectDataReply ? null : { ok: false, code: null, name: 'NO_PORT' });
                 return;
             }
             this._queryQueue.push({
                 requestBytes,
                 expectedReplyCmd,
+                expectedLayer,
+                expectDataReply,
                 timeoutMs,
                 busyRetriesLeft: maxBusyRetries,
                 busyRetryDelayMs,
@@ -976,7 +992,7 @@ class MidiManager {
                 if (this._pendingQuery !== entry || !this.outPort) {
                     if (this._pendingQuery === entry) {
                         this._pendingQuery = null;
-                        entry.resolve(null);
+                        entry.resolve(entry.expectDataReply === false ? { ok: false, code: null, name: 'ABORTED' } : null);
                         this._runNextQuery();
                     }
                     return;
@@ -992,7 +1008,13 @@ class MidiManager {
             return;
         }
         this._pendingQuery = null;
-        if (statusObj.code === STATUS_OK && entry.hasReply) {
+        if (entry.expectDataReply === false) {
+            entry.resolve({
+                ok: statusObj.code === STATUS_OK,
+                code: statusObj.code,
+                name: statusObj.name
+            });
+        } else if (statusObj.code === STATUS_OK && entry.hasReply) {
             entry.resolve(entry.replyData);
         } else {
             entry.resolve(null);
@@ -1000,9 +1022,16 @@ class MidiManager {
         this._runNextQuery();
     }
 
+    _markV31Detected() {
+        const semver = this.detectedFirmwareProfile === 'v3.1' ? this.detectedFirmwareSemver : null;
+        this.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, semver);
+    }
+
     _applyHardwareSystemInfo(sysInfo, { autoSyncChannel = false } = {}) {
         if (!sysInfo) return;
         this.hardwareBaseChannel = sysInfo.baseChannel;
+        this.hardwareSystemMode = sysInfo.systemMode;
+        this.hardwareMidiFeedback = sysInfo.midiFeedback;
         let autoSynced = false;
         if (autoSyncChannel && this.baseChannel !== sysInfo.baseChannel) {
             this.baseChannel = sysInfo.baseChannel;
@@ -1015,6 +1044,75 @@ class MidiManager {
             autoSynced,
             mismatch: this.isChannelMismatch
         });
+    }
+
+    /**
+     * Queries active RAM state via public v3.1 command 0x49 -> 0x09 + STATUS.
+     * Returns `{ systemMode, partA, partB, combi, isNotification: false }` or `null`.
+     */
+    async queryActiveRamState(timeoutMs = 800) {
+        if (this.isUnsupportedFirmware) return null;
+        const activeState = await this._enqueueSysExQuery(SYSEX_QUERY_ACTIVE_RAM, CMD_ACTIVE_RAM, timeoutMs);
+        if (activeState) {
+            this.hardwareSystemMode = activeState.systemMode;
+            this.markHardwareResponsive(true);
+            this._markV31Detected();
+        }
+        return activeState;
+    }
+
+    /**
+     * Queries addressed RAM program for Layer A (0) or B (1) via 0x44 -> 0x04 + STATUS.
+     */
+    async queryAddressedProgram(layer = 0, timeoutMs = 800) {
+        if (this.isUnsupportedFirmware) return null;
+        const targetLayer = layer ? 1 : 0;
+        const result = await this._enqueueSysExQuery(
+            buildQueryAddressedProgram(targetLayer),
+            CMD_LOAD_ADDRESSED,
+            timeoutMs,
+            { expectedLayer: targetLayer }
+        );
+        if (result) {
+            this.markHardwareResponsive(true);
+            this._markV31Detected();
+        }
+        return result;
+    }
+
+    /**
+     * Sends a 219-byte addressed RAM program (0x04 <layer> P) and awaits 0x0F STATUS.
+     */
+    async sendAddressedProgram(progOrBytes, targetLayer = 0, bank = undefined, programIdx = undefined, { timeoutMs = 800, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
+        if (!this.outPort) {
+            throw new Error('No MIDI Output port selected');
+        }
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
+        const resolvedBank = bank !== undefined ? bank : (progOrBytes && progOrBytes.hardwareBank !== undefined ? progOrBytes.hardwareBank : 0);
+        const resolvedProg = programIdx !== undefined ? programIdx : (progOrBytes && progOrBytes.hardwareProgram !== undefined ? progOrBytes.hardwareProgram : 0);
+        const layer = targetLayer ? 1 : 0;
+        const sysex = encodeAddressedProgramSysEx(progOrBytes, layer, resolvedBank, resolvedProg);
+        return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
+    }
+
+    /**
+     * Runs the recommended v3.1 connection handshake: 0x7F -> 0x48 -> 0x49 -> (optional 0x71).
+     * Stops before 0x48 if hardware reports outdated firmware; returns `{ protocol: null }` if 0x7F times out.
+     */
+    async connectHandshake({ autoSyncChannel = true, includeWavetables = true } = {}) {
+        const fwId = await this.queryFirmwareId(500);
+        if (!fwId) {
+            return { protocol: null, fwId: null, sysInfo: null, activeRam: null, wavetableNames: null };
+        }
+        if (this.isUnsupportedFirmware) {
+            return { protocol: this.detectedFirmwareProfile, fwId, sysInfo: null, activeRam: null, wavetableNames: null };
+        }
+        const sysInfo = await this.querySystemSettings(500, { autoSyncChannel });
+        const activeRam = await this.queryActiveRamState(800);
+        const wavetableNames = includeWavetables ? await this.queryWavetableNames(1500) : null;
+        return { protocol: 'v3.1', fwId, sysInfo, activeRam, wavetableNames };
     }
 
     /**
@@ -1108,6 +1206,48 @@ class MidiManager {
                 this.hardwareWavetableNames = wtNames;
                 this.markHardwareResponsive(true);
                 this.emit('wavetable-names-received', { names: wtNames });
+            }
+            return;
+        }
+
+        const activeRam = parseActiveRamSysEx(data);
+        if (activeRam) {
+            if (!activeRam.isNotification && this._pendingQuery && this._pendingQuery.expectedReplyCmd === CMD_ACTIVE_RAM) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = activeRam;
+            } else {
+                this.hardwareSystemMode = activeRam.systemMode;
+                this.markHardwareResponsive(true);
+                this._markV31Detected();
+                this.emit('panel-state-received', activeRam);
+            }
+            return;
+        }
+
+        const addressed = parseAddressedProgramSysEx(data);
+        if (addressed) {
+            if (
+                this._pendingQuery &&
+                this._pendingQuery.expectedReplyCmd === CMD_LOAD_ADDRESSED &&
+                (this._pendingQuery.expectedLayer === undefined || this._pendingQuery.expectedLayer === addressed.layer)
+            ) {
+                this._pendingQuery.hasReply = true;
+                this._pendingQuery.replyData = addressed;
+            } else {
+                const program = new MM2Program(addressed.rawBytes);
+                program.setHardwareAddress(addressed.bank, addressed.program);
+                this.markHardwareResponsive(true);
+                this._markV31Detected();
+                this.emit('program-received', {
+                    program,
+                    slot: addressed.layer,
+                    rawBytes: addressed.rawBytes,
+                    version: 3,
+                    subVersion: addressed.subVersion,
+                    bank: addressed.bank,
+                    programNumber: addressed.program,
+                    isProbe: false
+                });
             }
             return;
         }
