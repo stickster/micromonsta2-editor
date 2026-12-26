@@ -230,7 +230,11 @@ class TabSyncManager {
         if (this.app && this.app.midi && typeof this.app.midi.setLeaderStatus === 'function') {
             this.app.midi.setLeaderStatus(isLeader);
         }
-        if (!isLeader) {
+        if (isLeader) {
+            if (this.app && typeof this.app.onLeaderPromoted === 'function') {
+                this.app.onLeaderPromoted();
+            }
+        } else {
             this.requestLeaderState();
         }
     }

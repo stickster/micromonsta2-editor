@@ -2216,4 +2216,152 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         assertEqual(received[1].slot, 0, 'Patch X is routed to Part A');
     });
 
+    await runSection('\n--- [79] Load-Time Async Port Open, Reload Leadership & Send Failure Standby Exit Tests ---', async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const statusDot = { className: '' };
+        const statusText = { textContent: '', title: '' };
+        document.registerMockElement('midi-status-dot', statusDot);
+        document.registerMockElement('midi-status-text', statusText);
+
+        try {
+            // 1. Async MIDIPort.open() on load awaits port open before sending probe and exits Standby
+            const asyncApp = new App();
+            if (asyncApp.tabSync) {
+                asyncApp.tabSync.destroy();
+                asyncApp.tabSync = null;
+            }
+            asyncApp.librarian.init = async () => { };
+            asyncApp.buildEditorUI = () => { };
+            asyncApp.buildLibrarianUI = () => { };
+            asyncApp.buildSettingsUI = () => { };
+            asyncApp.buildAuditionUI = () => { };
+            asyncApp.switchView = () => { };
+            asyncApp.showNotification = () => { };
+            asyncApp.promptReconnectSync = async () => { };
+            asyncApp.midi.saveSettings = () => { };
+
+            let sentWhileClosed = false;
+            const closedIn = {
+                id: 'mm2-in',
+                name: 'MicroMonsta 2',
+                state: 'connected',
+                connection: 'closed',
+                addEventListener: () => { },
+                removeEventListener: () => { },
+                open: () => new Promise((resolve) => {
+                    setTimeout(() => {
+                        closedIn.connection = 'open';
+                        resolve(closedIn);
+                    }, 15);
+                })
+            };
+            const closedOut = {
+                id: 'mm2-out',
+                name: 'MicroMonsta 2',
+                state: 'connected',
+                connection: 'closed',
+                open: () => new Promise((resolve) => {
+                    setTimeout(() => {
+                        closedOut.connection = 'open';
+                        resolve(closedOut);
+                    }, 15);
+                }),
+                send: (msg) => {
+                    if (closedIn.connection !== 'open' || closedOut.connection !== 'open') {
+                        sentWhileClosed = true;
+                        throw new Error('Port not open');
+                    }
+                    if (msg[6] === 0x41) {
+                        setTimeout(() => {
+                            const reply = new MM2Program();
+                            reply.name = 'OPEN_OK';
+                            asyncApp.midi.handleCompleteSysEx(reply.toSysEx(-1));
+                        }, 5);
+                    }
+                }
+            };
+            asyncApp.midi.init = async () => {
+                asyncApp.midi.midiAccess = {
+                    inputs: new Map([['mm2-in', closedIn]]),
+                    outputs: new Map([['mm2-out', closedOut]])
+                };
+                asyncApp.midi.autoSelectPorts();
+                return true;
+            };
+
+            await asyncApp.init();
+            assertEqual(sentWhileClosed, false, 'Probe does not send before async MIDIPort.open() finishes');
+            await wait(60);
+            assertEqual(asyncApp.midi.hardwareResponsive, true, 'Hardware marked responsive after async open and probe');
+            assertEqual(statusText.textContent, 'Connected', 'Status transitions from Standby to Connected after async open');
+
+            // 2. Leadership promotion after reload triggers _probeIfNeeded when still Standby
+            const promoApp = new App();
+            promoApp.librarian.init = async () => { };
+            promoApp.buildEditorUI = () => { };
+            promoApp.buildLibrarianUI = () => { };
+            promoApp.buildSettingsUI = () => { };
+            promoApp.buildAuditionUI = () => { };
+            promoApp.switchView = () => { };
+            promoApp.showNotification = () => { };
+            promoApp.promptReconnectSync = async () => { };
+            promoApp.midi.saveSettings = () => { };
+            promoApp.midi.init = async () => {
+                promoApp.midi.inPort = { id: 'p-in', name: 'MicroMonsta 2', addEventListener: () => { }, removeEventListener: () => { } };
+                promoApp.midi.outPort = {
+                    id: 'p-out',
+                    name: 'MicroMonsta 2',
+                    send: (msg) => {
+                        if (msg[6] === 0x41) {
+                            setTimeout(() => {
+                                const p = new MM2Program();
+                                p.name = 'PROMO';
+                                promoApp.midi.handleCompleteSysEx(p.toSysEx(-1));
+                            }, 5);
+                        }
+                    }
+                };
+                return true;
+            };
+
+            // Simulate transient follower state during reload before lock acquisition
+            promoApp.tabSync.setLeadership(false);
+            await promoApp.init();
+            assertEqual(promoApp.midi.hardwareResponsive, null, 'Transient follower skips initial probe during init');
+            promoApp.tabSync.setLeadership(true);
+            await wait(30);
+            assertEqual(promoApp.midi.hardwareResponsive, true, 'Promoting to leader probes hardware and exits Standby');
+            promoApp.tabSync.destroy();
+
+            // 3. pagehide destroys tabSync to clean up fallback lease across reloads
+            let destroyedOnPageHide = false;
+            const hideApp = new App();
+            hideApp.tabSync = { destroy: () => { destroyedOnPageHide = true; } };
+            hideApp.setupBeforeUnloadGuard();
+            if (typeof window._mm2PageHideHandler === 'function') {
+                window._mm2PageHideHandler();
+            }
+            assertEqual(destroyedOnPageHide, true, 'pagehide handler destroys tabSync cleanly');
+
+            // 4. Send failure on final probe attempt marks No Response instead of staying Standby
+            const failSendMidi = new MidiManager();
+            failSendMidi.saveSettings = () => { };
+            failSendMidi.inPort = { id: 'f-in', name: 'MicroMonsta 2' };
+            failSendMidi.outPort = {
+                id: 'f-out',
+                name: 'MicroMonsta 2',
+                send: () => { throw new Error('Device disconnected'); }
+            };
+            let failProbeEnd = null;
+            failSendMidi.on('probe-end', ({ success }) => { failProbeEnd = success; });
+            const started = failSendMidi.probeHardware(50, { retries: 0 });
+            assertEqual(started, false, 'probeHardware returns false when immediate send fails with 0 retries');
+            assertEqual(failSendMidi.hardwareResponsive, false, 'Failed probe marks hardwareResponsive=false instead of null Standby');
+            assertEqual(failProbeEnd, false, 'Failed probe emits probe-end with success=false');
+        } finally {
+            document.registerMockElement('midi-status-dot', null);
+            document.registerMockElement('midi-status-text', null);
+        }
+    });
+
 });

@@ -41,6 +41,7 @@ class MidiManager {
         this._probeTimeout = null;
         this._remoteProbeTimeout = null;
         this._isProbing = false;
+        this._probeGeneration = 0;
         this._probeCallback = null;
         this._periodicCheckInterval = null;
         this._lastMidiActivity = Date.now();
@@ -448,6 +449,7 @@ class MidiManager {
      * emits `'probe-end'` when requested, and resolves or returns the pending callback.
      */
     _finishProbe({ clearProbing = true, emitEnd = false, success = false, invokeCallback = true, result = null } = {}) {
+        this._probeGeneration++;
         if (this._probeTimeout) {
             clearTimeout(this._probeTimeout);
             this._probeTimeout = null;
@@ -526,6 +528,21 @@ class MidiManager {
         this.markHardwareResponsive(responsive, true);
     }
 
+    _ensurePortsOpen(inPort = this.inPort, outPort = this.outPort) {
+        const openTask = (port) => {
+            if (!port || typeof port.open !== 'function' || port.connection === 'open') {
+                return null;
+            }
+            try {
+                return Promise.resolve(port.open()).catch(() => null);
+            } catch (e) {
+                return null;
+            }
+        };
+        const tasks = [openTask(inPort), openTask(outPort)].filter(Boolean);
+        return tasks.length > 0 ? Promise.all(tasks) : null;
+    }
+
     /**
      * Shared read-only SysEx dump request with timeout, optional retries, and probe suppression
      * so background checks and state comparisons do not overwrite active editor patch data.
@@ -543,6 +560,10 @@ class MidiManager {
         }
         this.cancelProbe();
 
+        const probeGen = ++this._probeGeneration;
+        const probeInPort = this.inPort;
+        const probeOutPort = this.outPort;
+
         this._isProbing = true;
         this._probeCallback = onComplete;
         if (emitProbeEvents) {
@@ -550,6 +571,21 @@ class MidiManager {
         }
 
         let remainingRetries = Math.max(0, retries);
+        const failOrTimeout = () => {
+            this.clearPendingDumpSlot(slot);
+            if (markUnresponsiveOnTimeout) {
+                // Preserve _isProbing so any late-arriving SysEx response is still
+                // recognized as a probe response and does not overwrite editor data.
+                this.markHardwareResponsive(false);
+                this.emit('hardware-timeout', { inPort: this.inPort, outPort: this.outPort });
+            }
+            this._finishProbe({
+                clearProbing: !markUnresponsiveOnTimeout,
+                emitEnd: emitProbeEvents,
+                success: false
+            });
+        };
+
         const scheduleAttemptTimeout = () => {
             this._probeTimeout = setTimeout(() => {
                 this._probeTimeout = null;
@@ -564,28 +600,47 @@ class MidiManager {
                     scheduleAttemptTimeout();
                     return;
                 }
-                this.clearPendingDumpSlot(slot);
-                if (markUnresponsiveOnTimeout) {
-                    // Preserve _isProbing so any late-arriving SysEx response is still
-                    // recognized as a probe response and does not overwrite editor data.
-                    this.markHardwareResponsive(false);
-                    this.emit('hardware-timeout', { inPort: this.inPort, outPort: this.outPort });
-                }
-                this._finishProbe({
-                    clearProbing: !markUnresponsiveOnTimeout,
-                    emitEnd: emitProbeEvents,
-                    success: false
-                });
+                failOrTimeout();
             }, timeoutMs);
         };
 
-        scheduleAttemptTimeout();
-        const sent = this.fetchProgram(slot);
-        if (!sent) {
-            this.cancelProbe();
-            return false;
+        const dispatchAttempt = () => {
+            if (
+                this._probeGeneration !== probeGen ||
+                !this._isProbing ||
+                this.inPort !== probeInPort ||
+                this.outPort !== probeOutPort
+            ) {
+                return false;
+            }
+            scheduleAttemptTimeout();
+            const sent = this.fetchProgram(slot);
+            if (!sent) {
+                if (remainingRetries > 0) {
+                    return true;
+                }
+                if (this._probeTimeout) {
+                    clearTimeout(this._probeTimeout);
+                    this._probeTimeout = null;
+                }
+                if (markUnresponsiveOnTimeout) {
+                    failOrTimeout();
+                } else {
+                    this.cancelProbe();
+                }
+                return false;
+            }
+            return true;
+        };
+
+        const openPromise = this._ensurePortsOpen(probeInPort, probeOutPort);
+        if (openPromise) {
+            openPromise.then(() => {
+                dispatchAttempt();
+            });
+            return true;
         }
-        return true;
+        return dispatchAttempt();
     }
 
     /**

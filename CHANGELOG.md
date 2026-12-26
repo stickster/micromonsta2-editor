@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **MIDI:** Queue Part A and Part B SysEx dump requests to prevent slot misattribution.
+- **MIDI:** Ensure load-time port open and reload leadership probe exit Standby status.
 
 ---
 

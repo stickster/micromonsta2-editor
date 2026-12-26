@@ -303,6 +303,18 @@ class App {
         };
         window._mm2BeforeUnloadHandler = this._beforeUnloadHandler;
         window.addEventListener('beforeunload', this._beforeUnloadHandler);
+
+        const prevPageHide = window._mm2PageHideHandler || this._pageHideHandler;
+        if (prevPageHide && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('pagehide', prevPageHide);
+        }
+        this._pageHideHandler = () => {
+            if (this.tabSync && typeof this.tabSync.destroy === 'function') {
+                this.tabSync.destroy();
+            }
+        };
+        window._mm2PageHideHandler = this._pageHideHandler;
+        window.addEventListener('pagehide', this._pageHideHandler);
     }
 
     get isFollowerTab() {
@@ -418,7 +430,11 @@ class App {
         this.switchView('editor');
 
         // Verify hardware reachability immediately when both MIDI I/O ports are already set
-        this._probeIfNeeded();
+        this._probeIfNeeded(1500, { retries: 2 });
+    }
+
+    onLeaderPromoted() {
+        this._probeIfNeeded(1500, { retries: 2 });
     }
 
     _probeIfNeeded(timeoutMs = 2500, options = {}) {
