@@ -845,7 +845,7 @@ class WavetableUI {
         const sliceCanvas = document.createElement('canvas');
         sliceCanvas.className = this.editorMode === 'harmonics' ? 'wt-harmonics-canvas' : 'wt-draw-canvas';
         sliceCanvas.width = 560;
-        sliceCanvas.height = 170;
+        sliceCanvas.height = 140;
         sliceCanvas.title = 'Click and drag to edit waveform while auditioning tone';
         this._drawSliceEditorCanvas(sliceCanvas, wt);
         this._wireSliceCanvasInteraction(sliceCanvas, wt, () => {

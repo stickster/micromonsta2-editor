@@ -239,7 +239,8 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             // Waveform draw canvas: mouse click-and-hold sounds note until pointerup
             const drawCanvas = mockContainer.querySelector('.wt-draw-canvas');
             assert(!!drawCanvas, 'Waveform draw canvas renders');
-            drawCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 170 });
+            assertEqual(drawCanvas.height, 140, 'Waveform editor canvas uses compact 140px height (~82% of 170px)');
+            drawCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 140 });
             drawCanvas.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 140, clientY: 42 });
             assertEqual(startCalls, 2, 'Pointerdown on waveform canvas starts audition');
             assertEqual(wtApp.wavetableUI.auditioner.isPlaying, true, 'Note stays sounding while mouse button is held on waveform');
@@ -263,7 +264,7 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
 
             const origMask = [...wtApp.wavetableUI.currentTable.keyframeMask];
             for (let s = 0; s < MM2_WT_SLICES; s++) {
-                wtApp.wavetableUI.currentTable.setSlice(s, new Float32Array(MM2_WT_SLICES > 0 ? MM2_WT_SAMPLES : 512).fill(0.5), { markKeyframe: false });
+                wtApp.wavetableUI.currentTable.setSlice(s, new Float32Array(MM2_WT_SAMPLES).fill(0.5), { markKeyframe: false });
             }
             selectAllBtn.onclick();
             assertEqual(wtApp.wavetableUI.selectAll, true, 'Clicking Select All enables multi-slice selection');
