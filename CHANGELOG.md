@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Replace Audition button with hold-to-sound waveform playback.
 - **Wavetables:** Add Note (C0-C8) and Volume (0-127) audition knobs.
 - **Wavetables:** Spell out Keyframe on Mark/Unmark Keyframe button.
+- **Wavetables:** Add Select All button for multi-slice transform operations.
 
 ---
 

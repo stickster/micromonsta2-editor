@@ -27,6 +27,7 @@ class WavetableUI {
     constructor(app) {
         this.app = app;
         this.activeSlice = 0;  // 0..32
+        this.selectAll = false;
         this.editorMode = 'draw'; // 'draw' | 'harmonics'
         this.harmonicView = 'mag'; // 'mag' | 'phase'
         this.searchQuery = '';
@@ -330,9 +331,14 @@ class WavetableUI {
                 else ctx.lineTo(x, y);
             }
             const isActive = s === this.activeSlice;
+            const isSelectedAll = !!this.selectAll;
             const isKf = !!wt.keyframeMask[s];
-            ctx.strokeStyle = isActive ? '#00d2ff' : (isKf ? 'rgba(245, 138, 51, 0.85)' : 'rgba(139, 150, 166, 0.32)');
-            ctx.lineWidth = isActive ? 2 : (isKf ? 1.3 : 1);
+            ctx.strokeStyle = isActive
+                ? '#00d2ff'
+                : (isSelectedAll
+                    ? 'rgba(0, 210, 255, 0.72)'
+                    : (isKf ? 'rgba(245, 138, 51, 0.85)' : 'rgba(139, 150, 166, 0.32)'));
+            ctx.lineWidth = isActive ? 2 : (isSelectedAll ? 1.5 : (isKf ? 1.3 : 1));
             ctx.stroke();
         }
     }
@@ -608,6 +614,7 @@ class WavetableUI {
         btnNew.onclick = () => {
             this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
             this.activeSlice = 0;
+            this.selectAll = false;
             this.previewShape = 0;
             this._syncAuditioner();
             this.render();
@@ -671,8 +678,12 @@ class WavetableUI {
         const shapeLbl = document.createElement('span');
         shapeLbl.className = 'wt-preview-label';
         const updateShapeLabel = () => {
-            const sl = (this.previewShape / 127) * (MM2_WT_SLICES - 1) + 1;
-            shapeLbl.textContent = `Shape ${this.previewShape} · Slice ${sl.toFixed(1)} / ${MM2_WT_SLICES}`;
+            if (this.selectAll) {
+                shapeLbl.textContent = `All ${MM2_WT_SLICES} Slices Selected`;
+            } else {
+                const sl = (this.previewShape / 127) * (MM2_WT_SLICES - 1) + 1;
+                shapeLbl.textContent = `Shape ${this.previewShape} · Slice ${sl.toFixed(1)} / ${MM2_WT_SLICES}`;
+            }
         };
         updateShapeLabel();
         const shapeSlider = document.createElement('input');
@@ -697,7 +708,8 @@ class WavetableUI {
             updateShapeLabel();
             shapeSlider.value = String(this.previewShape);
             sliceButtons.forEach((sb, s) => {
-                sb.classList.toggle('active', s === this.activeSlice);
+                sb.classList.toggle('active', s === this.activeSlice || this.selectAll);
+                sb.classList.toggle('selected-all', !!this.selectAll);
                 sb.classList.toggle('keyframe', !!wt.keyframeMask[s]);
                 sb.title = `Slice ${s + 1}${wt.keyframeMask[s] ? ' (Keyframe)' : ''}`;
             });
@@ -710,11 +722,13 @@ class WavetableUI {
             const sb = document.createElement('button');
             sb.type = 'button';
             sb.className = 'wt-slice-btn' +
-                (s === this.activeSlice ? ' active' : '') +
+                (s === this.activeSlice || this.selectAll ? ' active' : '') +
+                (this.selectAll ? ' selected-all' : '') +
                 (wt.keyframeMask[s] ? ' keyframe' : '');
             sb.textContent = String(s + 1);
             sb.title = `Slice ${s + 1}${wt.keyframeMask[s] ? ' (Keyframe)' : ''}`;
             sb.onclick = () => {
+                this.selectAll = false;
                 this.activeSlice = s;
                 this.previewShape = Math.round((s / (MM2_WT_SLICES - 1)) * 127);
                 this._syncAuditioner();
@@ -726,6 +740,7 @@ class WavetableUI {
         body.appendChild(sliceStrip);
 
         shapeSlider.oninput = () => {
+            this.selectAll = false;
             this.previewShape = parseInt(shapeSlider.value, 10) || 0;
             this.activeSlice = Math.round((this.previewShape / 127) * (MM2_WT_SLICES - 1));
             this._syncAuditioner();
@@ -764,6 +779,18 @@ class WavetableUI {
         btnMorphSpec.onclick = () => {
             WavetableEngine.morphAllKeyframes(wt, 'spectral');
             this._syncAuditioner();
+            this.render();
+        };
+
+        const btnSelectAll = document.createElement('button');
+        btnSelectAll.type = 'button';
+        btnSelectAll.id = 'btn-wt-select-all';
+        btnSelectAll.className = 'btn btn-sm' + (this.selectAll ? ' active' : ' btn-subtle');
+        btnSelectAll.setAttribute('aria-pressed', this.selectAll ? 'true' : 'false');
+        btnSelectAll.textContent = 'Select All';
+        btnSelectAll.title = 'Select all 33 slices for Transform operations';
+        btnSelectAll.onclick = () => {
+            this.selectAll = !this.selectAll;
             this.render();
         };
 
@@ -812,6 +839,7 @@ class WavetableUI {
         modeBar.appendChild(btnPasteSlice);
         modeBar.appendChild(btnMorphLin);
         modeBar.appendChild(btnMorphSpec);
+        modeBar.appendChild(btnSelectAll);
         body.appendChild(modeBar);
 
         const sliceCanvas = document.createElement('canvas');
@@ -830,8 +858,14 @@ class WavetableUI {
             this._syncAuditioner();
         });
         this._wireWaterfallInteraction(waterfall, wt, (sliceIdx) => {
+            const wasSelectAll = this.selectAll;
+            this.selectAll = false;
             this.activeSlice = sliceIdx;
             this.previewShape = Math.round((sliceIdx / (MM2_WT_SLICES - 1)) * 127);
+            if (wasSelectAll) {
+                btnSelectAll.className = 'btn btn-sm btn-subtle';
+                btnSelectAll.setAttribute('aria-pressed', 'false');
+            }
             syncSliceControls();
             this._syncAuditioner();
         });
@@ -878,10 +912,16 @@ class WavetableUI {
         for (const [label, fn] of transforms) {
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'btn btn-sm btn-subtle';
+            b.className = 'btn btn-sm btn-subtle wt-transform-btn';
             b.textContent = label;
             b.onclick = () => {
-                wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
+                if (this.selectAll) {
+                    for (let s = 0; s < MM2_WT_SLICES; s++) {
+                        wt.setSlice(s, fn(wt.getSlice(s)), { markKeyframe: false });
+                    }
+                } else {
+                    wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
+                }
                 this._syncAuditioner();
                 this.render();
             };

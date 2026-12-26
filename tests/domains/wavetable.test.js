@@ -253,6 +253,34 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assertEqual(kfBtn.textContent, 'Unmark Keyframe', 'Spells out Unmark Keyframe for active keyframe slice');
             kfBtn.onclick();
             assertEqual(mockContainer.querySelector('#btn-wt-keyframe').textContent, 'Mark Keyframe', 'Spells out Mark Keyframe when active slice is unmarked');
+
+            // Select All button next to Morph buttons runs transforms across all 33 slices at once
+            const modeBar = mockContainer.querySelector('.wt-mode-bar');
+            const selectAllBtn = mockContainer.querySelector('#btn-wt-select-all');
+            assert(!!selectAllBtn, 'Select All button renders');
+            assertEqual(selectAllBtn.textContent, 'Select All', 'Select All button displays Select All');
+            assertEqual(modeBar.children[modeBar.children.length - 1], selectAllBtn, 'Select All sits immediately next to Morph buttons');
+
+            const origMask = [...wtApp.wavetableUI.currentTable.keyframeMask];
+            for (let s = 0; s < MM2_WT_SLICES; s++) {
+                wtApp.wavetableUI.currentTable.setSlice(s, new Float32Array(MM2_WT_SLICES > 0 ? MM2_WT_SAMPLES : 512).fill(0.5), { markKeyframe: false });
+            }
+            selectAllBtn.onclick();
+            assertEqual(wtApp.wavetableUI.selectAll, true, 'Clicking Select All enables multi-slice selection');
+            const updatedSliceBtns = mockContainer.querySelectorAll('.wt-slice-btn');
+            assert(updatedSliceBtns.every(b => b.classList.contains('selected-all')), 'All 33 slice buttons highlight in Select All mode');
+
+            const invertBtn = mockContainer.querySelectorAll('.wt-transform-btn').find(b => b.textContent === 'Invert');
+            assert(!!invertBtn, 'Invert transform button exists');
+            invertBtn.onclick();
+            let allInverted = true;
+            for (let s = 0; s < MM2_WT_SLICES; s++) {
+                if (Math.abs(wtApp.wavetableUI.currentTable.getSlice(s)[0] + 0.5) > 1e-6) {
+                    allInverted = false;
+                }
+            }
+            assert(allInverted, 'Invert transform with Select All inverts all 33 slices');
+            assertEqual(JSON.stringify(wtApp.wavetableUI.currentTable.keyframeMask), JSON.stringify(origMask), 'Select All transform preserves existing keyframe mask');
         } finally {
             document.registerMockElement('wavetables-container', null);
         }
