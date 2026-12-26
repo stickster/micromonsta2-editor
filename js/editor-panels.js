@@ -3,6 +3,24 @@
  * Constructs declarative synth rack cards (Oscillators, Filter, Envelopes, LFOs,
  * Voice Performance, Math Operators, Knobs, Mod Matrix, FX, Chord/Scale, Arpeggiator).
  */
+const MTX_SRC_GROUPS = [
+    { label: 'Controllers', start: 1, end: 9 },
+    { label: 'Random', start: 10, end: 13 },
+    { label: 'Envelopes', start: 14, end: 19 },
+    { label: 'LFOs', start: 20, end: 37 },
+    { label: 'Arpeggiator', start: 38, end: 42 },
+    { label: 'Math', start: 43, end: 46 }
+];
+
+const MTX_DST_GROUPS = [
+    { label: 'Oscillators', start: 1, end: 12 },
+    { label: 'Filter', start: 13, end: 16 },
+    { label: 'Voice', start: 17, end: 19 },
+    { label: 'Envelopes', start: 20, end: 35 },
+    { label: 'LFOs', start: 36, end: 39 },
+    { label: 'Effects and Arp', start: 40, end: 44 }
+];
+
 class EditorPanelBuilder {
     constructor(app) {
         this.app = app;
@@ -743,7 +761,7 @@ class EditorPanelBuilder {
                 updateSlotActiveState();
             }, 'Slot');
 
-            const srcSelect = createSelect(`MTX${m}_SRC`, timbre, slotOnChange);
+            const srcSelect = createSelect(`MTX${m}_SRC`, timbre, slotOnChange, { groups: MTX_SRC_GROUPS });
             srcSelect.classList.add('mtx-select-src');
             this.app.wireMtxFieldDragDrop(srcSelect, 'src', m, timbre, slotOnChange);
 
@@ -751,7 +769,7 @@ class EditorPanelBuilder {
             arrow.className = 'matrix-arrow';
             arrow.textContent = '→';
 
-            const dstSelect = createSelect(`MTX${m}_DST`, timbre, slotOnChange);
+            const dstSelect = createSelect(`MTX${m}_DST`, timbre, slotOnChange, { groups: MTX_DST_GROUPS });
             dstSelect.classList.add('mtx-select-dst');
             this.app.wireMtxFieldDragDrop(dstSelect, 'dst', m, timbre, slotOnChange);
 

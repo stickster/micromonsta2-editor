@@ -1175,7 +1175,7 @@ function createBipolarSlider(paramKey, program, onChangeCallback, opts = {}) {
 /**
  * Creates a select dropdown bound to a parameter
  */
-function createSelect(paramKey, program, onChangeCallback) {
+function createSelect(paramKey, program, onChangeCallback, opts = {}) {
     const { def, container, getProg } = initParamControl(paramKey, program, 'select-container');
     if (!def) return container;
 
@@ -1193,20 +1193,52 @@ function createSelect(paramKey, program, onChangeCallback) {
     select.className = 'control-select';
 
     const { min, max } = getParamBounds(def);
+    const optionNodes = [];
 
     if (def.values && def.values.length > 0) {
-        def.values.forEach((valText, idx) => {
-            const opt = document.createElement('option');
-            opt.value = idx;
-            opt.textContent = valText;
-            select.appendChild(opt);
-        });
+        const groups = Array.isArray(opts.groups) ? opts.groups : null;
+        if (groups && groups.length > 0) {
+            const grouped = new Set();
+            groups.forEach(g => {
+                for (let idx = g.start; idx <= g.end; idx++) grouped.add(idx);
+            });
+            def.values.forEach((valText, idx) => {
+                if (!grouped.has(idx)) {
+                    const opt = document.createElement('option');
+                    opt.value = idx;
+                    opt.textContent = valText;
+                    select.appendChild(opt);
+                    optionNodes[idx] = opt;
+                }
+            });
+            groups.forEach(g => {
+                const og = document.createElement('optgroup');
+                og.label = g.label;
+                for (let idx = g.start; idx <= g.end && idx < def.values.length; idx++) {
+                    const opt = document.createElement('option');
+                    opt.value = idx;
+                    opt.textContent = def.values[idx];
+                    og.appendChild(opt);
+                    optionNodes[idx] = opt;
+                }
+                select.appendChild(og);
+            });
+        } else {
+            def.values.forEach((valText, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = valText;
+                select.appendChild(opt);
+                optionNodes[idx] = opt;
+            });
+        }
     } else {
         for (let i = min; i <= max; i++) {
             const opt = document.createElement('option');
             opt.value = i;
             opt.textContent = formatParamDisplay(def, i);
             select.appendChild(opt);
+            optionNodes.push(opt);
         }
     }
 
@@ -1235,19 +1267,19 @@ function createSelect(paramKey, program, onChangeCallback) {
         if (!delta) return;
 
         e.preventDefault();
-        const opts = Array.from(select.options || select.children || []);
-        if (opts.length === 0) return;
+        const optList = select.options ? Array.from(select.options) : optionNodes.filter(Boolean);
+        if (optList.length === 0) return;
 
         const curStr = String(select.value);
-        let curIdx = opts.findIndex(o => String(o.value) === curStr);
+        let curIdx = optList.findIndex(o => String(o.value) === curStr);
         if (curIdx === -1) curIdx = 0;
 
         let nextIdx = curIdx + delta;
-        while (nextIdx >= 0 && nextIdx < opts.length && opts[nextIdx].disabled) {
+        while (nextIdx >= 0 && nextIdx < optList.length && optList[nextIdx].disabled) {
             nextIdx += delta;
         }
-        if (nextIdx >= 0 && nextIdx < opts.length && nextIdx !== curIdx) {
-            const nextVal = parseInt(opts[nextIdx].value, 10);
+        if (nextIdx >= 0 && nextIdx < optList.length && nextIdx !== curIdx) {
+            const nextVal = parseInt(optList[nextIdx].value, 10);
             select.value = String(nextVal);
             commitSelectValue(nextVal);
         }
@@ -1258,10 +1290,9 @@ function createSelect(paramKey, program, onChangeCallback) {
     container.refresh = updateVisual;
     container.updateOptionLabels = (labels) => {
         if (!Array.isArray(labels)) return;
-        const opts = Array.from(select.options || select.children || []);
-        for (let i = 0; i < opts.length && i < labels.length; i++) {
-            if (labels[i] !== undefined) {
-                opts[i].textContent = labels[i];
+        for (let i = 0; i < optionNodes.length && i < labels.length; i++) {
+            if (optionNodes[i] && labels[i] !== undefined) {
+                optionNodes[i].textContent = labels[i];
             }
         }
         updateVisual();

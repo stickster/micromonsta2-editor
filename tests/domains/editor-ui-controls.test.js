@@ -2786,6 +2786,16 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         srcSel1.value = '0';
         srcSel1.dispatchEvent({ type: 'change' });
         assert(rows[0].classList.contains('is-inactive'), 'Setting Slot 1 source to Off dims row');
+
+        // Grouped <optgroup> categories in source and destination dropdowns
+        const srcGroups = srcSel1.children.filter(c => c.tagName === 'OPTGROUP');
+        assertEqual(srcGroups.map(g => g.label).join(','), 'Controllers,Random,Envelopes,LFOs,Arpeggiator,Math', 'Source select groups options into 6 optgroups');
+        assertEqual(String(srcSel1.children[0].value), '0', 'Source select keeps Off ungrouped at top');
+
+        const dstSel1 = rows[0].querySelector('.mtx-select-dst').querySelector('select');
+        const dstGroups = dstSel1.children.filter(c => c.tagName === 'OPTGROUP');
+        assertEqual(dstGroups.map(g => g.label).join(','), 'Oscillators,Filter,Voice,Envelopes,LFOs,Effects and Arp', 'Destination select groups options into 6 optgroups');
+        assertEqual(String(dstSel1.children[0].value), '0', 'Destination select keeps Off ungrouped at top');
     });
 
 });
