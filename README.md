@@ -33,31 +33,30 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
 ## Features
 
 - **Single-Screen Synthesis Rack**: View and edit all synthesis sections at once, without hunting through deep menus or modal tabs.
-- **Interactive Visualizers**: Real-time response curves and waveform previews for the Oscillators, Filter, Envelopes, and LFOs update as you shape a sound.
-- **Drag-and-Drop Modulation**: Drag LFOs, Envelopes, or Math Multipliers directly onto destination controls to wire up modulation slots
-- **Drag-and-Drop Copy**: Drag Oscillators, LFOs, Envelopes, Math Multipliers, Mod Matrix (sources, destinations, or whole slots) to copy. Reorder Mod Matrix slots by dragging them around.
-- **Fast Parameter Editing**: Click any knob value to type an exact number (or hold `Shift`/`Ctrl` for fine control).
+- **Interactive Visualizers**: Real-time response curves and waveform previews for the Oscillators, Filter, draggable ADSR Envelopes, and LFOs update as you shape a sound.
+- **Drag-and-Drop Modulation**: Drag LFOs, Envelopes, or Math Multipliers directly onto destination controls to wire up modulation slots.
+- **Drag-and-Drop Copy**: Drag Oscillators, LFOs, Envelopes, Math Multipliers, or Mod Matrix slots/sources/destinations to copy or reorder, and bypass individual Mod Matrix slots.
+- **Patch Generation and Fast Editing**: Click any knob value to type an exact number (or hold `Shift`/`Ctrl` for fine control), and use global Randomize or Mutate actions to explore variations.
 - **Oscillator Listening**: Toggle oscillator Mute and Solo (including noise) to isolate and fine tune.
-- **Hardware Sync and Bitimbral Workflow**: Automatic MicroMonsta 2 port detection, timbral mode tracking, and color-coded Part A/Part B editing.
+- **Hardware Sync, COMBI, and System Control**: Automatic MicroMonsta 2 port and channel detection, `0x19` front-panel change notifications, Monotimbral/Bitimbral/COMBI mode switching, COMBI common parameter editing (NRPN `1024–1034`), and Hardware System configuration (NRPN `2048–2082`).
 - **Patch Convenience:** `Part A ↔ Part B` copying built in. Two modes available:
-   - Use **Fetch from MM2** / **Push to MM2** for quick transfers from/to current hardware state. Use the `Compare` toggle to hear differences quickly, OR:
+   - Use **Fetch from MM2** / **Push to MM2** for quick transfers from/to current hardware state. Use the `Compare` toggle to inspect and hear differences quickly, OR:
    - Use **Live Sync** mode which streams changes directly to hardware over 7-bit/14-bit NRPN (great for testing modulations).
    - **Four (4) patch memories** for quick comparisons of entire patches.
 - **Full Multi-step Undo / Redo:** Uses `Cmd/Ctrl+Z`, `Cmd/Ctrl+Y`, and a click-and-hold history popup on the Undo/Redo buttons to rewind or replay changes.
-- **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic, pitch/mod wheels, and per-part voice/chord highlighting.
-- **Patch Librarian and Duplicate Manager**: Organize and duplicate banks locally, drag-and-drop to reorder, copy, or move patches (including multi-select) across banks with Undo/Redo, search and filter by category, import/export `.syx` files, and detect or condense redundant duplicate patches.
-- **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), audition, and save 33 x 512 mono wavetables locally, and export WAV files for Audiothingies' official transfer utility.
+- **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic (`Esc`), pitch/mod wheels, and per-part voice/chord highlighting.
+- **Patch Librarian and Duplicate Manager**: Organize and duplicate banks locally, drag-and-drop to reorder, copy, or move patches (including multi-select) across banks with Undo/Redo, search and filter by category, import/export `.syx` files, read/write hardware EEPROM programs and COMBIs, and detect or condense redundant duplicate patches.
+- **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), hold-to-sound audition with Note and Volume knobs, and save 33 x 512 mono wavetables locally, and export WAV files for Audiothingies' official transfer utility.
 - **Privacy Respecting and Zero Setup**: Runs **100% LOCALLY** in your browser with zero dependencies, no account, and no data leaving your machine. 
 - **Multi-window coordination**: Supports multiple instances in case you want to see Parts A and B simultaneously. Extra browser windows don't collide over MIDI.
 
-## Hardware Limitations (System & Combi Settings)
+## Hardware Notes (Firmware v3.1+)
 
-Due to the MicroMonsta 2 firmware implementation, certain settings cannot be read or managed remotely over USB-MIDI or TRS/DIN:
+With MicroMonsta 2 firmware v3.1+, RAM patches, COMBI setups, SYSTEM settings, wavetable names, and EEPROM program/COMBI slots can be read and edited over USB-MIDI. A few hardware-side boundaries still apply:
 
-- **Combination Settings:** Combination definitions (such as Stack vs. Split mode, split point note, layer mix/balance, transpose, and performance controller assignments) cannot be read, edited, or backed up over MIDI. While MIDI Program Change (0–99) selects stored combination presets on the hardware, configuring combination parameters must be done directly using the MM2's screen and encoders.
-- **System Settings:** Global hardware options (master tuning, MIDI base channel, screen timeout, button-hold times) are not accessible via SysEx or NRPN.
-- **SysEx Scope:** Official MM2 SysEx dumps are strictly 216-byte single-layer sound presets (Layer A or Layer B). They do not include system configurations, combi presets, custom wavetables, or microtuning tables.
-- **Timbral Mode Selection:** The editor automatically detects whether the unit is monotimbral or multi-layer by probing Layer B, but switching between Monotimbral, Bitimbral, and Combi modes must be done on the synth hardware itself.
+- **USB-Only SysEx Replies and Feedback:** Firmware SysEx responses and `NRPN + SysEx` panel notifications are transmitted over USB-MIDI only (not TRS/DIN).
+- **SYSTEM Persistence:** Hardware System changes edited via NRPN (`2048–2082`) take effect in RAM immediately; hold the **SYSTEM** button on the MicroMonsta 2 hardware to persist them to EEPROM.
+- **Wavetable Uploads and Microtuning:** Wavetable binary uploads require Audiothingies' official wavetable transfer utility, and microtuning tables are not read back via SysEx.
 
 ## Requirements
 

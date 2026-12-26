@@ -7,47 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.11.0] - 2026-12-26
+
+### Added
+- **Protocol:** Add full MicroMonsta 2 v3.1+ SysEx support.
+- **COMBI:** Add COMBI mode detection, Part A/B routing, MPE zone support, and Editor COMBI bar controls.
+- **Settings:** Add Hardware System settings panel with live NRPN editing and `NRPN + SysEx` feedback prompt.
+- **Librarian:** Add hardware EEPROM program and COMBI read/write transfers.
+- **Editor:** Add global Randomize and Mutate actions, draggable ADSR envelope handles, Compare diff hover highlights, Part A/B unsaved-edit indicators, and per-slot Mod Matrix bypass.
+- **Wavetables:** Add hold-to-sound waveform auditioning with Note and Volume knobs, clickable 33-slice waterfall, and Select All slice transforms.
+- **UI:** Add `?` keyboard shortcuts header button and Part A/B Memory drag tooltips.
+
 ### Changed
-- **UI:** Move About pane to left Settings column under Editor Preferences.
-- **Settings:** Sync local `baseChannel` and Channels telemetry on inbound NRPN `2049` and refresh.
-- **Firmware:** Fix v2 classification in `0x7F` query and ensure updater prompt surfaces cleanly.
-- **Cleanup:** Remove unused mode-select, refresh-names, safe-mode, and mismatch dead code.
-- **Settings:** Remove manual Base Channel selector and auto-sync channel from `0x48`.
-- **UI:** Move Hardware System right, Editor Preferences under MIDI Hardware, and tighten copy.
-- **Docs:** Update v3.1 protocol rules and codebase map to reflect completed support.
-- **Librarian:** Add v3.1 hardware EEPROM read and write support (`0x63`/`0x23`, `0x64`/`0x24`).
-- **Settings:** Expand `0x08` SYSTEM parser and add Settings UI for NRPN `2048-2082`.
-- **COMBI:** Add v3.1 `0x05`/`0x45` protocol, NRPN `1024-1034`, MPE routing, and Editor COMBI bar.
-- **Sync:** Wire v3.1 handshake, `0x19` panel sync, `0x49`/`0x04` RAM transfers, and feedback UI.
-- **MIDI:** Add v3.1 handshake, `0x49`/`0x09`/`0x19` state, and `0x44`/`0x04` addressed I/O.
-- **SysEx:** Add v3.1 parsers and encoders for `0x04`, `0x23`, `0x05`, `0x24`, `0x09`, and `0x19`.
-- **Tests:** Add `--domain` filter and `--list` support to CLI test runner.
-- **Docs:** Add reference and codebase map repo skill to save tokens.
-- **UI:** Oscillator pane tweaks.
-- **Wavetables:** Make all 33 slices clickable in waterfall view.
-- **Wavetables:** Replace Audition button with hold-to-sound waveform playback.
-- **Wavetables:** Add Note (C0-C8) and Volume (0-127) audition knobs.
-- **Wavetables:** Spell out Keyframe on Mark/Unmark Keyframe button.
-- **Wavetables:** Add Select All button for multi-slice transform operations.
-- **Wavetables:** Reduce waveform editor canvas height for tighter layout.
-- **Docs:** Require atomic per-item commits for multi-part requests in AGENTS.md.
-- **UI:** Add header ? shortcuts icon button and Part A/B Memory drag tooltips.
-- **Editor:** Add Part A/B unsaved-edit indicators and beforeunload guard.
-- **Editor:** Add constrained global Randomize and Mutate actions.
-- **Editor:** Highlight modified controls and show change summary on Compare hover.
-- **UI:** Dim inactive Modulation Matrix rows for clearer signal scanning.
-- **UI:** Group Modulation Matrix source and destination options with optgroups.
-- **Editor:** Add per-slot Modulation Matrix bypass toggle button.
-- **Editor:** Add draggable ADSR envelope handles for direct curve shaping.
-- **UI:** Match ADSR envelope handle styling to filter cutoff handle.
-- **UI:** Simplify Part A/B button labels and tooltips.
-- **UI:** Match disabled Chord control opacity to inactive Modulation Matrix rows.
-- **Editor:** Clear Compare diff highlights and refresh sync badge when Live Sync is active.
+- **Settings:** Rearrange Settings columns (`MIDI Hardware`, `Editor Preferences`, and `About` on the left; `Hardware System` on the right), remove redundant manual channel/mode selectors, and auto-sync channel from hardware `0x48` and `2049`.
+- **Editor & UI:** Dim inactive Mod Matrix rows and disabled Chord controls, organize Mod Matrix menus with optgroups, compact Oscillator/Part labels, and clear Compare highlights during Live Sync.
+- **Wavetables:** Tightened waveform editor canvas height and spelled out Keyframe toggle labels.
+- **Firmware:** Surface updater prompt cleanly on outdated `0x7F` or legacy v2/v3.0 dumps.
+- **Tooling & Docs:** Update v3.1 protocol rules, add codebase map skill, and add `--domain`/`--list` flags to `tests/cli-runner.js`.
 
 ### Fixed
-- **MIDI:** Queue Part A and Part B SysEx dump requests to prevent slot misattribution.
-- **MIDI:** Ensure load-time port open and reload leadership probe exit Standby status.
-- **MIDI:** Query SYSTEM 0x48 to auto-sync Base Channel and flag channel mismatches.
+- **MIDI:** Queue Part A/B dump requests in FIFO order, exit Standby reliably on load/reload probes, and keep Settings Channels telemetry synced when moving the hardware MIDI channel knob.
 
 ---
 
