@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Spell out Keyframe on Mark/Unmark Keyframe button.
 - **Wavetables:** Add Select All button for multi-slice transform operations.
 - **Wavetables:** Reduce waveform editor canvas height for tighter layout.
+- **Docs:** Require atomic per-item commits for multi-part requests in AGENTS.md.
 
 ---
 

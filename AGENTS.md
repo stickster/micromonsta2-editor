@@ -15,9 +15,16 @@ All agents working in this repository MUST follow the shared, agent-agnostic rul
 ## Essential Quick Reference
 
 - **Verify changes:** `node tests/cli-runner.js` (or `npm test`)
+- **Atomic commits (default):** When given a list of fixes or features, implement, test, update `CHANGELOG.md`, and commit **each item individually** in sequence by default rather than bundling them into one commit (unless the user explicitly asks to combine or wait).
 - **Firmware policy:** Target only the latest firmware (v3.1+); never add backward-compatibility modes, UI hiding, legacy NRPN maps, or downgrade exports (see `.agents/rules/mm2-protocol.md`).
 - **Git hooks:** Before committing or pushing, verify `git config --get core.hooksPath` is `.githooks` (run `git config core.hooksPath .githooks` if not set).
-- **Changelog:** Add a short, single-line bullet to `## [Unreleased]` in `CHANGELOG.md` for every commit.
+- **Changelog:** Add a short, single-line bullet (15 words or fewer) to `## [Unreleased]` in `CHANGELOG.md` for every commit.
 - **Filing issues:** Follow `.agents/rules/issues.md` and `.github/ISSUE_TEMPLATE/` (check duplicates and hardware limits first; omit `triage:*` labels).
 - **Versioning:** Only bump `APP_VERSION` in `js/version.js`; `.githooks/pre-commit` syncs `package.json` automatically.
 - **Model-specific instructions:** See `GEMINI.md` when running as Google Gemini / Gemini CLI.
+
+## Multi-Part Requests and Atomic Commits
+
+1. Break multi-item requests (bulleted lists, multiple UI fixes, or mixed bugfix and feature tasks) into one logical change per commit.
+2. Complete each item's code, CSS, test updates, `CHANGELOG.md` bullet, and `node tests/cli-runner.js` verification, then commit it before starting the next item.
+3. Keep commit messages concise (Conventional Commits subject of 72 characters or fewer, omitting unnecessary body prose) and do not rewrite history to lump independent items together.
