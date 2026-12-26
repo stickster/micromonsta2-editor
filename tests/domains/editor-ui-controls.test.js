@@ -2179,12 +2179,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
 
             assert(
                 globalThis.INDEX_HTML.includes('id="btn-part-a"') &&
-                globalThis.INDEX_HTML.includes('Drag to Memory M1-M4 to store'),
-                'index.html Part A/B tooltips advertise dragging to Memory M1-M4'
+                globalThis.INDEX_HTML.includes('title="Edit Part A • Drag to Memory M1-M4 to store">Part A</button>') &&
+                globalThis.INDEX_HTML.includes('title="Edit Part B • Drag to Memory M1-M4 to store">Part B</button>'),
+                'index.html Part A/B labels and tooltips omit voice counts and parentheticals'
             );
         }
 
-        // 1c. Part A/B dynamic tooltips advertise dragging to Memory M1-M4
+        // 1c. Part A/B dynamic labels and tooltips omit 6V/12V and parenthetical sections
         {
             const tipApp = new App();
             const mockA = document.createElement('button');
@@ -2195,10 +2196,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             document.registerMockElement('btn-part-b', mockB);
             try {
                 tipApp.setTimbralMode('monotimbral');
-                assert(mockA.title.includes('Drag to Memory M1-M4 to store'), 'Monotimbral Part A tooltip explains drag to Memory M1-M4');
+                assertEqual(mockA.textContent, 'Part A', 'Monotimbral Part A button omits 12V label');
+                assertEqual(mockA.title, 'Edit Part A • Drag to Memory M1-M4 to store', 'Monotimbral Part A tooltip omits parenthetical');
                 tipApp.setTimbralMode('bitimbral');
-                assert(mockA.title.includes('Drag to Memory M1-M4 to store'), 'Bitimbral Part A tooltip explains drag to Memory M1-M4');
-                assert(mockB.title.includes('Drag to Memory M1-M4 to store'), 'Bitimbral Part B tooltip explains drag to Memory M1-M4');
+                assertEqual(mockA.textContent, 'Part A', 'Bitimbral Part A button omits 6V label');
+                assertEqual(mockB.textContent, 'Part B', 'Bitimbral Part B button omits 6V label');
+                assertEqual(mockA.title, 'Edit Part A • Drag to Memory M1-M4 to store', 'Bitimbral Part A tooltip omits parenthetical');
+                assertEqual(mockB.title, 'Edit Part B • Drag to Memory M1-M4 to store', 'Bitimbral Part B tooltip omits parenthetical');
             } finally {
                 document.registerMockElement('btn-part-a', null);
                 document.registerMockElement('btn-part-b', null);

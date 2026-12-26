@@ -279,14 +279,12 @@ class App {
 
         if (btnPartA) {
             if (btnPartA.classList) btnPartA.classList.toggle('is-dirty', dirtyA);
-            const baseA = isMono
-                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony) • Drag to Memory M1-M4 to store'
-                : 'Edit Part A (Layer A: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            const baseA = 'Edit Part A • Drag to Memory M1-M4 to store';
             btnPartA.title = dirtyA ? `${baseA} • Unpushed/unsaved edits` : baseA;
         }
         if (btnPartB) {
             if (btnPartB.classList) btnPartB.classList.toggle('is-dirty', dirtyB);
-            const baseB = 'Edit Part B (Layer B: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            const baseB = 'Edit Part B • Drag to Memory M1-M4 to store';
             btnPartB.title = dirtyB ? `${baseB} • Unpushed/unsaved edits` : baseB;
         }
     }
@@ -1064,16 +1062,12 @@ class App {
         const btnCopyOther = document.getElementById('btn-prog-copy-other');
 
         if (btnPartA) {
-            btnPartA.textContent = isMono ? 'Part A (12V)' : 'Part A (6V)';
-            btnPartA.title = isMono
-                ? 'Edit Part A (Monotimbral Mode: 12-voice polyphony) • Drag to Memory M1-M4 to store'
-                : 'Edit Part A (Layer A: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            btnPartA.textContent = 'Part A';
         }
 
         if (btnPartB) {
             btnPartB.style.display = isMono ? 'none' : 'inline-block';
-            btnPartB.textContent = 'Part B (6V)';
-            btnPartB.title = 'Edit Part B (Layer B: 6-voice polyphony) • Drag to Memory M1-M4 to store';
+            btnPartB.textContent = 'Part B';
         }
         this.updatePartDirtyUI();
 

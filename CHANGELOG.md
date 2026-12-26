@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add per-slot Modulation Matrix bypass toggle button.
 - **Editor:** Add draggable ADSR envelope handles for direct curve shaping.
 - **UI:** Match ADSR envelope handle styling to filter cutoff handle.
+- **UI:** Simplify Part A/B button labels and tooltips.
 
 ---
 
