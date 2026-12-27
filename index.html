@@ -234,9 +234,12 @@
                 <!-- Bank Actions & Search Toolbar -->
                 <div class="bank-toolbar">
                     <div class="bank-tools-left">
-                        <button class="btn btn-sm" id="btn-hw-eeprom"
-                            title="Read from or write to hardware EEPROM memory (0x63/0x23, 0x64/0x24)">Hardware
-                            EEPROM</button>
+                        <button class="btn btn-sm btn-fetch" id="btn-hw-read"
+                            title="Read programs or combis from MicroMonsta 2 hardware memory into active bank">Read to
+                            Bank</button>
+                        <button class="btn btn-sm btn-push" id="btn-hw-write"
+                            title="Write patches from active bank to MicroMonsta 2 hardware memory">Write to
+                            Synth</button>
                         <button class="btn btn-sm" id="btn-detect-duplicates"
                             title="Scan bank for duplicate patches">Manage Duplicates</button>
                         <button class="btn btn-sm btn-subtle" id="btn-condense-bank"
@@ -532,38 +535,32 @@
         </div>
     </dialog>
 
-    <!-- Hardware EEPROM Transfer Dialog (0x63/0x23, 0x64/0x24) -->
+    <!-- Hardware Memory Transfer Dialog (Read to Bank / Write to Synth) -->
     <dialog id="eeprom-transfer-dialog" class="modal-dialog-native" aria-labelledby="eeprom-dialog-title">
         <div class="dialog-native-box">
-            <h3 id="eeprom-dialog-title" class="dialog-title">Hardware EEPROM</h3>
-            <p class="dialog-desc">Transfers run one slot at a time and briefly pause synth audio. Banks 3 and 4 overlap COMBI backing patches (C00 to C99).</p>
+            <h3 id="eeprom-dialog-title" class="dialog-title">Read to Bank</h3>
+            <p id="eeprom-dialog-desc" class="dialog-desc">Transfers run one slot at a time and briefly pause synth audio.</p>
             <div class="eeprom-dialog-grid">
-                <label class="combi-field">
-                    <span>Operation</span>
-                    <select id="eeprom-op-mode" class="control-select">
-                        <option value="read-prog">Read Programs (0x63 / 0x64) -> Bank</option>
-                        <option value="write-prog">Write Active Bank (0x23) -> Hardware</option>
-                        <option value="read-combi">Read COMBI (0x64) -> Editor</option>
-                        <option value="write-combi">Write Editor COMBI (0x24) -> Hardware</option>
+                <label class="combi-field eeprom-field-wide">
+                    <span>Memory Type</span>
+                    <select id="eeprom-target-type" class="control-select">
+                        <option value="programs">Programs (000–299)</option>
+                        <option value="combis">Combis (00–99)</option>
                     </select>
                 </label>
                 <label class="combi-field">
-                    <span>Start Bank (0–4)</span>
-                    <input type="number" id="eeprom-start-bank" min="0" max="4" value="0">
+                    <span id="eeprom-start-label">Start Program (000–299)</span>
+                    <input type="number" id="eeprom-start-slot" min="0" max="299" value="0">
                 </label>
                 <label class="combi-field">
-                    <span>Start Slot / Combi (0–99)</span>
-                    <input type="number" id="eeprom-start-slot" min="0" max="99" value="0">
-                </label>
-                <label class="combi-field">
-                    <span>Count (Programs)</span>
-                    <input type="number" id="eeprom-count" min="1" max="100" value="10">
+                    <span id="eeprom-count-label">Count (Programs)</span>
+                    <input type="number" id="eeprom-count" min="1" max="500" value="10">
                 </label>
             </div>
             <p id="eeprom-range-preview" class="dialog-status"></p>
             <div class="dialog-button-bar">
                 <button type="button" id="eeprom-cancel-btn" class="btn btn-secondary">Close</button>
-                <button type="button" id="eeprom-execute-btn" class="btn btn-primary">Start Transfer</button>
+                <button type="button" id="eeprom-execute-btn" class="btn btn-fetch">Read to Bank</button>
             </div>
         </div>
     </dialog>

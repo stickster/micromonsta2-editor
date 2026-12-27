@@ -3100,11 +3100,23 @@ footer.audition-footer {
     margin-bottom: 12px;
 }
 
+.eeprom-dialog-grid .eeprom-field-wide {
+    grid-column: 1 / -1;
+}
+
 .eeprom-dialog-grid .combi-field {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
+}
+
+.eeprom-dialog-grid .combi-field input[type="number"] {
+    width: 100%;
+}
+
+.dialog-title.is-fetch {
+    color: var(--accent-cyan);
 }
 
 .eeprom-alias-warning {

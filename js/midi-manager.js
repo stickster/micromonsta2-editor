@@ -1181,38 +1181,6 @@ class MidiManager {
         };
     }
 
-    /**
-     * Describes a contiguous EEPROM program destination range (slots 0..499) and flags Bank 3/4 COMBI overlaps.
-     */
-    static describeEepromProgramRange(startBank = 0, startProgram = 0, count = 1) {
-        const b0 = clamp(Math.trunc(startBank) || 0, 0, 4);
-        const p0 = clamp(Math.trunc(startProgram) || 0, 0, 99);
-        const total = Math.max(1, Math.trunc(count) || 1);
-        const startSlot = b0 * 100 + p0;
-        const endSlot = Math.min(499, startSlot + total - 1);
-        const overflow = startSlot + total > 500;
-        const fmtSlot = (slot) => {
-            if (slot < 300) return `P${String(slot).padStart(3, '0')}`;
-            const b = Math.floor(slot / 100);
-            const p = slot % 100;
-            const c = Math.floor((slot - 300) / 2);
-            const part = (slot - 300) % 2 === 0 ? 'A' : 'B';
-            return `B${b}:P${String(p).padStart(2, '0')} (C${String(c).padStart(2, '0')}${part})`;
-        };
-        const touchesCombiAliases = endSlot >= 300;
-        const combiFirst = touchesCombiAliases ? Math.floor((Math.max(300, startSlot) - 300) / 2) : null;
-        const combiLast = touchesCombiAliases ? Math.floor((endSlot - 300) / 2) : null;
-        return {
-            startSlot,
-            endSlot,
-            overflow,
-            touchesCombiAliases,
-            combiFirst,
-            combiLast,
-            label: startSlot === endSlot ? fmtSlot(startSlot) : `${fmtSlot(startSlot)} .. ${fmtSlot(endSlot)}`
-        };
-    }
-
     /** Reads one stored EEPROM program via 0x63 -> 0x23 + STATUS (brief audio cut). */
     async readEepromProgram(bank = 0, program = 0, { timeoutMs = 1500, maxBusyRetries = 2, busyRetryDelayMs = 150 } = {}) {
         if (this.isUnsupportedFirmware) return null;

@@ -1193,33 +1193,23 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         }
     });
 
-    await runSection('\n--- [85] Hardware EEPROM Transfer (0x63/0x23, 0x64/0x24) & Alias Warnings ---', async () => {
-        const standalone = MidiManager.describeEepromProgramRange(0, 0, 100);
-        assertEqual(standalone.touchesCombiAliases, false, 'Bank 0 P00-99 does not overlap COMBI slots');
-        assertEqual(standalone.label, 'P000 .. P099', 'Standalone range formats P000 .. P099');
-
-        const aliased = MidiManager.describeEepromProgramRange(2, 95, 10); // 295..304 -> crosses into C00..C02
-        assertEqual(aliased.touchesCombiAliases, true, 'Crossing slot 300 flags COMBI alias overlap');
-        assertEqual(aliased.combiFirst, 0, 'First overlapped COMBI is C00');
-        assertEqual(aliased.combiLast, 2, 'Last overlapped COMBI is C02');
-
-        const overflow = MidiManager.describeEepromProgramRange(4, 95, 10);
-        assertEqual(overflow.overflow, true, 'Exceeding 500 slots flags overflow');
-
+    await runSection('\n--- [85] Read to Bank & Write to Synth EEPROM Dialogs ---', async () => {
         const dlg = document.createElement('dialog');
         dlg.showModal = function() { this.open = true; };
         dlg.close = function(val) { this.open = false; this.returnValue = val || ''; };
-        const opEl = document.createElement('select');
-        for (const v of ['read-prog', 'write-prog', 'read-combi', 'write-combi']) {
+        const titleEl = document.createElement('h3');
+        const descEl = document.createElement('p');
+        const targetEl = document.createElement('select');
+        for (const v of ['programs', 'combis']) {
             const o = document.createElement('option');
             o.value = v;
-            opEl.appendChild(o);
+            targetEl.appendChild(o);
         }
-        opEl.value = 'read-prog';
-        const bankEl = document.createElement('input');
-        bankEl.value = '0';
+        targetEl.value = 'programs';
+        const startLabelEl = document.createElement('span');
         const slotEl = document.createElement('input');
         slotEl.value = '0';
+        const countLabelEl = document.createElement('span');
         const countEl = document.createElement('input');
         countEl.value = '2';
         const previewEl = document.createElement('p');
@@ -1228,9 +1218,12 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
 
         const regIds = [
             ['eeprom-transfer-dialog', dlg],
-            ['eeprom-op-mode', opEl],
-            ['eeprom-start-bank', bankEl],
+            ['eeprom-dialog-title', titleEl],
+            ['eeprom-dialog-desc', descEl],
+            ['eeprom-target-type', targetEl],
+            ['eeprom-start-label', startLabelEl],
             ['eeprom-start-slot', slotEl],
+            ['eeprom-count-label', countLabelEl],
             ['eeprom-count', countEl],
             ['eeprom-range-preview', previewEl],
             ['eeprom-cancel-btn', cancelBtn],
@@ -1244,9 +1237,10 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
                 app.tabSync.destroy();
                 app.tabSync = null;
             }
+            const notifications = [];
             app.librarian.saveAllBanks = async () => { };
             app.renderLibrarianBank = () => { };
-            app.showNotification = () => { };
+            app.showNotification = (msg, type) => notifications.push({ msg, type });
             app.librarian.banks = [new MM2Bank('HW Read Bank', 0)];
             app.librarian.activeBankIndex = 0;
 
@@ -1257,13 +1251,8 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             eepromProgs.set('0:0', p0);
             eepromProgs.set('0:1', p1);
             eepromProgs.set('2:99', p299);
-            // Simulate hardware quirk where 0x63 on Bank 3/4 returns INIT while 0x64 returns real COMBI A/B parts
             eepromProgs.set('3:0', new MM2Program());
             eepromProgs.set('3:1', new MM2Program());
-            eepromProgs.set('3:2', new MM2Program());
-            eepromProgs.set('3:3', new MM2Program());
-            eepromProgs.set('4:0', new MM2Program());
-            eepromProgs.set('4:1', new MM2Program());
 
             const combis = new Map();
             const c0A = new MM2Program(); c0A.name = 'C00 A';
@@ -1272,18 +1261,10 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             const c1B = new MM2Program(); c1B.name = 'C01 B';
             const c50A = new MM2Program(); c50A.name = 'C50 A';
             const c50B = new MM2Program(); c50B.name = 'C50 B';
-            const cpA = new MM2Program(); cpA.name = 'CEEP A';
-            const cpB = new MM2Program(); cpB.name = 'CEEP B';
             const baseCommon = { combiMode: 2, splitNote: 60, mixA: 64, mixB: 64, tempo: 120, transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0 };
             combis.set(0, { combi: 0, common: baseCommon, partA: c0A, partB: c0B });
             combis.set(1, { combi: 1, common: baseCommon, partA: c1A, partB: c1B });
             combis.set(50, { combi: 50, common: baseCommon, partA: c50A, partB: c50B });
-            combis.set(12, {
-                combi: 12,
-                common: baseCommon,
-                partA: cpA,
-                partB: cpB
-            });
 
             const sendStatus = (code) => {
                 app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
@@ -1322,19 +1303,6 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
                             } else {
                                 sendStatus(STATUS_ERROR);
                             }
-                        } else if (cmd === CMD_EEPROM_COMBI) {
-                            const parsed = parseCombiSysEx(bytes);
-                            if (parsed) {
-                                combis.set(parsed.combi, {
-                                    combi: parsed.combi,
-                                    common: parsed.common,
-                                    partA: new MM2Program(parsed.partA.rawBytes),
-                                    partB: new MM2Program(parsed.partB.rawBytes)
-                                });
-                                sendStatus(STATUS_OK);
-                            } else {
-                                sendStatus(STATUS_INVALID);
-                            }
                         }
                     }, 3);
                 }
@@ -1342,88 +1310,68 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             app.midi.hardwareResponsive = true;
             app.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 0, label: '3.1.0' });
 
-            // 1. Unexpected unsolicited 0x23/0x24 echoes do not alter pending/state
+            // 1. Unexpected unsolicited 0x23 echoes do not alter pending/state
             let strayProgCount = 0;
             app.midi.on('program-received', () => strayProgCount++);
             app.midi.handleCompleteSysEx(encodeEepromProgramSysEx(p0, 0, 0));
             assertEqual(strayProgCount, 0, 'Unsolicited 0x23 dump does not fire program-received');
 
-            // 2. Dialog preview warns on Bank 3/4 COMBI overlap
-            app.librarianUI.openEepromTransferDialog();
-            assertEqual(dlg.open, true, 'openEepromTransferDialog opens modal');
-            bankEl.value = '3';
-            bankEl.oninput();
-            assert(previewEl.classList.contains('eeprom-alias-warning'), 'Bank 3 destination triggers COMBI alias warning class');
-            assert(previewEl.textContent.includes('C00'), 'Warning text names overlapped COMBI slot');
+            // 2. Read to Bank dialog styling & Program-to-Combi overlap preview warning
+            app.librarianUI.openEepromTransferDialog('read');
+            assertEqual(dlg.open, true, 'openEepromTransferDialog("read") opens modal');
+            assertEqual(titleEl.textContent, 'Read to Bank', 'Read dialog uses Read to Bank title');
+            assert(execBtn.className.includes('btn-fetch'), 'Read execute button uses Fetch styling');
+            slotEl.value = '299';
+            countEl.value = '3';
+            slotEl.oninput();
+            assert(previewEl.classList.contains('eeprom-alias-warning'), 'Crossing P299 -> C00 triggers overlap warning class');
+            assert(previewEl.textContent.includes('C00'), 'Warning text names overlapped COMBI C00');
+            assert(!previewEl.textContent.includes('B3'), 'Preview hides internal Bank 3 numbering');
 
-            // 3. Execute Read Programs (0x63 -> 0x23) into active Librarian bank
-            bankEl.value = '0';
+            // 3. Read Programs overlapping P299 -> C00A/C00B imports 3 patches in order
+            await execBtn.onclick();
+            assertEqual(app.librarian.activeBank.programs.map(p => p.name).join(','), 'EEP 299,C00 A,C00 B', 'Read spanning P299 -> C00 imports patches in order');
+
+            // 4. Read Combis (00-99) imports Part A and Part B without touching Editor state
+            const editorBefore = app.timbreA.name;
+            app.librarian.activeBank.clear();
+            app.librarianUI.openEepromTransferDialog('read');
+            targetEl.value = 'combis';
+            targetEl.onchange();
+            assertEqual(startLabelEl.textContent, 'Start Combi (00–99)', 'Combi target updates start label to 00-99');
             slotEl.value = '0';
             countEl.value = '2';
-            opEl.value = 'read-prog';
+            slotEl.oninput();
+            assert(previewEl.textContent.includes('Part A and Part B'), 'Combi preview spells out and without ampersand');
             await execBtn.onclick();
-            assertEqual(app.librarian.activeBank.length, 2, 'Read EEPROM range imports 2 programs into bank');
-            assertEqual(app.librarian.activeBank.getProgram(1).name, 'EEP 001', 'Imported EEPROM patch preserves name');
-            assertEqual(app.librarian.activeBank.getProgram(1).hardwareProgram, 1, 'Imported EEPROM patch retains slot address');
+            assertEqual(app.librarian.activeBank.programs.map(p => p.name).join(','), 'C00 A,C00 B,C01 A,C01 B', 'Combi read imports C00 A/B and C01 A/B');
+            assertEqual(app.timbreA.name, editorBefore, 'Librarian Combi read does not overwrite Editor timbreA');
 
-            // 4. Write range (0x23) back to Bank 1 P10-P11 sequentially
-            const wrRes = await app.midi.writeEepromProgramRange(app.librarian.activeBank.programs, { startBank: 1, startProgram: 10 });
-            assertEqual(wrRes.written, 2, 'writeEepromProgramRange writes 2 slots sequentially');
-            assertEqual(wrRes.failedAt, null, 'writeEepromProgramRange finishes with zero failures');
-            assertEqual(eepromProgs.get('1:11').name, 'EEP 001', 'Stored EEPROM slot reflects written program');
-
-            // 4b. Reading Bank 3/4 uses 0x64 COMBI reads and imports A/B parts in order (even if 0x63 would return INIT)
-            app.librarian.activeBank.clear();
-            let combiReadCalls = 0;
-            const origReadCombi = app.midi.readEepromCombi.bind(app.midi);
-            app.midi.readEepromCombi = (...args) => {
-                combiReadCalls++;
-                return origReadCombi(...args);
-            };
-            bankEl.value = '3';
-            slotEl.value = '0';
+            // 5. Write to Synth dialog styling, overlap warning, and Combi write
+            app.librarianUI.openEepromTransferDialog('write');
+            assertEqual(titleEl.textContent, 'Write to Synth', 'Write dialog uses Write to Synth title');
+            assert(execBtn.className.includes('btn-push'), 'Write execute button uses Push styling');
+            targetEl.value = 'programs';
+            targetEl.onchange();
+            slotEl.value = '298';
             countEl.value = '4';
-            opEl.value = 'read-prog';
+            countEl.oninput();
+            assert(previewEl.classList.contains('eeprom-alias-warning'), 'Program write crossing P299 triggers COMBI overwrite warning');
             await execBtn.onclick();
-            assertEqual(combiReadCalls, 2, 'Reading 4 Bank 3 slots issues 2 cached 0x64 COMBI reads');
-            assertEqual(app.librarian.activeBank.length, 4, 'Bank 3 read imports 4 COMBI part programs');
-            assertEqual(
-                app.librarian.activeBank.programs.map(p => p.name).join(','),
-                'C00 A,C00 B,C01 A,C01 B',
-                'Bank 3 read imports C00 A/B and C01 A/B in order instead of INIT'
-            );
-            assertEqual(app.librarian.activeBank.getProgram(1).hardwareBank, 3, 'C00 B retains Bank 3 address');
-            assertEqual(app.librarian.activeBank.getProgram(1).hardwareProgram, 1, 'C00 B retains Slot 1 address');
+            assertEqual(eepromProgs.get('2:98').name, 'C00 A', 'Program write stores first patch at P298');
+            assertEqual(eepromProgs.get('3:1').name, 'C01 B', 'Program write bridges into C00B (Bank 3 slot 1)');
 
-            // Spanning Bank 2 -> Bank 3 and reading Bank 4 (C50 A/B)
-            const spanRes = await app.midi.readEepromProgramRange({ startBank: 2, startProgram: 99, count: 3 });
-            assertEqual(
-                spanRes.items.map(it => new MM2Program(it.rawBytes).name).join(','),
-                'EEP 299,C00 A,C00 B',
-                'Range spanning Bank 2 -> Bank 3 seamlessly mixes 0x63 and 0x64 parts in order'
-            );
-            const bank4Res = await app.midi.readEepromProgramRange({ startBank: 4, startProgram: 0, count: 2 });
-            assertEqual(
-                bank4Res.items.map(it => new MM2Program(it.rawBytes).name).join(','),
-                'C50 A,C50 B',
-                'Bank 4 read imports C50 A and C50 B in order'
-            );
-            app.midi.readEepromCombi = origReadCombi;
-
-            // 5. Read COMBI (0x64 -> 0x24) -> Editor and Write Editor COMBI (0x24)
-            opEl.value = 'read-combi';
-            slotEl.value = '12';
+            // 6. Write to Combis (00-99) targets C50A..C51B (Bank 4) cleanly
+            app.librarianUI.openEepromTransferDialog('write');
+            targetEl.value = 'combis';
+            targetEl.onchange();
+            slotEl.value = '50';
+            countEl.value = '2';
+            countEl.oninput();
+            assertEqual(previewEl.textContent, 'Target: C50A .. C50B (2 patches)', 'Combi write preview formats C50A .. C50B');
             await execBtn.onclick();
-            assertEqual(app.synthTimbralMode, 'combi', 'Read EEPROM COMBI activates combi mode');
-            assertEqual(app.combiState.combi, 12, 'Read EEPROM COMBI loads C12');
-            assertEqual(app.timbreA.name, 'CEEP A', 'Read EEPROM COMBI loads Part A');
-            assertEqual(app.timbreB.name, 'CEEP B', 'Read EEPROM COMBI loads Part B');
-
-            app.timbreA.name = 'MOD C A';
-            opEl.value = 'write-combi';
-            slotEl.value = '15';
-            await execBtn.onclick();
-            assertEqual(combis.get(15).partA.name, 'MOD C A', 'Write EEPROM COMBI stores updated COMBI C15');
+            assertEqual(eepromProgs.get('4:0').name, 'C00 A', 'Combi write C50 stores Part A at internal Bank 4 slot 0');
+            assertEqual(eepromProgs.get('4:1').name, 'C00 B', 'Combi write C50 stores Part B at internal Bank 4 slot 1');
         } finally {
             for (const [id] of regIds) document.registerMockElement(id, null);
         }
@@ -1437,12 +1385,20 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             const buttonMatches = [...toolbarHtml.matchAll(/<button\b([^>]*)>/g)].map(m => m[1]);
             const ids = buttonMatches.map(attrs => (attrs.match(/id="([^"]+)"/) || [])[1]).filter(Boolean);
             assertEqual(
-                ids.slice(-2).join(','),
-                'btn-import-bank,btn-export-bank',
-                'Import .syx and Export Bank .syx sit at the end of the librarian toolbar'
+                ids.join(','),
+                'btn-hw-read,btn-hw-write,btn-detect-duplicates,btn-condense-bank,btn-delete-all-patches,btn-import-bank,btn-export-bank',
+                'Librarian toolbar has Read/Write first and Import/Export .syx at the end'
             );
+            const readBtnAttrs = buttonMatches.find(attrs => attrs.includes('id="btn-hw-read"')) || '';
+            const writeBtnAttrs = buttonMatches.find(attrs => attrs.includes('id="btn-hw-write"')) || '';
             const dupBtnAttrs = buttonMatches.find(attrs => attrs.includes('id="btn-detect-duplicates"')) || '';
+            assert(readBtnAttrs.includes('btn-fetch'), 'Read to Bank uses btn-fetch styling');
+            assert(writeBtnAttrs.includes('btn-push'), 'Write to Synth uses btn-push styling');
             assert(!dupBtnAttrs.includes('btn-warning'), 'Manage Duplicates does not use btn-warning push coloring');
+            assert(!globalThis.INDEX_HTML.includes('id="btn-hw-eeprom"'), 'Old Hardware EEPROM button removed');
+            assert(!globalThis.INDEX_HTML.includes('id="eeprom-start-bank"'), 'Internal Bank 0-4 input removed from dialog');
+            assert(!globalThis.INDEX_HTML.includes('read-combi'), 'Editor COMBI read option removed from dialog');
+            assert(!globalThis.INDEX_HTML.includes('write-combi'), 'Editor COMBI write option removed from dialog');
         }
     });
 

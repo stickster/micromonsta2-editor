@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MIDI:** Add hardware-bounded Program (`000`–`299`) and Combi (`00`–`99`) EEPROM range helpers.
 
 ### Changed
+- **Librarian:** Split Hardware EEPROM into Read to Bank and Write to Synth for Programs/Combis.
 - **Librarian:** Neutralize Manage Duplicates button color and move .syx import/export to toolbar end.
 - **UI:** Remove horizontal divider lines below panel headers.
 - **UI:** Center audition keyboard octave indicator at `Oct 0` instead of `Oct 3`.

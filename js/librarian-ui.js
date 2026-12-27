@@ -351,9 +351,14 @@ class LibrarianUI {
             });
         }
 
-        const btnHwEeprom = document.getElementById('btn-hw-eeprom');
-        if (btnHwEeprom) {
-            btnHwEeprom.onclick = () => this.openEepromTransferDialog();
+        const btnHwRead = document.getElementById('btn-hw-read');
+        if (btnHwRead) {
+            btnHwRead.onclick = () => this.openEepromTransferDialog('read');
+        }
+
+        const btnHwWrite = document.getElementById('btn-hw-write');
+        if (btnHwWrite) {
+            btnHwWrite.onclick = () => this.openEepromTransferDialog('write');
         }
 
         const btnDetectDups = document.getElementById('btn-detect-duplicates');
@@ -1110,7 +1115,7 @@ class LibrarianUI {
         modal.classList.add('open');
     }
 
-    openEepromTransferDialog() {
+    openEepromTransferDialog(mode = 'read') {
         if (typeof document === 'undefined') return;
         const dlg = document.getElementById('eeprom-transfer-dialog');
         if (!dlg) return;
@@ -1123,63 +1128,116 @@ class LibrarianUI {
             return;
         }
 
-        const opEl = document.getElementById('eeprom-op-mode');
-        const bankEl = document.getElementById('eeprom-start-bank');
+        const transferMode = mode === 'write' ? 'write' : 'read';
+        const activeBank = this.app.librarian.activeBank;
+        if (transferMode === 'write' && (!activeBank || activeBank.length === 0)) {
+            this.app.showNotification('Current bank is empty.', 'info');
+            return;
+        }
+
+        const titleEl = document.getElementById('eeprom-dialog-title');
+        const descEl = document.getElementById('eeprom-dialog-desc');
+        const targetEl = document.getElementById('eeprom-target-type');
+        const startLabelEl = document.getElementById('eeprom-start-label');
         const slotEl = document.getElementById('eeprom-start-slot');
+        const countLabelEl = document.getElementById('eeprom-count-label');
         const countEl = document.getElementById('eeprom-count');
         const previewEl = document.getElementById('eeprom-range-preview');
         const execBtn = document.getElementById('eeprom-execute-btn');
         const cancelBtn = document.getElementById('eeprom-cancel-btn');
 
-        const activeBank = this.app.librarian.activeBank;
-        if (countEl && activeBank && opEl && opEl.value === 'write-prog') {
-            countEl.value = String(Math.max(1, activeBank.length));
+        const selectedCount = this.selectedProgIndices.size;
+        if (titleEl) {
+            titleEl.textContent = transferMode === 'write' ? 'Write to Synth' : 'Read to Bank';
+            if (titleEl.classList) titleEl.classList.toggle('is-fetch', transferMode === 'read');
         }
-        if (slotEl && opEl && (opEl.value === 'read-combi' || opEl.value === 'write-combi')) {
-            slotEl.value = String(this.app.combiState ? (this.app.combiState.combi || 0) : 0);
+        if (descEl) {
+            descEl.textContent = transferMode === 'write'
+                ? 'Writes patches one slot at a time and briefly pauses synth audio.'
+                : 'Reads hardware slots one at a time into the active bank and briefly pauses synth audio.';
+        }
+        if (execBtn) {
+            execBtn.textContent = transferMode === 'write' ? 'Write to Synth' : 'Read to Bank';
+            execBtn.className = transferMode === 'write' ? 'btn btn-push' : 'btn btn-fetch';
+        }
+
+        if (countEl) {
+            if (transferMode === 'write') {
+                const maxWrite = Math.max(1, activeBank.length);
+                countEl.disabled = selectedCount > 0;
+                countEl.max = String(maxWrite);
+                countEl.value = String(selectedCount > 0 ? selectedCount : maxWrite);
+            } else {
+                countEl.disabled = false;
+                countEl.value = '10';
+            }
         }
 
         const updatePreview = () => {
-            if (!previewEl || !opEl) return;
-            const op = opEl.value;
-            const startBank = parseInt(bankEl ? bankEl.value : '0', 10) || 0;
-            const startSlot = parseInt(slotEl ? slotEl.value : '0', 10) || 0;
-            const rawCount = parseInt(countEl ? countEl.value : '1', 10) || 1;
-            if (bankEl) bankEl.disabled = (op === 'read-combi' || op === 'write-combi');
-            if (countEl) countEl.disabled = (op === 'read-combi' || op === 'write-combi');
+            if (!previewEl || !targetEl) return;
+            const targetType = targetEl.value === 'combis' ? 'combis' : 'programs';
+            const isCombi = targetType === 'combis';
 
-            if (op === 'read-combi' || op === 'write-combi') {
-                const cLabel = `C${String(Math.max(0, Math.min(99, startSlot))).padStart(2, '0')}`;
-                previewEl.textContent = op === 'read-combi'
-                    ? `Target: Hardware COMBI ${cLabel} to Editor`
-                    : `Target: Editor COMBI to ${cLabel} (writes common settings, Part A, and Part B)`;
-                if (previewEl.classList) previewEl.classList.remove('eeprom-alias-warning');
-                return;
+            if (startLabelEl) {
+                startLabelEl.textContent = isCombi ? 'Start Combi (00–99)' : 'Start Program (000–299)';
             }
-            const writeCount = op === 'write-prog'
-                ? Math.min(rawCount, activeBank ? activeBank.length : rawCount)
+            if (slotEl) {
+                slotEl.min = '0';
+                slotEl.max = isCombi ? '99' : '299';
+            }
+            if (countLabelEl) {
+                if (transferMode === 'write') {
+                    countLabelEl.textContent = selectedCount > 0 ? 'Selected Patches' : 'Count (Patches)';
+                } else {
+                    countLabelEl.textContent = isCombi ? 'Count (Combis)' : 'Count (Programs)';
+                }
+            }
+            if (countEl && transferMode === 'read') {
+                countEl.max = isCombi ? '100' : '500';
+            }
+
+            const startVal = parseInt(slotEl ? slotEl.value : '0', 10) || 0;
+            const rawCount = transferMode === 'write' && selectedCount > 0
+                ? selectedCount
+                : Math.max(1, parseInt(countEl ? countEl.value : '1', 10) || 1);
+            const boundedCount = transferMode === 'write' && activeBank
+                ? Math.min(rawCount, Math.max(1, activeBank.length))
                 : rawCount;
-            const info = MidiManager.describeEepromProgramRange(startBank, startSlot, Math.max(1, writeCount));
-            let msg = `Range: ${info.label}`;
-            if (info.touchesCombiAliases) {
-                msg += ` (overlaps Bank 3/4 COMBI slots C${String(info.combiFirst).padStart(2, '0')} to C${String(info.combiLast).padStart(2, '0')})`;
+
+            const info = MidiManager.describeEepromRange({
+                targetType,
+                start: startVal,
+                count: boundedCount,
+                mode: transferMode
+            });
+
+            let msg;
+            if (transferMode === 'read') {
+                msg = isCombi
+                    ? `Range: ${info.label} (${info.patchCount} patches: Part A and Part B)`
+                    : `Range: ${info.label} (${info.effectiveCount} ${info.effectiveCount === 1 ? 'program' : 'programs'})`;
+            } else {
+                msg = `Target: ${info.label} (${info.effectiveCount} ${info.effectiveCount === 1 ? 'patch' : 'patches'})`;
             }
-            if (info.overflow) {
-                msg += ' Exceeds 500-slot hardware capacity.';
+            if (info.touchesCombiAliases) {
+                const combiSpan = info.combiFirst === info.combiLast
+                    ? `C${String(info.combiFirst).padStart(2, '0')}`
+                    : `C${String(info.combiFirst).padStart(2, '0')} to C${String(info.combiLast).padStart(2, '0')}`;
+                msg += transferMode === 'write'
+                    ? ` — Warning: overlaps COMBI ${combiSpan} and overwrites COMBI backing patches.`
+                    : ` — Note: overlaps COMBI ${combiSpan}.`;
+            }
+            if (info.truncated) {
+                const unit = isCombi && transferMode === 'read' ? 'combis' : 'patches';
+                msg += ` Truncated to hardware limit (${info.effectiveCount} of ${info.requestedCount} ${unit}).`;
             }
             previewEl.textContent = msg;
             if (previewEl.classList) {
-                previewEl.classList.toggle('eeprom-alias-warning', !!(info.touchesCombiAliases || info.overflow));
+                previewEl.classList.toggle('eeprom-alias-warning', !!(info.touchesCombiAliases || info.truncated));
             }
         };
 
-        if (opEl) opEl.onchange = () => {
-            if (opEl.value === 'write-prog' && countEl && activeBank) {
-                countEl.value = String(Math.max(1, activeBank.length));
-            }
-            updatePreview();
-        };
-        if (bankEl) bankEl.oninput = updatePreview;
+        if (targetEl) targetEl.onchange = updatePreview;
         if (slotEl) slotEl.oninput = updatePreview;
         if (countEl) countEl.oninput = updatePreview;
         updatePreview();
@@ -1188,7 +1246,7 @@ class LibrarianUI {
         if (execBtn) {
             execBtn.disabled = false;
             execBtn.onclick = async () => {
-                await this._runEepromDialogTransfer({ dlg, opEl, bankEl, slotEl, countEl, previewEl, execBtn });
+                await this._runEepromDialogTransfer({ dlg, transferMode, targetEl, slotEl, countEl, previewEl, execBtn });
             };
         }
 
@@ -1197,24 +1255,42 @@ class LibrarianUI {
         }
     }
 
-    async _runEepromDialogTransfer({ dlg, opEl, bankEl, slotEl, countEl, previewEl, execBtn }) {
-        const op = opEl ? opEl.value : 'read-prog';
-        const startBank = Math.max(0, Math.min(4, parseInt(bankEl ? bankEl.value : '0', 10) || 0));
-        const startSlot = Math.max(0, Math.min(99, parseInt(slotEl ? slotEl.value : '0', 10) || 0));
-        const count = Math.max(1, Math.min(100, parseInt(countEl ? countEl.value : '1', 10) || 1));
+    async _runEepromDialogTransfer({ dlg, transferMode, targetEl, slotEl, countEl, previewEl, execBtn }) {
+        const targetType = targetEl && targetEl.value === 'combis' ? 'combis' : 'programs';
+        const rawStart = parseInt(slotEl ? slotEl.value : '0', 10) || 0;
+        const count = Math.max(1, parseInt(countEl ? countEl.value : '1', 10) || 1);
+        const bank = this.app.librarian.activeBank;
 
         execBtn.disabled = true;
         try {
-            if (op === 'read-prog') {
-                const { items, failedAt } = await this.app.midi.readEepromProgramRange({
-                    startBank,
-                    startProgram: startSlot,
-                    count,
-                    onProgress: (done, total) => {
-                        if (previewEl) previewEl.textContent = `Reading EEPROM program ${done} of ${total}...`;
-                    }
-                });
-                const bank = this.app.librarian.activeBank;
+            if (transferMode === 'read') {
+                let items = [];
+                let failedAt = null;
+                let truncated = 0;
+                let combisRead = 0;
+
+                if (targetType === 'combis') {
+                    const startCombi = clamp(rawStart, 0, 99);
+                    const res = await this.app.midi.readEepromCombiRange({
+                        startCombi,
+                        count,
+                        onProgress: (done, total) => {
+                            if (previewEl) previewEl.textContent = `Reading COMBI ${done} of ${total}...`;
+                        }
+                    });
+                    ({ items, combisRead, truncated, failedAt } = res);
+                } else {
+                    const startProgram = clamp(rawStart, 0, 299);
+                    const res = await this.app.midi.readEepromProgramRange({
+                        startProgram,
+                        count,
+                        onProgress: (done, total) => {
+                            if (previewEl) previewEl.textContent = `Reading program ${done} of ${total}...`;
+                        }
+                    });
+                    ({ items, truncated, failedAt } = res);
+                }
+
                 for (const item of items) {
                     const prog = new MM2Program(item.rawBytes);
                     prog.setHardwareAddress(item.bank, item.program);
@@ -1224,48 +1300,40 @@ class LibrarianUI {
                     await this.app.librarian.saveAllBanks();
                     this.renderLibrarianBank();
                 }
-                this.app.showNotification(
-                    failedAt ? `Read ${items.length} programs; stopped at B${failedAt.bank}:P${failedAt.program}.` : `Imported ${items.length} EEPROM programs.`,
-                    failedAt ? 'warning' : 'success'
-                );
-            } else if (op === 'write-prog') {
-                const bank = this.app.librarian.activeBank;
+
+                if (failedAt) {
+                    const prefix = targetType === 'combis'
+                        ? `Read ${combisRead} combis (${items.length} patches)`
+                        : `Read ${items.length} patches`;
+                    this.app.showNotification(`${prefix}; stopped at ${failedAt.label}.`, 'warning');
+                } else if (targetType === 'combis') {
+                    const suffix = truncated > 0 ? ' (truncated at C99)' : '';
+                    this.app.showNotification(`Imported ${items.length} patches from ${combisRead} ${combisRead === 1 ? 'combi' : 'combis'} into "${bank.name}"${suffix}.`, 'success');
+                } else {
+                    const suffix = truncated > 0 ? ' (truncated at hardware limit)' : '';
+                    this.app.showNotification(`Imported ${items.length} ${items.length === 1 ? 'patch' : 'patches'} into "${bank.name}"${suffix}.`, 'success');
+                }
+            } else {
                 const selected = this.selectedProgIndices.size > 0
                     ? Array.from(this.selectedProgIndices).sort((a, b) => a - b).map(idx => bank.getProgram(idx)).filter(Boolean)
                     : bank.programs.slice(0, count);
-                const { written, failedAt } = await this.app.midi.writeEepromProgramRange(selected, {
-                    startBank,
-                    startProgram: startSlot,
+                const rangeOpts = targetType === 'combis'
+                    ? { startSlot: 300 + clamp(rawStart, 0, 99) * 2 }
+                    : { startProgram: clamp(rawStart, 0, 299) };
+                const { written, truncated, failedAt } = await this.app.midi.writeEepromProgramRange(selected, {
+                    ...rangeOpts,
                     onProgress: (done, total) => {
-                        if (previewEl) previewEl.textContent = `Writing EEPROM program ${done} of ${total}...`;
+                        if (previewEl) previewEl.textContent = `Writing patch ${done} of ${total}...`;
                     }
                 });
-                this.app.showNotification(
-                    failedAt ? `Wrote ${written} programs; stopped (${failedAt.reason || (failedAt.status && failedAt.status.name) || 'ERROR'}).` : `Wrote ${written} programs to MM2 EEPROM.`,
-                    failedAt ? 'warning' : 'success'
-                );
-            } else if (op === 'read-combi') {
-                if (previewEl) previewEl.textContent = `Reading COMBI C${String(startSlot).padStart(2, '0')}...`;
-                const combiObj = await this.app.midi.readEepromCombi(startSlot);
-                if (combiObj) {
-                    this.app._applyCombiObject(combiObj, { notify: true });
+                if (failedAt) {
+                    this.app.showNotification(
+                        `Wrote ${written} patches; stopped at ${failedAt.label} (${(failedAt.status && failedAt.status.name) || 'ERROR'}).`,
+                        'warning'
+                    );
                 } else {
-                    this.app.showNotification('Failed to read COMBI from hardware EEPROM.', 'warning');
-                }
-            } else if (op === 'write-combi') {
-                if (previewEl) previewEl.textContent = `Writing COMBI C${String(startSlot).padStart(2, '0')}...`;
-                const status = await this.app.midi.writeEepromCombi({
-                    combi: startSlot,
-                    common: this.app.combiState || {},
-                    partA: this.app.timbreA,
-                    partB: this.app.timbreB
-                }, startSlot);
-                if (status && status.ok) {
-                    this.app.combiState.combi = startSlot;
-                    this.app.updateCombiBarUI();
-                    this.app.showNotification(`Saved COMBI C${String(startSlot).padStart(2, '0')} to EEPROM.`, 'success');
-                } else {
-                    this.app.showNotification(`EEPROM COMBI write failed (${status ? status.name : 'ERROR'}).`, 'warning');
+                    const suffix = truncated > 0 ? ` (${truncated} past hardware limit omitted)` : '';
+                    this.app.showNotification(`Wrote ${written} ${written === 1 ? 'patch' : 'patches'} to synth${suffix}.`, 'success');
                 }
             }
             if (typeof dlg.close === 'function') dlg.close('done');
