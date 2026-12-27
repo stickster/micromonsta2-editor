@@ -1211,6 +1211,14 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         document.registerMockElement('btn-arp-mem-clear', sClear);
 
         try {
+            if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+                const cardHeaderRules = [...globalThis.STYLE_CSS.matchAll(/\.synth-card-header\s*\{([^}]*)\}/g)];
+                assert(cardHeaderRules.length > 0, 'STYLE_CSS defines .synth-card-header');
+                assert(
+                    cardHeaderRules.every((m) => !/border-bottom\s*:/.test(m[1])),
+                    'Panel headers omit bottom divider border'
+                );
+            }
             assertEqual(sBtns.filter(Boolean).length, 8, 'Renders 8 arp memory buttons (S1-S8)');
             assertEqual(sBtns[0].textContent, 'S1', 'First arp memory button labeled S1');
             assertEqual(sBtns[7].textContent, 'S8', 'Eighth arp memory button labeled S8');

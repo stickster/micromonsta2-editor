@@ -1559,8 +1559,6 @@ main.app-main {
     text-transform: uppercase;
     letter-spacing: 1px;
     color: var(--text-primary);
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--border-color);
     display: flex;
     align-items: center;
     justify-content: space-between;
