@@ -1760,6 +1760,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                     assertEqual(inlineStyles.length, 1, 'Only #midi-permission-banner uses inline style="display: none;" in Settings');
                     const strippedEntities = settingsHtml.replace(/&(?:copy|middot|amp);/g, '');
                     assert(!strippedEntities.includes('&'), 'Settings view contains no unescaped ampersands');
+                    assert(!/0x[0-9a-f]+/i.test(globalThis.INDEX_HTML), 'index.html exposes no 0x hex codes in user-facing markup');
                     assert(settingsHtml.includes('id="settings-kbd-scale-degree"'), 'Settings includes #settings-kbd-scale-degree checkbox');
                     assert(settingsHtml.includes('open-source'), 'Settings About notes open-source status');
                     assert(
