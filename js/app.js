@@ -191,6 +191,7 @@ class App {
             this._savedSnapshots[slot === 1 ? 1 : 0] = null;
         }
         this.updatePartDirtyUI();
+        this.updateCompareDiffUI();
     }
 
     _programsContentEqual(progA, progB) {
@@ -815,7 +816,8 @@ class App {
         this.replacePartWithRawData(slot, program.rawData, `Fetch Part ${partLabel} (${program.name})`, {
             sendToHardware: false,
             syncStatus: this.syncIdleStatus,
-            source: 'hardware'
+            source: 'hardware',
+            setOriginalSnapshot: true
         });
         const loadedTimbre = this.getTimbre(slot);
         if (loadedTimbre && typeof loadedTimbre.setHardwareAddress === 'function') {
@@ -909,7 +911,8 @@ class App {
         this.replacePartWithRawData(slot, prog.rawData, `${labelPrefix} Part ${partLabel} (${prog.name})`, {
             sendToHardware: false,
             syncStatus: this.syncIdleStatus,
-            source: 'hardware'
+            source: 'hardware',
+            setOriginalSnapshot: true
         });
         const timbre = this.getTimbre(slot);
         if (timbre && typeof timbre.setHardwareAddress === 'function') {
@@ -3411,10 +3414,10 @@ class App {
                 return false;
             }
             this.timbreA.setHardwareAddress(activeRam.partA.bank ?? 0, activeRam.partA.program ?? 0);
-            this.originalSnapshotA = this.timbreA.clone();
+            this._setOriginalSnapshot(0, this.timbreA);
             if (activeRam.partB) {
                 this.timbreB.setHardwareAddress(activeRam.partB.bank ?? 0, activeRam.partB.program ?? 0);
-                this.originalSnapshotB = this.timbreB.clone();
+                this._setOriginalSnapshot(1, this.timbreB);
             }
             this.updateSyncStatus(this.syncIdleStatus);
             this.updateConnectionStatus();
@@ -3439,9 +3442,9 @@ class App {
         }
         if (!partBMatches) return false;
 
-        this.originalSnapshotA = this.timbreA.clone();
+        this._setOriginalSnapshot(0, this.timbreA);
         if (partB) {
-            this.originalSnapshotB = this.timbreB.clone();
+            this._setOriginalSnapshot(1, this.timbreB);
         }
         this.updateSyncStatus(this.syncIdleStatus);
         this.updateConnectionStatus();
@@ -3516,8 +3519,8 @@ class App {
                         this.showNotification(`Push failed for COMBI (${res ? res.name : 'ERROR'}).`, 'warning');
                         return;
                     }
-                    this.originalSnapshotA = this.timbreA.clone();
-                    this.originalSnapshotB = this.timbreB.clone();
+                    this._setOriginalSnapshot(0, this.timbreA);
+                    this._setOriginalSnapshot(1, this.timbreB);
                     this.updateSyncStatus(this.syncIdleStatus);
                     this.showNotification('Successfully pushed COMBI to MicroMonsta 2!', 'success');
                 } catch (err) {
@@ -3535,7 +3538,7 @@ class App {
                         this.showNotification(`Push failed for Part A (${resA ? resA.name : 'ERROR'}).`, 'warning');
                         return;
                     }
-                    this.originalSnapshotA = this.timbreA.clone();
+                    this._setOriginalSnapshot(0, this.timbreA);
                     if (this.synthTimbralMode !== 'monotimbral') {
                         const resB = await this.midi.sendAddressedProgram(this.timbreB, 1);
                         if (!resB || !resB.ok) {
@@ -3543,7 +3546,7 @@ class App {
                             this.showNotification(`Push failed for Part B (${resB ? resB.name : 'ERROR'}).`, 'warning');
                             return;
                         }
-                        this.originalSnapshotB = this.timbreB.clone();
+                        this._setOriginalSnapshot(1, this.timbreB);
                     }
                     this.updateSyncStatus(this.syncIdleStatus);
                     this.showNotification('Successfully pushed settings to MicroMonsta 2!', 'success');
@@ -3556,13 +3559,13 @@ class App {
         try {
             // Send Part A
             this.midi.sendProgram(this.timbreA, 0);
-            this.originalSnapshotA = this.timbreA.clone();
+            this._setOriginalSnapshot(0, this.timbreA);
             // Send Part B if bitimbral/combi
             if (this.synthTimbralMode !== 'monotimbral') {
                 setTimeout(() => {
                     try {
                         this.midi.sendProgram(this.timbreB, 1);
-                        this.originalSnapshotB = this.timbreB.clone();
+                        this._setOriginalSnapshot(1, this.timbreB);
                     } catch (e) {
                         console.warn('Failed to send Part B:', e);
                     }

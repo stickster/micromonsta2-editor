@@ -639,6 +639,40 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
             assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Undoing all edits clears modified parameters');
             assert(mockCompare.title.includes('no parameter changes'), 'Compare tooltip clears after reverting changes');
             assert(!cutoffWrap.classList.contains('is-modified-param'), 'Reverting edits clears Compare highlight class');
+
+            // Regression: Push clears .is-modified-param on edited controls (both single-part and pushAll)
+            diffApp.onParameterChanged('FILTER_FREQ', 110, { isFinal: true });
+            assert(cutoffWrap.classList.contains('is-modified-param'), 'Offline edit highlights control before Push');
+            assertEqual(diffApp._sendActiveProgramToHardware(), true, 'Single-part Push succeeds');
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Single-part Push clears modified parameters');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Single-part Push clears is-modified-param highlight');
+            assert(mockCompare.title.includes('no parameter changes'), 'Single-part Push resets Compare tooltip');
+
+            diffApp.onParameterChanged('FILTER_FREQ', 135, { isFinal: true });
+            assert(cutoffWrap.classList.contains('is-modified-param'), 'Offline edit highlights control before pushAll');
+            diffApp.pushAllPartsToHardware();
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'pushAllPartsToHardware clears modified parameters');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'pushAllPartsToHardware clears is-modified-param highlight');
+
+            // Regression: Fetch (via _handleProgramReceived and _applyActiveRamPart) clears .is-modified-param
+            diffApp.onParameterChanged('FILTER_FREQ', 150, { isFinal: true });
+            assert(cutoffWrap.classList.contains('is-modified-param'), 'Offline edit highlights control before Fetch');
+            const fetchedProg = new MM2Program();
+            fetchedProg.name = 'FETCHED';
+            fetchedProg.setValue('FILTER_FREQ', 64);
+            diffApp._handleProgramReceived({ program: fetchedProg, slot: 0, isProbe: false });
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Fetch via _handleProgramReceived clears modified parameters');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Fetch via _handleProgramReceived clears is-modified-param highlight');
+
+            diffApp.onParameterChanged('FILTER_FREQ', 175, { isFinal: true });
+            assert(cutoffWrap.classList.contains('is-modified-param'), 'Offline edit highlights control before v3.1 Fetch');
+            const fetchedRamProg = new MM2Program();
+            fetchedRamProg.name = 'RAMFETCH';
+            fetchedRamProg.setValue('FILTER_FREQ', 32);
+            diffApp._applyActiveRamPart(0, { bank: 0, program: 2, rawBytes: fetchedRamProg.rawData }, 'Fetch');
+            assertEqual(diffApp.getModifiedParameters(0).length, 0, 'Fetch via _applyActiveRamPart clears modified parameters');
+            assert(!cutoffWrap.classList.contains('is-modified-param'), 'Fetch via _applyActiveRamPart clears is-modified-param highlight');
+            assert(mockCompare.title.includes('no parameter changes'), 'Fetch resets Compare tooltip');
         } finally {
             document.querySelectorAll = origQSA;
             document.registerMockElement('btn-prog-compare', null);
