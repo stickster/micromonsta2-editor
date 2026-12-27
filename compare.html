@@ -52,10 +52,9 @@
 
     <main class="docs-main">
         <header class="docs-hero">
-            <p class="docs-eyebrow">Editor Comparison</p>
             <h1>MonstaMate vs. Other Options</h1>
             <p class="docs-lead">
-                Compare MonstaMate with other browser-based MicroMonsta 2 editors and front-panel editing on the hardware itself.
+                Compare MonstaMate feature-by-feature with other browser-based MicroMonsta 2 editors and front-panel editing on the hardware itself.
             </p>
             <div class="docs-cta-row">
                 <a href="./" class="btn-primary-link">Try MonstaMate</a>
@@ -79,64 +78,142 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <th scope="row">Interface Layout</th>
-                            <td><span class="status-yes">Single-screen visual rack</span> with clearly separated sections</td>
-                            <td><span class="status-note">Dense parameter layout</span></td>
-                            <td><span class="status-note">Small OLED screen</span> with multi-page menus</td>
+                            <th scope="row">Single-screen rack layout</th>
+                            <td><span class="status-yes">Spacious grouped sections</span></td>
+                            <td><span class="status-note">Compact dense grid</span></td>
+                            <td><span class="status-note">Small OLED and menus</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Visual Feedback</th>
-                            <td><span class="status-yes">Live filter curve, waveforms, LFOs, and draggable ADSRs</span></td>
-                            <td><span class="status-note">Limited visual curves</span></td>
-                            <td><span class="status-note">Numeric values only</span></td>
+                            <th scope="row">Browser Web MIDI (no install)</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">Standalone hardware</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Modulation Routing</th>
-                            <td><span class="status-yes">Drag modulators onto targets</span>, reorder, and bypass slots</td>
-                            <td><span class="status-note">Slot menus and clipboard copy</span></td>
-                            <td><span class="status-note">Menu scrolling per slot</span></td>
+                            <th scope="row">Two-way hardware sync</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Direct panel</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Oscillator Isolation</th>
-                            <td><span class="status-yes">One-click Mute and Solo</span> per oscillator and noise</td>
-                            <td><span class="status-note">Adjust mixer levels manually</span></td>
-                            <td><span class="status-note">Adjust mixer page manually</span></td>
+                            <th scope="row">Drag-and-drop section copy</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Undo and Compare</th>
-                            <td><span class="status-yes">Multi-step Undo/Redo</span>, Compare diff highlights, and M1–M4 slots</td>
-                            <td><span class="status-note">Multi-entry clipboard</span></td>
-                            <td><span class="status-note">Hardware compare only</span></td>
+                            <th scope="row">Drag-and-drop modulation wiring</th>
+                            <td><span class="status-yes">Drag source to control</span></td>
+                            <td><span class="status-note">Slot menus</span></td>
+                            <td><span class="status-note">Menu scrolling</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Built-In Keyboard</th>
-                            <td><span class="status-yes">3-octave keyboard, chorder, and QWERTY input</span></td>
-                            <td><span class="status-note">Needs external MIDI controller</span></td>
-                            <td><span class="status-note">Needs external MIDI controller</span></td>
+                            <th scope="row">Modulation slot bypass</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Firmware v3.1+ Support</th>
-                            <td><span class="status-yes">Programs, COMBI, System settings, and EEPROM R/W</span></td>
-                            <td><span class="status-yes">v3.x program, bank, and wavetable tools</span></td>
-                            <td><span class="status-yes">Full native hardware control</span></td>
+                            <th scope="row">Oscillator Mute and Solo</th>
+                            <td><span class="status-yes">One-click buttons</span></td>
+                            <td><span class="status-note">Mixer knobs only</span></td>
+                            <td><span class="status-note">Mixer page only</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Bank Cleanup</th>
-                            <td><span class="status-yes">Multi-bank organizer, Duplicate Manager, Condense Bank</span></td>
-                            <td><span class="status-yes">Bank organizer and sorting</span></td>
-                            <td><span class="status-note">One slot at a time</span></td>
+                            <th scope="row">Draggable ADSR envelope handles</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">Envelope graph and knobs</span></td>
+                            <td><span class="status-note">Numeric encoders</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Wavetable Editing</th>
-                            <td><span class="status-yes">Draw, edit harmonics, audition, and export WAV</span></td>
-                            <td><span class="status-yes">Custom wavetable import and direct upload</span></td>
-                            <td><span class="status-note">Playback only; upload via official tool</span></td>
+                            <th scope="row">Multi-step patch Undo / Redo</th>
+                            <td><span class="status-yes">Yes (up to 100 steps)</span></td>
+                            <td><span class="status-note">Wavetable editor only</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Patch A/B Compare</th>
+                            <td><span class="status-yes">Yes (with diff highlights)</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-yes">Hardware compare</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Quick patch memory slots</th>
+                            <td><span class="status-yes">M1–M4 patch memories</span></td>
+                            <td><span class="status-note">Section clipboard</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Global Randomize</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-yes">Hardware randomize</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Patch Mutate (gentle variation)</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Built-in audition keyboard</th>
+                            <td><span class="status-yes">3-octave on-screen and QWERTY</span></td>
+                            <td><span class="status-note">External MIDI forwarding</span></td>
+                            <td><span class="status-note">External MIDI required</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Built-in Chorder preview</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-yes">Built-in hardware chorder</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Multi-bank <code>.syx</code> librarian</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">SysEx dump only</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Hardware EEPROM read / write</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Native memory</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Duplicate patch cleanup</th>
+                            <td><span class="status-yes">Detect and condense</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">COMBI mode parameters</th>
+                            <td><span class="status-yes">Dedicated COMBI bar</span></td>
+                            <td><span class="status-note">Part A and B editing</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Hardware System settings</th>
+                            <td><span class="status-yes">Full System panel</span></td>
+                            <td><span class="status-note">Feedback auto-config</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">In-browser wavetable editor</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">Playback only</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Direct wavetable upload to synth</th>
+                            <td><span class="status-note">Uses official transfer utility</span></td>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">Official transfer utility</span></td>
                         </tr>
                         <tr>
                             <th scope="row">License</th>
-                            <td><span class="status-yes">Open-source (MIT) on GitHub</span>; runs locally</td>
-                            <td><span class="status-note">Closed-source freeware</span>; runs locally</td>
-                            <td><span class="status-note">Standalone hardware</span></td>
+                            <td><span class="status-yes">Open-source (MIT)</span></td>
+                            <td><span class="status-note">Closed-source freeware</span></td>
+                            <td><span class="status-note">Proprietary firmware</span></td>
                         </tr>
                     </tbody>
                 </table>
@@ -146,7 +223,14 @@
         <section class="docs-section">
             <h2>Summary</h2>
             <p>
-                Pick <strong>MonstaMate</strong> if you want a less crowded screen where you can see how filters, envelopes, and modulations interact, isolate oscillators with one click, undo mistakes freely, and clean up duplicate patches. Use Audiothingies' official wavetable utility when you need to flash custom wavetable binaries directly into hardware memory.
+                Both MonstaMate and MonstaGuru handle day-to-day MicroMonsta 2 patch editing, bank transfers, and
+                two-way Web MIDI sync without installing desktop software.
+            </p>
+            <p>
+                Choose <strong>MonstaMate</strong> for a spacious rack layout, one-click oscillator Mute and Solo,
+                drag-and-drop modulation routing, multi-step patch Undo/Redo, a built-in keyboard for desk auditioning,
+                duplicate bank cleanup, and open-source code. Choose <strong>MonstaGuru</strong> (or Audiothingies'
+                official transfer utility) if you want direct in-browser wavetable flashing to hardware slots.
             </p>
         </section>
     </main>

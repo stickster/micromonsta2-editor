@@ -280,9 +280,8 @@ code {
 }
 
 .docs-callout {
-    background: var(--bg-panel);
+    background: var(--bg-card);
     border: 1px solid var(--border-highlight);
-    border-left: 3px solid var(--accent-orange);
     border-radius: 6px;
     padding: 14px 18px;
     margin-top: 16px;
