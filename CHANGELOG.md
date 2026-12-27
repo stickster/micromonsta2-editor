@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **UI:** Enlarge app header brand title, color "Mate" orange, and add left logo.
+
 ---
 
 ## [0.11.2] - 2026-12-27

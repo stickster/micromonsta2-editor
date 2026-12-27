@@ -200,6 +200,20 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
                     `index.html links companion documentation page ${docPage}`
                 );
             }
+            const brandLockupMatch = globalThis.INDEX_HTML.match(/<div class="brand-lockup">([\s\S]*?)<\/div>\s*<\/div>/i);
+            assert(!!brandLockupMatch, 'index.html wraps header logo and brand title in .brand-lockup');
+            if (brandLockupMatch) {
+                const logoPos = brandLockupMatch[1].indexOf('<img class="brand-logo" src="favicon.svg"');
+                const titlePos = brandLockupMatch[1].indexOf('<div class="brand-title">');
+                assert(logoPos !== -1 && titlePos !== -1 && logoPos < titlePos, 'Header brand logo renders to the left of brand title');
+                assert(brandLockupMatch[1].includes('alt=""') && brandLockupMatch[1].includes('aria-hidden="true"'), 'Decorative header brand logo uses empty alt and aria-hidden');
+            }
+        }
+        if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+            const brandTitleRule = globalThis.STYLE_CSS.match(/\.brand-title\s*\{([^}]*)\}/);
+            assert(!!brandTitleRule && /font-size:\s*24px/.test(brandTitleRule[1]), 'Header brand title uses larger 24px font size');
+            const brandSpanRule = globalThis.STYLE_CSS.match(/\.brand-title span\s*\{([^}]*)\}/);
+            assert(!!brandSpanRule && /color:\s*var\(--accent-orange\)/.test(brandSpanRule[1]), 'Header brand "Mate" span uses orange accent color');
         }
     });
 
