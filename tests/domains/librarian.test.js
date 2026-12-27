@@ -1429,4 +1429,21 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         }
     });
 
+    await runSection('\n--- [86] Librarian Toolbar Button Styling & Order ---', async () => {
+        if (typeof globalThis.INDEX_HTML === 'string') {
+            const toolbarMatch = globalThis.INDEX_HTML.match(/<div class="bank-tools-left">([\s\S]*?)<\/div>/);
+            assert(!!toolbarMatch, 'index.html includes .bank-tools-left toolbar');
+            const toolbarHtml = toolbarMatch[1];
+            const buttonMatches = [...toolbarHtml.matchAll(/<button\b([^>]*)>/g)].map(m => m[1]);
+            const ids = buttonMatches.map(attrs => (attrs.match(/id="([^"]+)"/) || [])[1]).filter(Boolean);
+            assertEqual(
+                ids.slice(-2).join(','),
+                'btn-import-bank,btn-export-bank',
+                'Import .syx and Export Bank .syx sit at the end of the librarian toolbar'
+            );
+            const dupBtnAttrs = buttonMatches.find(attrs => attrs.includes('id="btn-detect-duplicates"')) || '';
+            assert(!dupBtnAttrs.includes('btn-warning'), 'Manage Duplicates does not use btn-warning push coloring');
+        }
+    });
+
 });

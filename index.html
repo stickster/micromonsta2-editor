@@ -234,20 +234,20 @@
                 <!-- Bank Actions & Search Toolbar -->
                 <div class="bank-toolbar">
                     <div class="bank-tools-left">
-                        <input type="file" id="bank-file-picker" accept=".syx" style="display: none;">
-                        <button class="btn btn-sm" id="btn-import-bank"
-                            title="Import .syx file (single patch or whole bank)">Import .syx</button>
-                        <button class="btn btn-sm" id="btn-export-bank" title="Export entire bank as a .syx file">Export
-                            Bank .syx</button>
                         <button class="btn btn-sm" id="btn-hw-eeprom"
                             title="Read from or write to hardware EEPROM memory (0x63/0x23, 0x64/0x24)">Hardware
                             EEPROM</button>
-                        <button class="btn btn-sm btn-warning" id="btn-detect-duplicates"
+                        <button class="btn btn-sm" id="btn-detect-duplicates"
                             title="Scan bank for duplicate patches">Manage Duplicates</button>
                         <button class="btn btn-sm btn-subtle" id="btn-condense-bank"
                             title="Remove empty/duplicate slots and pack sequentially">Condense Bank</button>
                         <button class="btn btn-sm btn-danger" id="btn-delete-all-patches"
                             title="Delete all patches in the current bank">Delete All Patches</button>
+                        <input type="file" id="bank-file-picker" accept=".syx" style="display: none;">
+                        <button class="btn btn-sm" id="btn-import-bank"
+                            title="Import .syx file (single patch or whole bank)">Import .syx</button>
+                        <button class="btn btn-sm" id="btn-export-bank" title="Export entire bank as a .syx file">Export
+                            Bank .syx</button>
                         <span id="bank-duplicates-badge" class="badge badge-warning" style="display: none;"></span>
                     </div>
 

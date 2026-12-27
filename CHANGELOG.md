@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Librarian:** Neutralize Manage Duplicates button color and move .syx import/export to toolbar end.
 - **UI:** Remove horizontal divider lines below panel headers.
 - **UI:** Center audition keyboard octave indicator at `Oct 0` instead of `Oct 3`.
 
