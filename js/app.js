@@ -518,6 +518,20 @@ class App {
             } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
                 e.preventDefault();
                 this.redo();
+            } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+                if (e.repeat || this.currentView !== 'librarian' || !this.librarianUI || this.librarianUI.selectedProgIndices.size === 0) {
+                    return;
+                }
+                const targetTag = e.target && e.target.tagName ? e.target.tagName : '';
+                if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT' || (e.target && e.target.isContentEditable)) {
+                    return;
+                }
+                const hasOpenModal = typeof document !== 'undefined' &&
+                    typeof document.querySelector === 'function' &&
+                    document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+                if (hasOpenModal || this._shortcutsDialogOpen) return;
+                if (e.preventDefault) e.preventDefault();
+                this.librarianUI.deleteSelectedPrograms();
             } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
                 if (e.repeat || this._shortcutsDialogOpen) return;
                 const hasOpenModal = typeof document !== 'undefined' &&

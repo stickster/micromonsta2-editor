@@ -1517,4 +1517,72 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         assertEqual(storedProgs.get('4:99').name, 'W2', 'Slot 499 (C99B) written to Bank 4 slot 99');
     });
 
+    await runSection('\n--- [88] Librarian Multiselect Delete / Backspace Key ---', async () => {
+        const delApp = new App();
+        if (delApp.tabSync) {
+            delApp.tabSync.destroy();
+            delApp.tabSync = null;
+        }
+        delApp.librarian.saveAllBanks = async () => { };
+        delApp.renderLibrarianBank = () => { };
+        delApp.showNotification = () => { };
+        delApp.librarian.banks = [new MM2Bank('Del Bank', 0)];
+        delApp.librarian.activeBankIndex = 0;
+        for (const n of ['P1', 'P2', 'P3', 'P4']) {
+            const p = new MM2Program();
+            p.name = n;
+            delApp.librarian.activeBank.addProgram(p);
+        }
+
+        let confirmDecision = false;
+        let lastConfirmOpts = null;
+        delApp._confirmDialog = async (opts) => {
+            lastConfirmOpts = opts;
+            return confirmDecision;
+        };
+        delApp.setupKeyboardShortcuts();
+
+        // 1. Delete key does nothing outside librarian view
+        delApp.currentView = 'editor';
+        delApp.librarianUI.selectedProgIndices = new Set([0, 2]);
+        window.dispatchEvent({ type: 'keydown', key: 'Delete', preventDefault: () => { } });
+        await new Promise(r => setTimeout(r, 0));
+        assertEqual(lastConfirmOpts, null, 'Delete key ignored outside librarian view');
+        assertEqual(delApp.librarian.activeBank.length, 4, 'Patches untouched outside librarian view');
+
+        // 2. Delete key inside text input does not delete patches
+        delApp.currentView = 'librarian';
+        const mockInput = document.createElement('input');
+        window.dispatchEvent({ type: 'keydown', key: 'Backspace', target: mockInput, preventDefault: () => { } });
+        await new Promise(r => setTimeout(r, 0));
+        assertEqual(lastConfirmOpts, null, 'Backspace inside input does not trigger patch deletion');
+
+        // 3. Canceling confirmation keeps selected patches intact
+        confirmDecision = false;
+        window.dispatchEvent({ type: 'keydown', key: 'Delete', preventDefault: () => { } });
+        await new Promise(r => setTimeout(r, 0));
+        assertEqual(lastConfirmOpts.title, 'Delete Selected Patches?', 'Prompts multi-delete confirmation dialog');
+        assertEqual(delApp.librarian.activeBank.length, 4, 'Canceled delete preserves all 4 patches');
+        assertEqual(delApp.librarianUI.selectedProgIndices.size, 2, 'Canceled delete preserves selection');
+
+        // 4. Confirming Delete removes selected patches, clears selection, and supports Undo
+        confirmDecision = true;
+        window.dispatchEvent({ type: 'keydown', key: 'Delete', preventDefault: () => { } });
+        await new Promise(r => setTimeout(r, 0));
+        assertEqual(delApp.librarian.activeBank.programs.map(p => p.name).join(','), 'P2,P4', 'Delete key removes selected indices 0 and 2');
+        assertEqual(delApp.librarianUI.selectedProgIndices.size, 0, 'Selection clears after deletion');
+
+        delApp.undo();
+        assertEqual(delApp.librarian.activeBank.programs.map(p => p.name).join(','), 'P1,P2,P3,P4', 'Undo restores deleted multiselect patches');
+
+        // 5. Backspace key works on single selected patch
+        delApp.librarianUI.selectedProgIndices = new Set([1]);
+        window.dispatchEvent({ type: 'keydown', key: 'Backspace', preventDefault: () => { } });
+        await new Promise(r => setTimeout(r, 0));
+        assertEqual(lastConfirmOpts.title, 'Delete Patch?', 'Single selection uses Delete Patch? prompt');
+        assertEqual(delApp.librarian.activeBank.programs.map(p => p.name).join(','), 'P1,P3,P4', 'Backspace removes single selected patch');
+
+        delApp._setGlobalShortcutsEnabled(false);
+    });
+
 });

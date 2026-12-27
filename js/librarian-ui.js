@@ -51,6 +51,57 @@ class LibrarianUI {
         this._lastSelectedProgIndex = null;
     }
 
+    /**
+     * Prompts to delete all currently selected patches in the active bank and records bank undo.
+     */
+    async deleteSelectedPrograms() {
+        if (this._deletingSelection) return 0;
+        const bank = this.app.librarian && this.app.librarian.activeBank;
+        if (!bank || bank.length === 0 || !this.selectedProgIndices || this.selectedProgIndices.size === 0) {
+            return 0;
+        }
+        const indices = Array.from(this.selectedProgIndices)
+            .filter(i => Number.isInteger(i) && i >= 0 && i < bank.length)
+            .sort((a, b) => a - b);
+        if (indices.length === 0) return 0;
+
+        this._deletingSelection = true;
+        try {
+            const singleProg = indices.length === 1 ? bank.getProgram(indices[0]) : null;
+            const confirmed = await this.app._confirmDialog(singleProg ? {
+                title: 'Delete Patch?',
+                description: `Delete patch "${singleProg.name}" from ${bank.name}?`,
+                confirmLabel: 'Delete',
+                confirmClass: 'btn-danger'
+            } : {
+                title: 'Delete Selected Patches?',
+                description: `Delete ${indices.length} selected patches from "${bank.name}"?`,
+                confirmLabel: `Delete ${indices.length}`,
+                confirmClass: 'btn-danger'
+            });
+            if (!confirmed) return 0;
+
+            const prevPrograms = bank.programs.map(p => new Uint8Array(p.rawData));
+            const selectedSet = new Set(indices);
+            bank.programs = bank.programs.filter((_, i) => !selectedSet.has(i));
+            const newPrograms = bank.programs.map(p => new Uint8Array(p.rawData));
+            const undoLabel = singleProg ? `Delete "${singleProg.name}"` : `Delete ${indices.length} patches`;
+            this.app._recordBankUndo(this.app.librarian.activeBankIndex, prevPrograms, newPrograms, undoLabel);
+            this._clearSelection();
+            this.app.librarian.saveAllBanks();
+            this.renderLibrarianBank();
+            this.app.showNotification(
+                singleProg
+                    ? `Deleted "${singleProg.name}" from "${bank.name}".`
+                    : `Deleted ${indices.length} patches from "${bank.name}".`,
+                'success'
+            );
+            return indices.length;
+        } finally {
+            this._deletingSelection = false;
+        }
+    }
+
     _focusAndRenameBankTab(index) {
         const bankTabs = typeof document !== 'undefined' ? document.getElementById('bank-tabs') : null;
         const newTab = bankTabs && bankTabs.children ? bankTabs.children[index] : null;
