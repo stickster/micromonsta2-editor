@@ -1446,4 +1446,119 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         }
     });
 
+    await runSection('\n--- [87] EEPROM Range Descriptors, Bank Overlaps & Bounds Truncation ---', async () => {
+        assertEqual(MidiManager.formatEepromSlotLabel(0), 'P000', 'Slot 0 formats as P000');
+        assertEqual(MidiManager.formatEepromSlotLabel(299), 'P299', 'Slot 299 formats as P299');
+        assertEqual(MidiManager.formatEepromSlotLabel(300), 'C00A', 'Slot 300 formats as C00A');
+        assertEqual(MidiManager.formatEepromSlotLabel(499), 'C99B', 'Slot 499 formats as C99B');
+
+        const progCrossBank = MidiManager.describeEepromRange({ targetType: 'programs', start: 95, count: 10, mode: 'read' });
+        assertEqual(progCrossBank.label, 'P095 .. P104', 'Program range hides bank boundaries');
+        assertEqual(progCrossBank.touchesCombiAliases, false, 'P095..P104 does not touch Combis');
+        assertEqual(progCrossBank.truncated, false, 'P095..P104 is within bounds');
+
+        const progIntoCombi = MidiManager.describeEepromRange({ targetType: 'programs', start: 298, count: 5, mode: 'write' });
+        assertEqual(progIntoCombi.label, 'P298 .. C01A', 'Program-to-Combi range formats P298 .. C01A');
+        assertEqual(progIntoCombi.touchesCombiAliases, true, 'Crossing 300 flags COMBI overlap');
+        assertEqual(progIntoCombi.combiFirst, 0, 'First overlapped Combi is C00');
+        assertEqual(progIntoCombi.combiLast, 1, 'Last overlapped Combi is C01');
+
+        const progTrunc = MidiManager.describeEepromRange({ targetType: 'programs', start: 295, count: 300, mode: 'read' });
+        assertEqual(progTrunc.truncated, true, 'Program range past slot 499 flags truncation');
+        assertEqual(progTrunc.effectiveCount, 205, 'Truncates count to remaining 205 hardware slots');
+        assertEqual(progTrunc.label, 'P295 .. C99B', 'Truncated label ends at C99B');
+
+        const combiReadTrunc = MidiManager.describeEepromRange({ targetType: 'combis', start: 98, count: 5, mode: 'read' });
+        assertEqual(combiReadTrunc.truncated, true, 'Combi read past C99 flags truncation');
+        assertEqual(combiReadTrunc.effectiveCount, 2, 'Combi read truncates to C98..C99');
+        assertEqual(combiReadTrunc.label, 'C98 .. C99', 'Combi read label formats C98 .. C99');
+
+        const combiWriteTrunc = MidiManager.describeEepromRange({ targetType: 'combis', start: 99, count: 4, mode: 'write' });
+        assertEqual(combiWriteTrunc.truncated, true, 'Combi write past C99B flags truncation');
+        assertEqual(combiWriteTrunc.effectiveCount, 2, 'Combi write truncates to 2 slots (C99A..C99B)');
+        assertEqual(combiWriteTrunc.label, 'C99A .. C99B', 'Combi write label formats C99A .. C99B');
+
+        const midi = new MidiManager();
+        const storedProgs = new Map();
+        const storedCombis = new Map();
+        for (const [b, p, name] of [[0, 99, 'P099'], [1, 0, 'P100'], [2, 99, 'P299']]) {
+            const prog = new MM2Program();
+            prog.name = name;
+            storedProgs.set(`${b}:${p}`, prog);
+        }
+        for (const [c, nameA, nameB] of [[49, 'C49 A', 'C49 B'], [50, 'C50 A', 'C50 B'], [99, 'C99 A', 'C99 B']]) {
+            const a = new MM2Program(); a.name = nameA;
+            const b = new MM2Program(); b.name = nameB;
+            storedCombis.set(c, {
+                combi: c,
+                common: { combiMode: 2, splitNote: 60, mixA: 64, mixB: 64, tempo: 120, transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0 },
+                partA: a,
+                partB: b
+            });
+        }
+        const sendStatus = (code) => {
+            midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, code, 0xF7]) });
+        };
+        midi.inPort = { id: 'r-in', name: 'MicroMonsta 2' };
+        midi.outPort = {
+            id: 'r-out',
+            name: 'MicroMonsta 2',
+            send: (bytes) => {
+                const cmd = bytes[6];
+                setTimeout(() => {
+                    if (cmd === CMD_READ_EEPROM_PROG) {
+                        const found = storedProgs.get(`${bytes[7]}:${bytes[8]}`);
+                        if (found) {
+                            midi.handleCompleteSysEx(encodeEepromProgramSysEx(found, bytes[7], bytes[8]));
+                            sendStatus(STATUS_OK);
+                        } else {
+                            sendStatus(STATUS_ERROR);
+                        }
+                    } else if (cmd === CMD_EEPROM_PROG) {
+                        const parsed = parseEepromProgramSysEx(bytes);
+                        if (parsed) {
+                            storedProgs.set(`${parsed.bank}:${parsed.program}`, new MM2Program(parsed.rawBytes));
+                            sendStatus(STATUS_OK);
+                        } else {
+                            sendStatus(STATUS_INVALID);
+                        }
+                    } else if (cmd === CMD_READ_EEPROM_COMBI) {
+                        const found = storedCombis.get(bytes[7]);
+                        if (found) {
+                            midi.handleCompleteSysEx(encodeCombiSysEx(found, CMD_EEPROM_COMBI));
+                            sendStatus(STATUS_OK);
+                        } else {
+                            sendStatus(STATUS_ERROR);
+                        }
+                    }
+                }, 2);
+            }
+        };
+        midi.hardwareResponsive = true;
+        midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, { major: 3, minor: 1, patch: 0, label: '3.1.0' });
+
+        // Read Programs across Bank 0 -> Bank 1
+        const progBankOverlap = await midi.readEepromProgramRange({ startProgram: 99, count: 2 });
+        assertEqual(progBankOverlap.items.map(it => new MM2Program(it.rawBytes).name).join(','), 'P099,P100', 'Program read bridges Bank 0 to Bank 1');
+
+        // Read Combis across Bank 3 -> Bank 4 (C49 -> C50)
+        const combiBankOverlap = await midi.readEepromCombiRange({ startCombi: 49, count: 2 });
+        assertEqual(combiBankOverlap.combisRead, 2, 'readEepromCombiRange reads 2 combis across Bank 3 and 4');
+        assertEqual(combiBankOverlap.items.map(it => new MM2Program(it.rawBytes).name).join(','), 'C49 A,C49 B,C50 A,C50 B', 'Combi read preserves A/B order across Bank 3 -> 4');
+
+        // Read Combis truncated at C99
+        const combiTrunc = await midi.readEepromCombiRange({ startCombi: 99, count: 5 });
+        assertEqual(combiTrunc.combisRead, 1, 'readEepromCombiRange truncates at C99');
+        assertEqual(combiTrunc.truncated, 4, 'Reports 4 truncated combis beyond C99');
+
+        // Write Programs truncated at C99B (slot 499) without erroring
+        const wProgs = ['W1', 'W2', 'W3', 'W4'].map(n => { const p = new MM2Program(); p.name = n; return p; });
+        const wrTrunc = await midi.writeEepromProgramRange(wProgs, { startSlot: 498 });
+        assertEqual(wrTrunc.written, 2, 'writeEepromProgramRange truncates writes at slot 499');
+        assertEqual(wrTrunc.truncated, 2, 'writeEepromProgramRange reports 2 truncated patches');
+        assertEqual(wrTrunc.failedAt, null, 'Truncated write finishes cleanly with failedAt = null');
+        assertEqual(storedProgs.get('4:98').name, 'W1', 'Slot 498 (C99A) written to Bank 4 slot 98');
+        assertEqual(storedProgs.get('4:99').name, 'W2', 'Slot 499 (C99B) written to Bank 4 slot 99');
+    });
+
 });

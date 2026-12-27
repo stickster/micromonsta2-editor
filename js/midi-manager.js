@@ -1085,6 +1085,102 @@ class MidiManager {
         return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
     }
 
+    /** Formats a 0..499 EEPROM slot into a user-facing P000..P299 or C00A..C99B label. */
+    static formatEepromSlotLabel(slot = 0) {
+        const clamped = clamp(Math.trunc(slot) || 0, 0, 499);
+        if (clamped < 300) return `P${String(clamped).padStart(3, '0')}`;
+        const combi = Math.floor((clamped - 300) / 2);
+        const part = (clamped - 300) % 2 === 0 ? 'A' : 'B';
+        return `C${String(combi).padStart(2, '0')}${part}`;
+    }
+
+    /**
+     * Resolves a user-facing Program (000..299) or Combi (00..99) EEPROM range,
+     * truncating to actual hardware bounds and flagging Program-to-Combi overlaps.
+     */
+    static describeEepromRange({ targetType = 'programs', start = 0, count = 1, mode = 'read' } = {}) {
+        const requestedCount = Math.max(1, Math.trunc(count) || 1);
+        if (targetType === 'combis') {
+            const startCombi = clamp(Math.trunc(start) || 0, 0, 99);
+            const startSlot = 300 + startCombi * 2;
+            if (mode === 'read') {
+                const maxCombis = 100 - startCombi;
+                const effectiveCount = Math.min(requestedCount, maxCombis);
+                const truncated = requestedCount > maxCombis;
+                const endCombi = startCombi + effectiveCount - 1;
+                const cLabel = (idx) => `C${String(idx).padStart(2, '0')}`;
+                return {
+                    targetType: 'combis',
+                    mode,
+                    startCombi,
+                    endCombi,
+                    startSlot,
+                    endSlot: 300 + endCombi * 2 + 1,
+                    requestedCount,
+                    effectiveCount,
+                    patchCount: effectiveCount * 2,
+                    truncated,
+                    overflow: truncated,
+                    truncatedCount: Math.max(0, requestedCount - effectiveCount),
+                    touchesCombiAliases: false,
+                    combiFirst: startCombi,
+                    combiLast: endCombi,
+                    label: startCombi === endCombi ? cLabel(startCombi) : `${cLabel(startCombi)} .. ${cLabel(endCombi)}`
+                };
+            }
+            const maxSlots = 500 - startSlot;
+            const effectiveCount = Math.min(requestedCount, maxSlots);
+            const truncated = requestedCount > maxSlots;
+            const endSlot = startSlot + effectiveCount - 1;
+            const startLabel = MidiManager.formatEepromSlotLabel(startSlot);
+            const endLabel = MidiManager.formatEepromSlotLabel(endSlot);
+            return {
+                targetType: 'combis',
+                mode,
+                startCombi,
+                startSlot,
+                endSlot,
+                requestedCount,
+                effectiveCount,
+                patchCount: effectiveCount,
+                truncated,
+                overflow: truncated,
+                truncatedCount: Math.max(0, requestedCount - effectiveCount),
+                touchesCombiAliases: false,
+                combiFirst: Math.floor((startSlot - 300) / 2),
+                combiLast: Math.floor((endSlot - 300) / 2),
+                label: startSlot === endSlot ? startLabel : `${startLabel} .. ${endLabel}`
+            };
+        }
+
+        const startSlot = clamp(Math.trunc(start) || 0, 0, 299);
+        const maxSlots = 500 - startSlot;
+        const effectiveCount = Math.min(requestedCount, maxSlots);
+        const truncated = requestedCount > maxSlots;
+        const endSlot = startSlot + effectiveCount - 1;
+        const touchesCombiAliases = endSlot >= 300;
+        const combiFirst = touchesCombiAliases ? Math.floor((Math.max(300, startSlot) - 300) / 2) : null;
+        const combiLast = touchesCombiAliases ? Math.floor((endSlot - 300) / 2) : null;
+        const startLabel = MidiManager.formatEepromSlotLabel(startSlot);
+        const endLabel = MidiManager.formatEepromSlotLabel(endSlot);
+        return {
+            targetType: 'programs',
+            mode,
+            startSlot,
+            endSlot,
+            requestedCount,
+            effectiveCount,
+            patchCount: effectiveCount,
+            truncated,
+            overflow: truncated,
+            truncatedCount: Math.max(0, requestedCount - effectiveCount),
+            touchesCombiAliases,
+            combiFirst,
+            combiLast,
+            label: startSlot === endSlot ? startLabel : `${startLabel} .. ${endLabel}`
+        };
+    }
+
     /**
      * Describes a contiguous EEPROM program destination range (slots 0..499) and flags Bank 3/4 COMBI overlaps.
      */
@@ -1170,16 +1266,42 @@ class MidiManager {
         return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
     }
 
-    /** Reads a sequential range of EEPROM program slots (0x63 for Banks 0-2, 0x64 COMBI parts for Banks 3-4). */
-    async readEepromProgramRange({ startBank = 0, startProgram = 0, count = 1, timeoutMs = 1500, onProgress = null } = {}) {
+    /** Extracts one COMBI A/B part dump formatted for Librarian range imports. */
+    static _extractCombiPartDump(combiObj, absSlot) {
+        const isPartB = ((absSlot - 300) % 2) === 1;
+        const part = combiObj ? (isPartB ? combiObj.partB : combiObj.partA) : null;
+        if (!part || !part.rawBytes) return null;
+        return {
+            cmd: CMD_EEPROM_COMBI,
+            bank: Math.floor(absSlot / 100),
+            program: absSlot % 100,
+            formatId: part.formatId,
+            subVersion: part.subVersion,
+            rawBytes: part.rawBytes
+        };
+    }
+
+    /** Resolves start slot (0..499) from startSlot, legacy startBank+startProgram, or startProgram (0..299). */
+    static _resolveEepromStartSlot({ startSlot = undefined, startBank = undefined, startProgram = 0 } = {}) {
+        if (startSlot !== undefined) return clamp(Math.trunc(startSlot) || 0, 0, 499);
+        if (startBank !== undefined) {
+            return clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
+        }
+        return clamp(Math.trunc(startProgram) || 0, 0, 299);
+    }
+
+    /** Reads a sequential range of EEPROM program slots, bridging internal banks and truncating at hardware bounds. */
+    async readEepromProgramRange({ startBank = undefined, startProgram = 0, startSlot = undefined, count = 1, timeoutMs = 1500, onProgress = null } = {}) {
         const items = [];
-        const startSlot = clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
-        const total = Math.max(0, Math.min(500 - startSlot, Math.trunc(count) || 0));
+        const resolvedStart = MidiManager._resolveEepromStartSlot({ startSlot, startBank, startProgram });
+        const requested = Math.max(0, Math.trunc(count) || 0);
+        const total = Math.max(0, Math.min(500 - resolvedStart, requested));
+        const truncated = Math.max(0, requested - total);
         let cachedCombiIdx = -1;
         let cachedCombiObj = null;
 
         for (let i = 0; i < total; i++) {
-            const abs = startSlot + i;
+            const abs = resolvedStart + i;
             const bank = Math.floor(abs / 100);
             const prog = abs % 100;
             let dump = null;
@@ -1188,53 +1310,76 @@ class MidiManager {
                 dump = await this.readEepromProgram(bank, prog, { timeoutMs });
             } else {
                 const combiIdx = Math.floor((abs - 300) / 2);
-                const isPartB = ((abs - 300) % 2) === 1;
                 if (cachedCombiIdx !== combiIdx || !cachedCombiObj) {
                     cachedCombiIdx = combiIdx;
                     cachedCombiObj = await this.readEepromCombi(combiIdx, { timeoutMs });
                 }
-                const part = cachedCombiObj ? (isPartB ? cachedCombiObj.partB : cachedCombiObj.partA) : null;
-                if (part && part.rawBytes) {
-                    dump = {
-                        cmd: CMD_EEPROM_COMBI,
-                        bank,
-                        program: prog,
-                        formatId: part.formatId,
-                        subVersion: part.subVersion,
-                        rawBytes: part.rawBytes
-                    };
-                }
+                dump = MidiManager._extractCombiPartDump(cachedCombiObj, abs);
             }
 
             if (!dump) {
-                return { items, failedAt: { bank, program: prog, index: i } };
+                return {
+                    items,
+                    truncated,
+                    failedAt: { bank, program: prog, slot: abs, label: MidiManager.formatEepromSlotLabel(abs), index: i }
+                };
             }
             items.push(dump);
             if (onProgress) onProgress(i + 1, total, dump);
         }
-        return { items, failedAt: null };
+        return { items, truncated, failedAt: null };
     }
 
-    /** Writes a list of programs sequentially to EEPROM, waiting for STATUS OK after each slot. */
-    async writeEepromProgramRange(programs, { startBank = 0, startProgram = 0, timeoutMs = 1500, onProgress = null } = {}) {
-        const list = Array.isArray(programs) ? programs : [];
-        const startSlot = clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
-        let written = 0;
-        for (let i = 0; i < list.length; i++) {
-            const abs = startSlot + i;
-            if (abs >= 500) {
-                return { written, failedAt: { index: i, reason: 'END_OF_MEMORY' } };
+    /** Reads a sequential range of EEPROM COMBIs (00..99) via 0x64, returning Part A and B in order. */
+    async readEepromCombiRange({ startCombi = 0, count = 1, timeoutMs = 1500, onProgress = null } = {}) {
+        const items = [];
+        const c0 = clamp(Math.trunc(startCombi) || 0, 0, 99);
+        const requested = Math.max(0, Math.trunc(count) || 0);
+        const totalCombis = Math.max(0, Math.min(100 - c0, requested));
+        const truncated = Math.max(0, requested - totalCombis);
+
+        for (let i = 0; i < totalCombis; i++) {
+            const combiIdx = c0 + i;
+            const combiObj = await this.readEepromCombi(combiIdx, { timeoutMs });
+            const partA = MidiManager._extractCombiPartDump(combiObj, 300 + combiIdx * 2);
+            const partB = MidiManager._extractCombiPartDump(combiObj, 301 + combiIdx * 2);
+            if (!partA || !partB) {
+                return {
+                    items,
+                    combisRead: i,
+                    truncated,
+                    failedAt: { combi: combiIdx, label: `C${String(combiIdx).padStart(2, '0')}`, index: i }
+                };
             }
+            items.push(partA, partB);
+            if (onProgress) onProgress(i + 1, totalCombis, combiObj);
+        }
+        return { items, combisRead: totalCombis, truncated, failedAt: null };
+    }
+
+    /** Writes programs sequentially to EEPROM, handling bank overlaps and truncating at hardware bounds. */
+    async writeEepromProgramRange(programs, { startBank = undefined, startProgram = 0, startSlot = undefined, timeoutMs = 1500, onProgress = null } = {}) {
+        const list = Array.isArray(programs) ? programs : [];
+        const resolvedStart = MidiManager._resolveEepromStartSlot({ startSlot, startBank, startProgram });
+        const total = Math.max(0, Math.min(list.length, 500 - resolvedStart));
+        const truncated = Math.max(0, list.length - total);
+        let written = 0;
+        for (let i = 0; i < total; i++) {
+            const abs = resolvedStart + i;
             const bank = Math.floor(abs / 100);
             const prog = abs % 100;
             const status = await this.writeEepromProgram(list[i], bank, prog, { timeoutMs });
             if (!status || !status.ok) {
-                return { written, failedAt: { bank, program: prog, index: i, status } };
+                return {
+                    written,
+                    truncated,
+                    failedAt: { bank, program: prog, slot: abs, label: MidiManager.formatEepromSlotLabel(abs), index: i, status }
+                };
             }
             written++;
-            if (onProgress) onProgress(written, list.length, { bank, program: prog });
+            if (onProgress) onProgress(written, total, { bank, program: prog, slot: abs });
         }
-        return { written, failedAt: null };
+        return { written, truncated, failedAt: null };
     }
 
     /**

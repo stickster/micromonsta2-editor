@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **MIDI:** Add hardware-bounded Program (`000`–`299`) and Combi (`00`–`99`) EEPROM range helpers.
+
 ### Changed
 - **Librarian:** Neutralize Manage Duplicates button color and move .syx import/export to toolbar end.
 - **UI:** Remove horizontal divider lines below panel headers.
