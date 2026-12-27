@@ -14,11 +14,11 @@
 
 ### Running from the website
 
-[https://stickster.github.io/micromonsta2-editor](https://stickster.github.io/micromonsta2-editor)
+[https://monstamate.com](https://monstamate.com)
 
-- [Beginner Guide](https://stickster.github.io/micromonsta2-editor/guide.html)
-- [Editor Comparison](https://stickster.github.io/micromonsta2-editor/compare.html)
-- [FAQ and Troubleshooting](https://stickster.github.io/micromonsta2-editor/faq.html)
+- [Beginner Guide](https://monstamate.com/guide.html)
+- [Editor Comparison](https://monstamate.com/compare.html)
+- [FAQ and Troubleshooting](https://monstamate.com/faq.html)
 
 This page runs on your system only. No data is shared or sent to me or GitHub. Feel free to bookmark and use it anytime, without using GitHub. Instructions below only matter if you want to tinker with the code yourself.
 

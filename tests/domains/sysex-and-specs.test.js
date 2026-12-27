@@ -146,8 +146,13 @@ MM2TestRunner.register('SysEx, Specs & Firmware Compatibility', async ({ assert,
             if (ldMatch) {
                 const ldData = JSON.parse(ldMatch[1]);
                 assertEqual(ldData.name, 'MonstaMate', 'JSON-LD structured data uses MonstaMate brand name');
+                assertEqual(ldData.url, 'https://monstamate.com/', 'JSON-LD url uses monstamate.com');
                 assertEqual(ldData.softwareVersion, App.VERSION, 'JSON-LD softwareVersion matches APP_VERSION');
             }
+            assert(
+                globalThis.INDEX_HTML.includes('<link rel="canonical" href="https://monstamate.com/">'),
+                'index.html canonical link uses monstamate.com'
+            );
             const repoUrl = 'https://github.com/stickster/micromonsta2-editor';
             for (const badgeId of ['header-github-link', 'settings-app-version']) {
                 const match = globalThis.INDEX_HTML.match(new RegExp(`<a\\b[^>]*id="${badgeId}"[^>]*>`, 'i'));
