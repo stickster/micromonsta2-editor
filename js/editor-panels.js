@@ -97,14 +97,24 @@ class EditorPanelBuilder {
     }
 
     _wireSlotCopy(badge, container, sectionType, index, timbre, onChange, refreshFn, label) {
+        const handleDrop = (srcIdx, dstIdx) => {
+            container.classList.remove('slot-drop-hover');
+            this.app._clearDropTip(container);
+            refreshFn();
+            this.app.showNotification(`Copied ${label} ${srcIdx} to ${label} ${dstIdx}`, 'success');
+        };
         this.app.wireSectionDragSource(badge, sectionType, index, { containerEl: container });
         this.app.wireSectionDropTarget(container, sectionType, index, timbre, onChange, {
             hoverClass: 'slot-drop-hover',
-            onDrop: (srcIdx, dstIdx) => {
-                refreshFn();
-                this.app.showNotification(`Copied ${label} ${srcIdx} to ${label} ${dstIdx}`, 'success');
-            }
+            onDrop: handleDrop
         });
+        if (badge && badge !== container) {
+            this.app.wireSectionDropTarget(badge, sectionType, index, timbre, onChange, {
+                hoverClass: 'tab-drop-hover',
+                stopLeavePropagation: false,
+                onDrop: handleDrop
+            });
+        }
     }
 
     _createTabbedSectionCard({

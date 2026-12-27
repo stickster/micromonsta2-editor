@@ -950,6 +950,72 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX6_SRC'), 20, 'Drop on LFO 2 speed sets MTX6_SRC to LFO1 (20)');
             assertEqual(lfoDstApp.activeTimbre.getValue('MTX6_DST'), 37, 'Drop on LFO 2 speed sets MTX6_DST to LFO 2 (37)');
 
+            // 4b. Dragging LFO 1 onto LFO 2 badge highlights LFO 2 badge with tab-drop-hover and copies LFO
+            lfoDstApp.activeTimbre.setValue('LFO1_WAVE', 6);
+            lfoDstApp.activeTimbre.setValue('LFO2_WAVE', 0);
+            lfoBadges[0].dispatchEvent(makeLfoDragEvent('dragstart', { _store: lfo1ToLfo2Store }));
+            lfoBadges[0].dispatchEvent(makeLfoDragEvent('dragover', { _store: lfo1ToLfo2Store }));
+            assert(!lfoBadges[0].classList.contains('tab-drop-hover'), 'Self dragover on LFO 1 badge does not add tab-drop-hover');
+            lfo2Card.dispatchEvent(makeLfoDragEvent('dragover', { _store: lfo1ToLfo2Store }));
+            assert(lfo2Card.classList.contains('slot-drop-hover'), 'Dragover on LFO 2 card sets slot-drop-hover');
+            lfoBadges[1].dispatchEvent(makeLfoDragEvent('dragover', { _store: lfo1ToLfo2Store }));
+            assert(lfoBadges[1].classList.contains('tab-drop-hover'), 'Dragover on LFO 2 badge adds tab-drop-hover');
+            lfoBadges[1].dispatchEvent(makeLfoDragEvent('drop', { _store: lfo1ToLfo2Store }));
+            assert(!lfoBadges[1].classList.contains('tab-drop-hover'), 'Drop on LFO 2 badge clears tab-drop-hover');
+            assert(!lfo2Card.classList.contains('slot-drop-hover'), 'Drop on LFO 2 badge clears parent card slot-drop-hover');
+            assertEqual(lfoDstApp.activeTimbre.getValue('LFO2_WAVE'), 6, 'Drop on LFO 2 badge copies LFO1_WAVE to LFO2_WAVE');
+            lfoBadges[0].dispatchEvent(makeLfoDragEvent('dragend'));
+
+            // Cross-type dragover (Env 2 -> LFO 2 badge) does not add tab-drop-hover
+            const crossEnvStore = {};
+            envTabs[1].dispatchEvent(makeLfoDragEvent('dragstart', { _store: crossEnvStore }));
+            lfoBadges[1].dispatchEvent(makeLfoDragEvent('dragover', { _store: crossEnvStore }));
+            assert(!lfoBadges[1].classList.contains('tab-drop-hover'), 'Cross-type dragover on LFO 2 badge does not add tab-drop-hover');
+            envTabs[1].dispatchEvent(makeLfoDragEvent('dragend'));
+
+            // 4c. Mult 1 -> Mult 2 badge and Mod Matrix Slot 1 -> Slot 2 badge behave identically
+            lfoDstApp.activeTimbre.setValue('MULT_A1', 15);
+            lfoDstApp.activeTimbre.setValue('MULT_A2', 0);
+            const mult1To2Store = {};
+            const mult2Box = modGrid.querySelectorAll('.math-sub-panel').find(p => String(p.getAttribute('data-mult')) === '2');
+            multBadges[0].dispatchEvent(makeLfoDragEvent('dragstart', { _store: mult1To2Store }));
+            mult2Box.dispatchEvent(makeLfoDragEvent('dragover', { _store: mult1To2Store }));
+            assert(mult2Box.classList.contains('slot-drop-hover'), 'Dragover on Mult 2 panel sets slot-drop-hover');
+            multBadges[1].dispatchEvent(makeLfoDragEvent('dragover', { _store: mult1To2Store }));
+            assert(multBadges[1].classList.contains('tab-drop-hover'), 'Dragover on Mult 2 badge adds tab-drop-hover');
+            multBadges[1].dispatchEvent(makeLfoDragEvent('drop', { _store: mult1To2Store }));
+            assert(!multBadges[1].classList.contains('tab-drop-hover'), 'Drop on Mult 2 badge clears tab-drop-hover');
+            assert(!mult2Box.classList.contains('slot-drop-hover'), 'Drop on Mult 2 badge clears parent panel slot-drop-hover');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MULT_A2'), 15, 'Drop on Mult 2 badge copies MULT_A1 to MULT_A2');
+            multBadges[0].dispatchEvent(makeLfoDragEvent('dragend'));
+
+            const mtxBadges = modGrid.querySelectorAll('.matrix-slot-badge');
+            const mtxRow2 = modGrid.querySelectorAll('.matrix-slot-row').find(r => String(r.getAttribute('data-slot')) === '2');
+            assertEqual(mtxBadges.length, 12, 'Renders 12 mod matrix slot badges');
+            lfoDstApp.activeTimbre.setValue('MTX1_SRC', 21);
+            lfoDstApp.activeTimbre.setValue('MTX2_SRC', 0);
+            const mtx1To2Store = {};
+            mtxBadges[0].dispatchEvent(makeLfoDragEvent('dragstart', { _store: mtx1To2Store }));
+            mtxRow2.dispatchEvent(makeLfoDragEvent('dragover', { _store: mtx1To2Store }));
+            assert(mtxRow2.classList.contains('slot-drop-hover'), 'Dragover on Mod Matrix slot 2 row sets slot-drop-hover');
+            mtxBadges[1].dispatchEvent(makeLfoDragEvent('dragover', { _store: mtx1To2Store }));
+            assert(mtxBadges[1].classList.contains('tab-drop-hover'), 'Dragover on Mod Matrix slot 2 badge adds tab-drop-hover');
+            mtxBadges[1].dispatchEvent(makeLfoDragEvent('drop', { _store: mtx1To2Store }));
+            assert(!mtxBadges[1].classList.contains('tab-drop-hover'), 'Drop on Mod Matrix slot 2 badge clears tab-drop-hover');
+            assert(!mtxRow2.classList.contains('slot-drop-hover'), 'Drop on Mod Matrix slot 2 badge clears parent row slot-drop-hover');
+            assertEqual(lfoDstApp.activeTimbre.getValue('MTX2_SRC'), 21, 'Drop on Mod Matrix slot 2 badge copies MTX1_SRC to MTX2_SRC');
+            mtxBadges[0].dispatchEvent(makeLfoDragEvent('dragend'));
+
+            if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+                const badgeDropStyleMatch = globalThis.STYLE_CSS.match(/\.lfo-sub-card\.slot-drop-hover\s+\.lfo-badge,\s*\.lfo-badge\.tab-drop-hover,\s*\.matrix-slot-row\.slot-drop-hover\s+\.matrix-slot-badge,\s*\.matrix-slot-badge\.tab-drop-hover,\s*\.math-sub-panel\.slot-drop-hover\s+\.mult-badge,\s*\.mult-badge\.tab-drop-hover\s*\{([^}]*)\}/);
+                assert(
+                    !!badgeDropStyleMatch &&
+                    /background:\s*var\(--accent-amber\)/.test(badgeDropStyleMatch[1]) &&
+                    /outline:\s*2px dashed #fff/.test(badgeDropStyleMatch[1]),
+                    'LFO, Mod Matrix, and Mult badge drop highlights match Osc and Env tab-drop-hover style'
+                );
+            }
+
             // 5. When all 12 mod matrix slots are occupied, dragover/drop does nothing
             for (let m = 1; m <= 12; m++) {
                 lfoDstApp.activeTimbre.setValue(`MTX${m}_SRC`, 1);

@@ -2572,7 +2572,7 @@ class App {
     /**
      * Configures an element as a drop target for copying a matching section's parameters.
      */
-    wireSectionDropTarget(targetEl, sectionType, targetIndex, timbre, onChange, { hoverClass = 'slot-drop-hover', onDrop } = {}) {
+    wireSectionDropTarget(targetEl, sectionType, targetIndex, timbre, onChange, { hoverClass = 'slot-drop-hover', stopLeavePropagation = true, onDrop } = {}) {
         const resolveTargetIndex = () => (typeof targetIndex === 'function' ? targetIndex() : targetIndex);
         const SECTION_TIP_LABELS = {
             osc: 'OSC',
@@ -2584,7 +2584,7 @@ class App {
 
         this._bindDragTarget(targetEl, {
             hoverClass,
-            stopLeavePropagation: true,
+            stopLeavePropagation,
             onDragOver: (e) => {
                 const active = this._activeDragSection;
                 const dstIdx = resolveTargetIndex();

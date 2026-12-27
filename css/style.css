@@ -713,6 +713,11 @@ main.app-main {
     opacity: 0.85;
 }
 
+.matrix-slot-row.slot-drop-hover,
+.matrix-slot-row:has(.tab-drop-hover) {
+    opacity: 1;
+}
+
 .matrix-slot-row.slot-drop-hover {
     border-color: var(--accent-cyan);
     background: rgba(0, 210, 255, 0.08);
@@ -4791,6 +4796,18 @@ body.part-b-active .mult-badge:hover,
 body.part-b-active .matrix-slot-badge:hover {
     color: var(--accent-orange);
     border-color: var(--accent-orange);
+}
+
+.lfo-sub-card.slot-drop-hover .lfo-badge,
+.lfo-badge.tab-drop-hover,
+.matrix-slot-row.slot-drop-hover .matrix-slot-badge,
+.matrix-slot-badge.tab-drop-hover,
+.math-sub-panel.slot-drop-hover .mult-badge,
+.mult-badge.tab-drop-hover {
+    background: var(--accent-amber);
+    color: #000;
+    border-color: var(--accent-amber);
+    outline: 2px dashed #fff;
 }
 
 body.part-b-active .btn-param-toggle.active {
