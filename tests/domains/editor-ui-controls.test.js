@@ -943,16 +943,17 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             const octUpBtn = modKbd.querySelector('#oct-up');
             const octDisplay = modKbd.querySelector('#oct-display');
             assert(octDownBtn !== null && octUpBtn !== null && octDisplay !== null, 'Octave buttons and display exist');
+            assertEqual(octDisplay.textContent, 'Oct 0', 'Default octave indicator displays Oct 0');
 
             assertEqual(dispatchWinKey('keydown', { code: 'KeyZ' }), true, 'Unmodified KeyZ is handled by QWERTY keyboard');
             assertEqual(modKbd.getCurrentOctave(), 2, 'KeyZ decrements octave from 3 to 2');
-            assertEqual(octDisplay.textContent, 'Oct 2', 'Octave display updates to Oct 2');
+            assertEqual(octDisplay.textContent, 'Oct -1', 'Octave display updates to Oct -1');
             assert(octDownBtn.classList.contains('oct-flash'), 'KeyZ adds oct-flash class to Oct - button');
             assert(!octUpBtn.classList.contains('oct-flash'), 'KeyZ does not flash Oct + button');
 
             assertEqual(dispatchWinKey('keydown', { code: 'KeyX' }), true, 'Unmodified KeyX is handled by QWERTY keyboard');
             assertEqual(modKbd.getCurrentOctave(), 3, 'KeyX increments octave from 2 to 3');
-            assertEqual(octDisplay.textContent, 'Oct 3', 'Octave display updates to Oct 3');
+            assertEqual(octDisplay.textContent, 'Oct 0', 'Octave display updates to Oct 0');
             assert(octUpBtn.classList.contains('oct-flash'), 'KeyX adds oct-flash class to Oct + button');
 
             await new Promise(r => setTimeout(r, 180));
@@ -961,8 +962,10 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
 
             for (let i = 0; i < 10; i++) dispatchWinKey('keydown', { code: 'KeyZ' });
             assertEqual(modKbd.getCurrentOctave(), 0, 'Repeated KeyZ clamps octave at 0');
+            assertEqual(octDisplay.textContent, 'Oct -3', 'Clamped minimum octave displays Oct -3');
             for (let i = 0; i < 10; i++) dispatchWinKey('keydown', { code: 'KeyX' });
             assertEqual(modKbd.getCurrentOctave(), 7, 'Repeated KeyX clamps octave at 7');
+            assertEqual(octDisplay.textContent, 'Oct +4', 'Clamped maximum octave displays Oct +4');
             assert(octUpBtn.classList.contains('oct-flash'), 'Oct + button still flashes on clamp press');
 
             const panicBtnMod = modKbd.querySelector('#kbd-panic');

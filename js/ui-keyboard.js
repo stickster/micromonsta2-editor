@@ -619,6 +619,13 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
     };
 }
 
+const DEFAULT_AUDITION_OCTAVE = 3;
+
+function formatOctaveIndicator(oct) {
+    const shift = oct - DEFAULT_AUDITION_OCTAVE;
+    return shift > 0 ? `Oct +${shift}` : `Oct ${shift}`;
+}
+
 /**
  * Creates an interactive audition keyboard (Mouse, Touch, and Computer Keyboard QWERTY input)
  */
@@ -626,7 +633,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     const container = document.createElement('div');
     container.className = 'audition-bar';
 
-    let currentOctave = 3;
+    let currentOctave = DEFAULT_AUDITION_OCTAVE;
     let scaleDegreeMode = (options && options.scaleDegreeMode !== undefined) ? !!options.scaleDegreeMode : true;
     let keymapVisible = !!(options && options.keymapVisible);
     const onKeymapChange = (options && typeof options.onKeymapChange === 'function') ? options.onKeymapChange : null;
@@ -635,7 +642,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     controls.innerHTML = `
         <div class="audition-octave">
             <button class="btn btn-sm" id="oct-down" title="Octave Down (Z key)">Oct -</button>
-            <span class="octave-label" id="oct-display">Oct 3</span>
+            <span class="octave-label" id="oct-display">${formatOctaveIndicator(currentOctave)}</span>
             <button class="btn btn-sm" id="oct-up" title="Octave Up (X key)">Oct +</button>
             <button class="btn btn-sm btn-subtle" id="kbd-latch" title="Hold / Latch Audition Notes (Spacebar or L key)">Latch</button>
         </div>
@@ -846,7 +853,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
     container.updateKeymapLabels = updateKeymapLabels;
     container.setOctave = (oct) => {
         currentOctave = Math.max(0, Math.min(7, oct));
-        if (octDisplay) octDisplay.textContent = `Oct ${currentOctave}`;
+        if (octDisplay) octDisplay.textContent = formatOctaveIndicator(currentOctave);
         updateKeyboardHighlights();
     };
     container.setActivePart = (slot) => {

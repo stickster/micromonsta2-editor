@@ -2717,7 +2717,8 @@ footer.audition-footer {
     font-family: var(--font-mono);
     color: var(--accent-cyan);
     font-weight: 700;
-    width: 44px;
+    width: 54px;
+    white-space: nowrap;
     text-align: center;
 }
 
