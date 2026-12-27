@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Center audition keyboard octave indicator at `Oct 0` instead of `Oct 3`.
 
 ### Fixed
+- **Editor:** Keep Editor unchanged and mark Modified on HW patch change without Live Sync.
 - **Librarian:** Stop injecting hardware panel patch changes into the active bank.
 - **UI:** Highlight LFO, Mod Matrix, and Mult badges on slot drag-and-drop.
 - **MIDI:** Keep Live Sync disabled when dismissing activation dialog with Esc.

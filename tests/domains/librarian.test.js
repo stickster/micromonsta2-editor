@@ -118,12 +118,13 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         const panelProg = new MM2Program();
         panelProg.name = 'HW_DIAL';
         panelProg.setValue('FILTER_FREQ', 142);
+        app.midi.liveSync = true;
         app.midi.emit('panel-state-received', {
             isNotification: true,
             systemMode: SYSTEM_MODE_MONOTIMBRAL,
             partA: { bank: 0, program: 4, rawBytes: panelProg.rawData }
         });
-        assertEqual(app.timbreA.name, 'HW_DIAL', '0x19 panel notification updates editor buffer while on Librarian');
+        assertEqual(app.timbreA.name, 'HW_DIAL', '0x19 panel notification updates editor buffer with Live Sync ON');
         assertEqual(secondBank.length, 1, '0x19 hardware patch change does not inject a patch into active bank');
         assertEqual(testBank.length, 1, '0x19 hardware patch change leaves other banks untouched');
 

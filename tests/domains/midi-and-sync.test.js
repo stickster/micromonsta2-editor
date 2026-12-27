@@ -2639,6 +2639,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         const btnPartA = document.createElement('button');
         const btnPartB = document.createElement('button');
         const syncDialog = document.createElement('dialog');
+        syncDialog.open = false;
         syncDialog.showModal = function() { this.open = true; };
         syncDialog.close = function(val) {
             this.open = false;
@@ -2787,7 +2788,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             assertEqual(sent04 && sent04[8], 2, '0x04 push preserves Part A bank');
             assertEqual(sent04 && sent04[9], 18, '0x04 push preserves Part A program');
 
-            // 4. Unsolicited 0x19 auto-applies when editor is clean, and prompts when dirty + Live Sync OFF
+            // 4. Unsolicited 0x19 keeps editor unchanged and marks modified (no modal) when Live Sync is OFF, and auto-applies when Live Sync is ON
             const panelProgA = new MM2Program();
             panelProgA.name = 'PANEL A';
             const make19Mono = (prog, bank, pnum) => {
@@ -2799,26 +2800,32 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                 m[SYSEX_ACTIVE_MONO_LEN - 1] = SYSEX_END;
                 return m;
             };
+            const prevNameBefore19 = app.timbreA.name;
             app.midi.liveSync = false;
             app.midi.onMidiMessage({ data: make19Mono(panelProgA, 0, 9) });
             await wait(10);
-            assertEqual(app.synthTimbralMode, 'monotimbral', '0x19 auto-updates mode when clean');
-            assertEqual(app.timbreA.name, 'PANEL A', '0x19 auto-loads clean Part A');
-            assertEqual(app.timbreA.hardwareProgram, 9, '0x19 updates hardware save address');
+            assertEqual(app.timbreA.name, prevNameBefore19, '0x19 does not overwrite clean editor when Live Sync is OFF');
+            assertEqual(app.syncStatus, 'modified', '0x19 marks editor out-of-sync (modified) when Live Sync is OFF');
+            assertEqual(syncDialog.open, false, '0x19 does not open a modal dialog when Live Sync is OFF');
 
-            // Make editor dirty with Live Sync OFF -> 0x19 marks modified and prompts instead of clobbering
+            // Make editor dirty with Live Sync OFF -> 0x19 also leaves editor untouched without modal
             app.timbreA.setValue('OSC1_SHAPE', 77);
             const panelProgA2 = new MM2Program();
             panelProgA2.name = 'PANEL A2';
-            const promptPromise = app.midi.onMidiMessage({ data: make19Mono(panelProgA2, 1, 5) });
+            app.midi.onMidiMessage({ data: make19Mono(panelProgA2, 1, 5) });
             await wait(15);
-            assertEqual(app.timbreA.name, 'PANEL A', '0x19 does not overwrite unsaved editor edits when Live Sync is OFF');
-            assertEqual(app.syncStatus, 'modified', '0x19 marks editor out-of-sync when dirty');
-            assertEqual(syncDialog.open, true, '0x19 opens conflict prompt when dirty');
-            syncDialog.close('fetch');
-            await wait(15);
-            assertEqual(app.timbreA.name, 'PANEL A2', 'Confirming Fetch in 0x19 conflict prompt applies hardware snapshot');
-            void promptPromise;
+            assertEqual(app.timbreA.name, prevNameBefore19, '0x19 does not overwrite unsaved editor edits when Live Sync is OFF');
+            assertEqual(app.syncStatus, 'modified', '0x19 keeps syncStatus modified when Live Sync is OFF');
+            assertEqual(syncDialog.open, false, '0x19 does not open conflict prompt when Live Sync is OFF');
+
+            // With Live Sync ON -> 0x19 auto-applies hardware snapshot
+            app.midi.liveSync = true;
+            app.midi.onMidiMessage({ data: make19Mono(panelProgA, 0, 9) });
+            await wait(10);
+            assertEqual(app.synthTimbralMode, 'monotimbral', '0x19 auto-updates mode when Live Sync is ON');
+            assertEqual(app.timbreA.name, 'PANEL A', '0x19 auto-loads Part A when Live Sync is ON');
+            assertEqual(app.timbreA.hardwareProgram, 9, '0x19 updates hardware save address when Live Sync is ON');
+            app.midi.liveSync = false;
         } finally {
             for (const [id] of regIds) document.registerMockElement(id, null);
         }

@@ -971,65 +971,35 @@ class App {
         return false;
     }
 
-    async _handlePanelStateNotification(activeRam) {
+    _handlePanelStateNotification(activeRam) {
         if (!activeRam || this.isFollowerTab || this.isUnsupportedFirmware) return;
         if (!activeRam.isNotification && this.syncStatus === 'fetching') return;
         if (!this._activeRamDiffersFromEditor(activeRam)) return;
 
-        const modeName = this._modeNameFromSystemMode(activeRam.systemMode);
-        const partAClean = !this.isPartDirty(0);
-        const partBClean = activeRam.systemMode === SYSTEM_MODE_MONOTIMBRAL || !this.isPartDirty(1);
-        const canAutoApply = !!(this.midi && this.midi.liveSync) || (partAClean && partBClean);
-
-        const applySnapshot = () => {
-            this.resetAuditionLatch();
-            if (activeRam.systemMode === SYSTEM_MODE_COMBI && activeRam.combi) {
-                this._applyCombiObject(activeRam.combi);
-                this.updateConnectionStatus();
-                this.showNotification(`Hardware updated: COMBI C${String(activeRam.combi.combi).padStart(2, '0')}`, 'info');
-                return;
-            }
-            if (this.synthTimbralMode !== modeName) {
-                this.setTimbralMode(modeName);
-            }
-            const loadedA = this._applyActiveRamPart(0, activeRam.partA, 'Hardware Panel');
-            if (activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
-                this._applyActiveRamPart(1, activeRam.partB, 'Hardware Panel');
-            }
+        if (!activeRam.forceApply && !(this.midi && this.midi.liveSync)) {
+            this.updateSyncStatus('modified');
             this.updateConnectionStatus();
-            if (loadedA) {
-                this.showNotification(`Hardware updated: "${loadedA.name}"`, 'info');
-            }
-        };
-
-        if (canAutoApply) {
-            applySnapshot();
             return;
         }
 
-        this.updateSyncStatus('modified');
+        const modeName = this._modeNameFromSystemMode(activeRam.systemMode);
+        this.resetAuditionLatch();
+        if (activeRam.systemMode === SYSTEM_MODE_COMBI && activeRam.combi) {
+            this._applyCombiObject(activeRam.combi);
+            this.updateConnectionStatus();
+            this.showNotification(`Hardware updated: COMBI C${String(activeRam.combi.combi).padStart(2, '0')}`, 'info');
+            return;
+        }
+        if (this.synthTimbralMode !== modeName) {
+            this.setTimbralMode(modeName);
+        }
+        const loadedA = this._applyActiveRamPart(0, activeRam.partA, 'Hardware Panel');
+        if (activeRam.systemMode !== SYSTEM_MODE_MONOTIMBRAL && activeRam.partB) {
+            this._applyActiveRamPart(1, activeRam.partB, 'Hardware Panel');
+        }
         this.updateConnectionStatus();
-        if (this._isPromptingSync || typeof document === 'undefined') return;
-        this._isPromptingSync = true;
-        try {
-            const incomingName = new MM2Program(activeRam.partA.rawBytes).name;
-            const choice = await this.promptSyncAction({
-                title: 'Hardware Panel State Changed',
-                description: `The MicroMonsta 2 front panel changed (${incomingName}), while you have unsaved edits in the editor.`,
-                fetchDetail: 'Load the hardware panel state into the editor (overwrites unsaved edits).',
-                pushDetail: 'Transmit current editor parameters back to the MicroMonsta 2.',
-                ignoreLabel: 'Keep Editor',
-                requireVerified: false
-            });
-            if (choice === 'fetch') {
-                applySnapshot();
-            } else if (choice === 'push') {
-                this.pushAllPartsToHardware();
-            }
-        } finally {
-            setTimeout(() => {
-                this._isPromptingSync = false;
-            }, 300);
+        if (loadedA) {
+            this.showNotification(`Hardware updated: "${loadedA.name}"`, 'info');
         }
     }
 
@@ -3914,7 +3884,7 @@ class App {
                 if (ok && def.nrpn === 2048 && this._canUseV31SysEx()) {
                     const activeRam = await this.midi.queryActiveRamState(800);
                     if (activeRam) {
-                        this._handlePanelStateNotification({ ...activeRam, isNotification: true });
+                        this._handlePanelStateNotification({ ...activeRam, isNotification: true, forceApply: true });
                     }
                 }
             };
