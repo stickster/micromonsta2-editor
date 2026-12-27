@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **UI:** Remove horizontal divider lines below panel headers.
 - **UI:** Center audition keyboard octave indicator at `Oct 0` instead of `Oct 3`.
+
+### Fixed
+- **MIDI:** Keep Live Sync disabled when dismissing activation dialog with Esc.
 - **UI:** Enlarge app header brand title, color "Mate" orange, and add left logo.
 
 ---

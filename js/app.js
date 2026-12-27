@@ -2985,9 +2985,6 @@ class App {
                     } else {
                         this._setLiveSyncState(false, { broadcast: false });
                     }
-                } else if (choice === null) {
-                    this._setLiveSyncState(true);
-                    this.updateSyncStatus(this.syncIdleStatus);
                 } else {
                     this._setLiveSyncState(false, { broadcast: false });
                 }

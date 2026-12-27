@@ -727,6 +727,11 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         await btnLiveSync.onclick();
         assertEqual(syncMidi.liveSync, false, 'Live sync ignore keeps liveSync disabled');
 
+        // Dismissing (e.g. Esc -> null) also keeps liveSync disabled
+        nextChoice = null;
+        await btnLiveSync.onclick();
+        assertEqual(syncMidi.liveSync, false, 'Live sync cancel/Esc keeps liveSync disabled');
+
         // Fetch defers enabling liveSync until program-received completes
         nextChoice = 'fetch';
         await btnLiveSync.onclick();
@@ -1357,6 +1362,19 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         await btnLive.onclick();
         assertEqual(modalShownCount, 1, 'Live Sync activation shows dialog when HW and editor differ');
         assertEqual(peekApp.midi.liveSync, false, 'Live Sync remains disabled when mismatch dialog is ignored');
+
+        // Pressing Esc on dialog closes with empty returnValue -> keeps Live Sync disabled
+        const origShowModal = peekSyncDialog.showModal;
+        peekSyncDialog.showModal = () => {
+            modalShownCount++;
+            peekSyncDialog.returnValue = '';
+            if (peekSyncDialog._listeners.close) peekSyncDialog._listeners.close();
+        };
+        await btnLive.onclick();
+        assertEqual(modalShownCount, 2, 'Live Sync activation re-opens mismatch dialog');
+        assertEqual(peekApp.midi.liveSync, false, 'Live Sync remains disabled when mismatch dialog is dismissed with Esc');
+        peekSyncDialog.showModal = origShowModal;
+        modalShownCount = 1;
 
         // 4. Reconnect skips dialog when HW and editor match (monotimbral)
         modalShownCount = 0;
