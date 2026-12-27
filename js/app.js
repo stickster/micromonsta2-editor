@@ -916,9 +916,6 @@ class App {
             timbre.setHardwareAddress(prog.hardwareBank, prog.hardwareProgram);
         }
         this._setOriginalSnapshot(slot);
-        if (this.currentView === 'librarian' && this.librarian) {
-            this.librarian.handleIncomingProgram(prog);
-        }
         return prog;
     }
 

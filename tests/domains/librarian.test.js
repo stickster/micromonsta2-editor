@@ -114,6 +114,19 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
         assertEqual(secondBank.length, 1, 'Dump follows the newly selected bank');
         assertEqual(testBank.length, 1, 'Previously selected bank is untouched');
 
+        // 6. Unsolicited 0x19 hardware panel patch changes in Librarian view must NOT inject patches into bank
+        const panelProg = new MM2Program();
+        panelProg.name = 'HW_DIAL';
+        panelProg.setValue('FILTER_FREQ', 142);
+        app.midi.emit('panel-state-received', {
+            isNotification: true,
+            systemMode: SYSTEM_MODE_MONOTIMBRAL,
+            partA: { bank: 0, program: 4, rawBytes: panelProg.rawData }
+        });
+        assertEqual(app.timbreA.name, 'HW_DIAL', '0x19 panel notification updates editor buffer while on Librarian');
+        assertEqual(secondBank.length, 1, '0x19 hardware patch change does not inject a patch into active bank');
+        assertEqual(testBank.length, 1, '0x19 hardware patch change leaves other banks untouched');
+
         // 5. clearBank deletes every patch in the target bank only
         const otherBank = new MM2Bank('Other Bank', 1);
         otherBank.addProgram(new MM2Program());
