@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.11.2] - 2026-12-27
+
 ### Changed
 - **SEO:** Update canonical, metadata, sitemap, and README URLs to `https://monstamate.com/`.
 - **Docs:** Split Comparison chart into single-feature rows and clarify Summary.
