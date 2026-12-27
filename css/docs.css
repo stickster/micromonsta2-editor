@@ -411,7 +411,7 @@ code {
     .compare-table {
         --label-2: "MonstaMate";
         --label-3: "MonstaGuru";
-        --label-4: "Hardware Front Panel";
+        --label-4: "AudioThingies Web Editor";
     }
 
     .compare-table td:nth-child(2)::before {
