@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **UI:** Center audition keyboard octave indicator at `Oct 0` instead of `Oct 3`.
 
 ### Fixed
+- **Librarian:** Read Bank 3 and 4 COMBI A/B parts via `0x64` in order.
 - **Editor:** Clear modified parameter highlights after Fetch or Push operations.
 - **Editor:** Keep Editor unchanged and mark Modified on HW patch change without Live Sync.
 - **Librarian:** Stop injecting hardware panel patch changes into the active bank.

@@ -1253,15 +1253,34 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             const eepromProgs = new Map();
             const p0 = new MM2Program(); p0.name = 'EEP 000';
             const p1 = new MM2Program(); p1.name = 'EEP 001';
+            const p299 = new MM2Program(); p299.name = 'EEP 299';
             eepromProgs.set('0:0', p0);
             eepromProgs.set('0:1', p1);
+            eepromProgs.set('2:99', p299);
+            // Simulate hardware quirk where 0x63 on Bank 3/4 returns INIT while 0x64 returns real COMBI A/B parts
+            eepromProgs.set('3:0', new MM2Program());
+            eepromProgs.set('3:1', new MM2Program());
+            eepromProgs.set('3:2', new MM2Program());
+            eepromProgs.set('3:3', new MM2Program());
+            eepromProgs.set('4:0', new MM2Program());
+            eepromProgs.set('4:1', new MM2Program());
 
             const combis = new Map();
+            const c0A = new MM2Program(); c0A.name = 'C00 A';
+            const c0B = new MM2Program(); c0B.name = 'C00 B';
+            const c1A = new MM2Program(); c1A.name = 'C01 A';
+            const c1B = new MM2Program(); c1B.name = 'C01 B';
+            const c50A = new MM2Program(); c50A.name = 'C50 A';
+            const c50B = new MM2Program(); c50B.name = 'C50 B';
             const cpA = new MM2Program(); cpA.name = 'CEEP A';
             const cpB = new MM2Program(); cpB.name = 'CEEP B';
+            const baseCommon = { combiMode: 2, splitNote: 60, mixA: 64, mixB: 64, tempo: 120, transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0 };
+            combis.set(0, { combi: 0, common: baseCommon, partA: c0A, partB: c0B });
+            combis.set(1, { combi: 1, common: baseCommon, partA: c1A, partB: c1B });
+            combis.set(50, { combi: 50, common: baseCommon, partA: c50A, partB: c50B });
             combis.set(12, {
                 combi: 12,
-                common: { combiMode: 2, splitNote: 60, mixA: 64, mixB: 64, tempo: 120, transposeA: 64, transposeB: 64, pbAssign: 0, mwAssign: 0, atAssign: 0, susAssign: 0 },
+                common: baseCommon,
                 partA: cpA,
                 partB: cpB
             });
@@ -1352,6 +1371,44 @@ MM2TestRunner.register('Patch Librarian, Banks & Duplicates', async ({ assert, a
             assertEqual(wrRes.written, 2, 'writeEepromProgramRange writes 2 slots sequentially');
             assertEqual(wrRes.failedAt, null, 'writeEepromProgramRange finishes with zero failures');
             assertEqual(eepromProgs.get('1:11').name, 'EEP 001', 'Stored EEPROM slot reflects written program');
+
+            // 4b. Reading Bank 3/4 uses 0x64 COMBI reads and imports A/B parts in order (even if 0x63 would return INIT)
+            app.librarian.activeBank.clear();
+            let combiReadCalls = 0;
+            const origReadCombi = app.midi.readEepromCombi.bind(app.midi);
+            app.midi.readEepromCombi = (...args) => {
+                combiReadCalls++;
+                return origReadCombi(...args);
+            };
+            bankEl.value = '3';
+            slotEl.value = '0';
+            countEl.value = '4';
+            opEl.value = 'read-prog';
+            await execBtn.onclick();
+            assertEqual(combiReadCalls, 2, 'Reading 4 Bank 3 slots issues 2 cached 0x64 COMBI reads');
+            assertEqual(app.librarian.activeBank.length, 4, 'Bank 3 read imports 4 COMBI part programs');
+            assertEqual(
+                app.librarian.activeBank.programs.map(p => p.name).join(','),
+                'C00 A,C00 B,C01 A,C01 B',
+                'Bank 3 read imports C00 A/B and C01 A/B in order instead of INIT'
+            );
+            assertEqual(app.librarian.activeBank.getProgram(1).hardwareBank, 3, 'C00 B retains Bank 3 address');
+            assertEqual(app.librarian.activeBank.getProgram(1).hardwareProgram, 1, 'C00 B retains Slot 1 address');
+
+            // Spanning Bank 2 -> Bank 3 and reading Bank 4 (C50 A/B)
+            const spanRes = await app.midi.readEepromProgramRange({ startBank: 2, startProgram: 99, count: 3 });
+            assertEqual(
+                spanRes.items.map(it => new MM2Program(it.rawBytes).name).join(','),
+                'EEP 299,C00 A,C00 B',
+                'Range spanning Bank 2 -> Bank 3 seamlessly mixes 0x63 and 0x64 parts in order'
+            );
+            const bank4Res = await app.midi.readEepromProgramRange({ startBank: 4, startProgram: 0, count: 2 });
+            assertEqual(
+                bank4Res.items.map(it => new MM2Program(it.rawBytes).name).join(','),
+                'C50 A,C50 B',
+                'Bank 4 read imports C50 A and C50 B in order'
+            );
+            app.midi.readEepromCombi = origReadCombi;
 
             // 5. Read COMBI (0x64 -> 0x24) -> Editor and Write Editor COMBI (0x24)
             opEl.value = 'read-combi';

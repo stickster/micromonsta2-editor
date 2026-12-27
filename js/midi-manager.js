@@ -1170,16 +1170,42 @@ class MidiManager {
         return this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries, busyRetryDelayMs });
     }
 
-    /** Reads a sequential range of EEPROM program slots one STATUS-acknowledged step at a time. */
+    /** Reads a sequential range of EEPROM program slots (0x63 for Banks 0-2, 0x64 COMBI parts for Banks 3-4). */
     async readEepromProgramRange({ startBank = 0, startProgram = 0, count = 1, timeoutMs = 1500, onProgress = null } = {}) {
         const items = [];
         const startSlot = clamp(Math.trunc(startBank) || 0, 0, 4) * 100 + clamp(Math.trunc(startProgram) || 0, 0, 99);
         const total = Math.max(0, Math.min(500 - startSlot, Math.trunc(count) || 0));
+        let cachedCombiIdx = -1;
+        let cachedCombiObj = null;
+
         for (let i = 0; i < total; i++) {
             const abs = startSlot + i;
             const bank = Math.floor(abs / 100);
             const prog = abs % 100;
-            const dump = await this.readEepromProgram(bank, prog, { timeoutMs });
+            let dump = null;
+
+            if (abs < 300) {
+                dump = await this.readEepromProgram(bank, prog, { timeoutMs });
+            } else {
+                const combiIdx = Math.floor((abs - 300) / 2);
+                const isPartB = ((abs - 300) % 2) === 1;
+                if (cachedCombiIdx !== combiIdx || !cachedCombiObj) {
+                    cachedCombiIdx = combiIdx;
+                    cachedCombiObj = await this.readEepromCombi(combiIdx, { timeoutMs });
+                }
+                const part = cachedCombiObj ? (isPartB ? cachedCombiObj.partB : cachedCombiObj.partA) : null;
+                if (part && part.rawBytes) {
+                    dump = {
+                        cmd: CMD_EEPROM_COMBI,
+                        bank,
+                        program: prog,
+                        formatId: part.formatId,
+                        subVersion: part.subVersion,
+                        rawBytes: part.rawBytes
+                    };
+                }
+            }
+
             if (!dump) {
                 return { items, failedAt: { bank, program: prog, index: i } };
             }
