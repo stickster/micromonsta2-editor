@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Support Select All when marking or unmarking keyframes.
 - **Wavetables:** Widen wavetable name input to fit all 11 characters comfortably.
 - **Wavetables:** Leave all keyframes unmarked when importing a WAV file.
+- **Wavetables:** Widen hardware name input in Send to MM2 dialog.
 
 ---
 
