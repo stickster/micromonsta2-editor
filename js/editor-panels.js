@@ -965,12 +965,7 @@ class EditorPanelBuilder {
         };
 
         chordCols.appendChild(buildDegreeCol(1, 4));
-        const col2 = buildDegreeCol(5, 7);
-        const noteEl = document.createElement('div');
-        noteEl.className = 'chord-degrees-note';
-        noteEl.textContent = 'Degree 1 = Base Chord; Degrees 2–7 require Chord Expand';
-        col2.appendChild(noteEl);
-        chordCols.appendChild(col2);
+        chordCols.appendChild(buildDegreeCol(5, 7));
 
         chordSec.body.appendChild(chordCols);
         chordSec.card.refresh = () => {

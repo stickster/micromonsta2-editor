@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **UI:** Prevent LFO mini-visualizer label from overlapping waveform trough.
 
+### Removed
+- **Editor:** Remove degree legend note from Chord Engine panel.
+
 ---
 
 ## [0.11.3] - 2026-12-28

@@ -1994,6 +1994,7 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         );
         const chordCard = fxChordCol.querySelector('.chord-scaler-card');
         assert(chordCard !== null, 'Chord & Scaler card has .chord-scaler-card class');
+        assertEqual(chordCard.querySelector('.chord-degrees-note'), null, 'Chord Engine card omits degree legend text');
 
         const expandWrap = chordCard.querySelector('[data-param="KBD_CHORD_EXPAND"]');
         const expandBtn = expandWrap ? expandWrap.querySelector('button.btn-param-toggle') : null;
