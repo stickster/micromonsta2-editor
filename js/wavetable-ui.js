@@ -1265,14 +1265,23 @@ class WavetableUI {
         search.className = 'search-input wt-search-input';
         search.placeholder = 'Search wavetables...';
         search.value = this.searchQuery;
-        search.oninput = () => {
-            this.searchQuery = search.value;
-            this.render();
-        };
         body.appendChild(search);
 
         const list = document.createElement('div');
         list.className = 'wt-library-list';
+        this._populateLibraryList(list, tables);
+
+        search.oninput = () => {
+            this.searchQuery = search.value;
+            this._populateLibraryList(list, this.library ? this.library.wavetables : []);
+        };
+        body.appendChild(list);
+        card.appendChild(body);
+        return card;
+    }
+
+    _populateLibraryList(list, tables) {
+        list.innerHTML = '';
         const q = this.searchQuery.trim().toLowerCase();
         const filtered = q ? tables.filter(t => t.name.toLowerCase().includes(q)) : tables;
 
@@ -1283,90 +1292,87 @@ class WavetableUI {
                 ? 'No saved wavetables yet. Use Import WAV or Save to build your local library.'
                 : 'No wavetables match your search.';
             list.appendChild(empty);
-        } else {
-            for (const wt of filtered) {
-                const row = document.createElement('div');
-                row.className = 'wt-library-item' + (this.currentTable && this.currentTable.id === wt.id ? ' active' : '');
-
-                const meta = document.createElement('div');
-                meta.className = 'wt-library-meta';
-                const nameEl = document.createElement('div');
-                nameEl.className = 'wt-library-name';
-                nameEl.textContent = wt.name;
-                nameEl.title = 'Click to load, double-click to rename';
-                nameEl.ondblclick = (e) => {
-                    if (e && e.stopPropagation) e.stopPropagation();
-                    this.startInlineWavetableRename(wt.id, nameEl);
-                };
-                const fmt = wt.sourceInfo && wt.sourceInfo.format;
-                const subEl = document.createElement('div');
-                subEl.className = 'wt-library-meta-sub';
-                subEl.textContent = fmt === 'native-33x512'
-                    ? 'Native 33 x 512'
-                    : (fmt === 'wav-import' ? 'WAV import' : 'Custom');
-                meta.appendChild(nameEl);
-                meta.appendChild(subEl);
-                meta.onclick = () => {
-                    if (this.currentTable && this.currentTable.id === wt.id) return;
-                    this.loadWavetable(wt);
-                };
-                row.appendChild(meta);
-
-                row.appendChild(this._makeSparklineSvg(wt.getSlice(0), 54, 18));
-
-                const btns = document.createElement('div');
-                btns.className = 'wt-library-item-btns';
-                const renBtn = document.createElement('button');
-                renBtn.type = 'button';
-                renBtn.className = 'btn btn-sm btn-subtle btn-wt-rename';
-                renBtn.title = 'Rename wavetable';
-                renBtn.setAttribute('aria-label', 'Rename wavetable');
-                renBtn.textContent = '✎';
-                renBtn.onclick = (e) => {
-                    if (e && e.stopPropagation) e.stopPropagation();
-                    this.startInlineWavetableRename(wt.id, nameEl);
-                };
-                const wavBtn = document.createElement('button');
-                wavBtn.type = 'button';
-                wavBtn.className = 'btn btn-sm btn-subtle';
-                wavBtn.title = 'Export 33 x 512 WAV';
-                wavBtn.textContent = 'WAV';
-                wavBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    this._exportWavetable(wt);
-                };
-                const dupBtn = document.createElement('button');
-                dupBtn.type = 'button';
-                dupBtn.className = 'btn btn-sm btn-subtle';
-                dupBtn.title = 'Duplicate wavetable';
-                dupBtn.textContent = 'Dup';
-                dupBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    this.library && this.library.duplicateWavetable(wt.id);
-                    this.render();
-                };
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'btn btn-sm btn-danger';
-                delBtn.title = 'Delete wavetable';
-                delBtn.textContent = '✕';
-                delBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    this.library && this.library.deleteWavetable(wt.id);
-                    this.render();
-                };
-                btns.appendChild(renBtn);
-                btns.appendChild(wavBtn);
-                btns.appendChild(dupBtn);
-                btns.appendChild(delBtn);
-                row.appendChild(btns);
-
-                list.appendChild(row);
-            }
+            return;
         }
-        body.appendChild(list);
-        card.appendChild(body);
-        return card;
+        for (const wt of filtered) {
+            const row = document.createElement('div');
+            row.className = 'wt-library-item' + (this.currentTable && this.currentTable.id === wt.id ? ' active' : '');
+
+            const meta = document.createElement('div');
+            meta.className = 'wt-library-meta';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'wt-library-name';
+            nameEl.textContent = wt.name;
+            nameEl.title = 'Click to load, double-click to rename';
+            nameEl.ondblclick = (e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                this.startInlineWavetableRename(wt.id, nameEl);
+            };
+            const fmt = wt.sourceInfo && wt.sourceInfo.format;
+            const subEl = document.createElement('div');
+            subEl.className = 'wt-library-meta-sub';
+            subEl.textContent = fmt === 'native-33x512'
+                ? 'Native 33 x 512'
+                : (fmt === 'wav-import' ? 'WAV import' : 'Custom');
+            meta.appendChild(nameEl);
+            meta.appendChild(subEl);
+            meta.onclick = () => {
+                if (this.currentTable && this.currentTable.id === wt.id) return;
+                this.loadWavetable(wt);
+            };
+            row.appendChild(meta);
+
+            row.appendChild(this._makeSparklineSvg(wt.getSlice(0), 54, 18));
+
+            const btns = document.createElement('div');
+            btns.className = 'wt-library-item-btns';
+            const renBtn = document.createElement('button');
+            renBtn.type = 'button';
+            renBtn.className = 'btn btn-sm btn-subtle btn-wt-rename';
+            renBtn.title = 'Rename wavetable';
+            renBtn.setAttribute('aria-label', 'Rename wavetable');
+            renBtn.textContent = '✎';
+            renBtn.onclick = (e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                this.startInlineWavetableRename(wt.id, nameEl);
+            };
+            const wavBtn = document.createElement('button');
+            wavBtn.type = 'button';
+            wavBtn.className = 'btn btn-sm btn-subtle';
+            wavBtn.title = 'Export 33 x 512 WAV';
+            wavBtn.textContent = 'WAV';
+            wavBtn.onclick = (e) => {
+                e.stopPropagation();
+                this._exportWavetable(wt);
+            };
+            const dupBtn = document.createElement('button');
+            dupBtn.type = 'button';
+            dupBtn.className = 'btn btn-sm btn-subtle';
+            dupBtn.title = 'Duplicate wavetable';
+            dupBtn.textContent = 'Dup';
+            dupBtn.onclick = (e) => {
+                e.stopPropagation();
+                this.library && this.library.duplicateWavetable(wt.id);
+                this.render();
+            };
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-sm btn-danger';
+            delBtn.title = 'Delete wavetable';
+            delBtn.textContent = '✕';
+            delBtn.onclick = (e) => {
+                e.stopPropagation();
+                this.library && this.library.deleteWavetable(wt.id);
+                this.render();
+            };
+            btns.appendChild(renBtn);
+            btns.appendChild(wavBtn);
+            btns.appendChild(dupBtn);
+            btns.appendChild(delBtn);
+            row.appendChild(btns);
+
+            list.appendChild(row);
+        }
     }
 
     async openSendDialog(wt) {

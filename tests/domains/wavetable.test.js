@@ -254,6 +254,27 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assertEqual(wtApp.wavetableUI.currentTable.name, 'RenamedTabl', 'Renaming active wavetable syncs editor header table name');
             wtApp.wavetableLibrary.deleteWavetable(wtApp.wavetableLibrary.wavetables[1].id);
 
+            // Live search filters rows without replacing/unfocusing the search input element
+            const extraSearchWt = WavetableEngine.createBlankWavetable('BassGrowl', 'blank');
+            wtApp.wavetableLibrary.addWavetable(extraSearchWt);
+            wtApp.wavetableUI.render();
+            const searchInput = mockContainer.querySelector('.wt-search-input');
+            const listEl = mockContainer.querySelector('.wt-library-list');
+            assert(!!searchInput && !!listEl, 'Renders search input and library list');
+            searchInput.value = 'bass';
+            searchInput.oninput();
+            assert(mockContainer.querySelector('.wt-search-input') === searchInput, 'Search input node stays mounted during live filtering');
+            assertEqual(listEl.children.length, 1, 'Search filters library list to 1 matching entry');
+            assertEqual(listEl.children[0].querySelector('.wt-library-name').textContent, 'BassGrowl', 'Filtered row displays matching wavetable');
+            searchInput.value = 'nomatch';
+            searchInput.oninput();
+            assertEqual(listEl.children[0].className, 'wt-library-empty', 'Non-matching query renders empty state');
+            searchInput.value = '';
+            searchInput.oninput();
+            assertEqual(listEl.children.length, 2, 'Clearing search restores all library entries');
+            wtApp.wavetableUI.searchQuery = '';
+            wtApp.wavetableLibrary.deleteWavetable(extraSearchWt.id);
+
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');
             mockImportDlg.id = 'wt-import-dialog';
