@@ -704,11 +704,35 @@ class WavetableUI {
         btnSave.id = 'btn-wt-save';
         btnSave.className = 'btn btn-sm btn-primary';
         btnSave.textContent = 'Save';
-        btnSave.onclick = () => {
+        btnSave.onclick = async () => {
             if (!this.library) return;
-            wt.name = sanitizeWavetableName(nameInput.value) || 'Untitled';
-            const exists = !!this.library.getWavetable(wt.id);
-            const saved = exists ? this.library.updateWavetable(wt.clone()) : this.library.addWavetable(wt.clone());
+            const cleanName = sanitizeWavetableName(nameInput.value) || 'Untitled';
+            wt.name = cleanName;
+            const existingById = this.library.getWavetable(wt.id);
+            const existingByName = existingById ? null : this.library.wavetables.find(
+                t => t.id !== wt.id && t.name.toLowerCase() === cleanName.toLowerCase()
+            );
+            const target = existingById || existingByName || null;
+            if (target && this.app && typeof this.app._confirmDialog === 'function') {
+                const desc = existingById
+                    ? `Overwrite "${existingById.name}" in your local library?`
+                    : `A wavetable named "${existingByName.name}" already exists in your local library. Overwrite it?`;
+                const confirmed = await this.app._confirmDialog({
+                    title: 'Overwrite Wavetable?',
+                    description: desc,
+                    confirmLabel: 'Overwrite',
+                    confirmClass: 'btn-warning'
+                });
+                if (!confirmed) return;
+            }
+            let saved;
+            if (target) {
+                const updated = wt.clone();
+                updated.id = target.id;
+                saved = this.library.updateWavetable(updated);
+            } else {
+                saved = this.library.addWavetable(wt.clone());
+            }
             this.currentTable = saved.clone();
             this.app && this.app.showNotification && this.app.showNotification(`Saved "${saved.name}" to library`, 'success');
             this.render();

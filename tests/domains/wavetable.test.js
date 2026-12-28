@@ -147,14 +147,42 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assertEqual(mockContainer.querySelector('.wt-slot-tile'), null, 'Does not render hardware slot tiles');
             assertEqual(mockContainer.querySelector('#btn-wt-refresh-names'), null, 'Does not render Refresh Names button');
 
-            // Save working table into local library
+            // Save working table into local library (fresh save needs no confirm prompt)
+            let confirmCalls = 0;
+            let confirmReturn = false;
+            const origConfirm = wtApp._confirmDialog;
+            wtApp._confirmDialog = async () => { confirmCalls++; return confirmReturn; };
             wtApp.wavetableUI.currentTable = WavetableEngine.createBlankWavetable('StudioWT', 'basic-morph');
             wtApp.wavetableUI.render();
             const saveBtn = mockContainer.querySelector('#btn-wt-save');
             assert(!!saveBtn, 'Renders Save button');
-            saveBtn.onclick();
+            await saveBtn.onclick();
+            assertEqual(confirmCalls, 0, 'Saving a new wavetable skips overwrite confirmation');
             assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Save stores working wavetable in library');
             assertEqual(wtApp.wavetableLibrary.wavetables[0].name, 'StudioWT', 'Saved wavetable retains name');
+
+            // Saving over the same ID prompts and aborts when cancelled
+            wtApp.wavetableUI.currentTable.setSlice(0, new Float32Array(MM2_WT_SAMPLES).fill(0.25));
+            confirmReturn = false;
+            await mockContainer.querySelector('#btn-wt-save').onclick();
+            assertEqual(confirmCalls, 1, 'Saving existing wavetable prompts for overwrite confirmation');
+            assert(Math.abs(wtApp.wavetableLibrary.wavetables[0].getSlice(0)[0] - 0.25) > 0.01, 'Cancelling overwrite preserves stored wavetable');
+
+            // Confirming overwrite updates the existing entry
+            confirmReturn = true;
+            await mockContainer.querySelector('#btn-wt-save').onclick();
+            assertEqual(confirmCalls, 2, 'Confirming overwrite prompts and updates');
+            assert(Math.abs(wtApp.wavetableLibrary.wavetables[0].getSlice(0)[0] - 0.25) < 1e-5, 'Confirmed overwrite updates stored wavetable');
+
+            // Saving a different table with a matching name prompts and overwrites without duplicating
+            const dupNameTable = WavetableEngine.createBlankWavetable('studiowt', 'blank');
+            wtApp.wavetableUI.currentTable = dupNameTable;
+            wtApp.wavetableUI.render();
+            confirmReturn = true;
+            await mockContainer.querySelector('#btn-wt-save').onclick();
+            assertEqual(confirmCalls, 3, 'Name collision prompts for overwrite confirmation');
+            assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Confirmed name overwrite does not create a duplicate');
+            wtApp._confirmDialog = origConfirm;
 
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');
