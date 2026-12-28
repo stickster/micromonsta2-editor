@@ -18,7 +18,7 @@
     </script>
     <title>MonstaMate Guide: Practical How-To for MicroMonsta 2</title>
     <meta name="description"
-        content="Practical how-to guide for MonstaMate: connect your MicroMonsta 2 over USB-MIDI, back up patches, shape sounds visually, wire modulation, manage banks, and export wavetables.">
+        content="Practical how-to guide for MonstaMate: connect your MicroMonsta 2 over USB-MIDI, back up patches, shape sounds visually, wire modulation, manage banks, and flash wavetables.">
     <link rel="canonical" href="https://monstamate.com/guide.html">
 
     <meta property="og:type" content="article">
@@ -137,10 +137,23 @@
             </section>
 
             <section class="docs-section">
-                <h2>6. Clean Up Banks and Build Wavetables</h2>
+                <h2>6. Organize Banks in the Librarian</h2>
                 <ul>
-                    <li><strong>Organize patches:</strong> In <strong>Librarian</strong>, drag patches between banks, filter by category, or click <strong>Manage Duplicates</strong> and <strong>Condense Bank</strong> to remove copies and empty slots.</li>
-                    <li><strong>Make wavetables:</strong> In <strong>Wavetables</strong>, draw waves or import a <code>.wav</code> file, click and hold on the canvas to hear it, then click <strong>Export WAV</strong> and load it onto the synth with Audiothingies' official transfer tool.</li>
+                    <li><strong>Move and sort patches:</strong> Drag patches between banks, or select multiple patches to move them together.</li>
+                    <li><strong>Filter quickly:</strong> Use the category menu and search box to narrow down large banks.</li>
+                    <li><strong>Remove duplicates:</strong> Click <strong>Manage Duplicates</strong> to find and delete identical copies.</li>
+                    <li><strong>Close empty gaps:</strong> Click <strong>Condense Bank</strong> to pack remaining patches neatly from slot 1.</li>
+                </ul>
+            </section>
+
+            <section class="docs-section">
+                <h2>7. Build and Flash Wavetables</h2>
+                <ul>
+                    <li><strong>Create or import:</strong> Draw slices directly on the canvas, or click <strong>Import WAV</strong> in the <strong>Local Library</strong> panel (keyframes start unmarked).</li>
+                    <li><strong>Audition as you edit:</strong> Hold the canvas or press <code>Space</code> to hear the active wavetable.</li>
+                    <li><strong>Use keyboard shortcuts:</strong> Press <code>Up</code>/<code>Down</code> or <code>Home</code>/<code>End</code> to move between slices, <code>A</code> for Select All, <code>K</code> to toggle keyframes, <code>N</code> to normalize, and <code>D</code> to remove DC. Press <code>?</code> for the full Wavetables shortcut list.</li>
+                    <li><strong>Save and back up:</strong> Click <strong>Save</strong> to store a wavetable locally, and click <strong>WAV</strong> on any library row to download a local backup.</li>
+                    <li><strong>Flash over USB-MIDI:</strong> Click <strong>Send to MM2</strong> to write directly to slots <code>WT01</code>–<code>WT48</code>. Flashing pauses audio for about 11 seconds, so keep the synth powered on until verification finishes.</li>
                 </ul>
             </section>
         </article>
