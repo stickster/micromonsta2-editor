@@ -174,6 +174,9 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
 
             const importBtn = mockContainer.querySelector('#btn-wt-import-wav');
             assert(!!importBtn, 'Renders Import WAV button');
+            const libCard = mockContainer.querySelector('.wt-library-card');
+            assert(!!libCard && !!libCard.querySelector('#btn-wt-import-wav'), 'Import WAV button lives inside Local Library panel');
+            assertEqual(mockContainer.querySelector('.wt-editor-header').querySelector('#btn-wt-import-wav'), null, 'Import WAV button is removed from editor header');
             importBtn.onclick();
             assertEqual(mockImportDlg.open, true, 'Import WAV opens native app dialog');
             assertEqual(mockContainer.querySelector('.wt-import-panel'), null, 'Import WAV does not inject inline drawer');

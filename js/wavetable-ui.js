@@ -583,13 +583,6 @@ class WavetableUI {
             this.render();
         };
 
-        const btnImport = document.createElement('button');
-        btnImport.type = 'button';
-        btnImport.id = 'btn-wt-import-wav';
-        btnImport.className = 'btn btn-sm';
-        btnImport.textContent = 'Import WAV';
-        btnImport.onclick = () => this.openImportDialog();
-
         const btnSave = document.createElement('button');
         btnSave.type = 'button';
         btnSave.id = 'btn-wt-save';
@@ -615,7 +608,6 @@ class WavetableUI {
 
         headBtns.appendChild(toneKnobs);
         headBtns.appendChild(btnNew);
-        headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);
         headBtns.appendChild(btnSendHw);
         head.appendChild(headBtns);
@@ -912,6 +904,14 @@ class WavetableUI {
 
         const body = document.createElement('div');
         body.className = 'synth-card-body wt-library-body';
+
+        const btnImport = document.createElement('button');
+        btnImport.type = 'button';
+        btnImport.id = 'btn-wt-import-wav';
+        btnImport.className = 'btn btn-sm btn-primary wt-library-import-btn';
+        btnImport.textContent = 'Import WAV';
+        btnImport.onclick = () => this.openImportDialog();
+        body.appendChild(btnImport);
 
         const search = document.createElement('input');
         search.type = 'text';
