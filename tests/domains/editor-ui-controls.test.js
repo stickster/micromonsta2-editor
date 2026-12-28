@@ -1619,6 +1619,13 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             }
             assert(worstMeanDiff < 1.5, `Random wave ${wave} changes smoothly with speed (worst mean step ${worstMeanDiff.toFixed(2)})`);
         }
+
+        // LFO waveform label sits cleanly below the 5..25 waveform band without overlapping troughs
+        const lfoBox = createLFOWaveformPreview(1, () => lfoProg);
+        const lfoSvg = lfoBox.querySelector('svg');
+        const lfoLabel = lfoSvg.querySelector('text');
+        assertEqual(lfoSvg.getAttribute('viewBox'), '0 0 100 42', 'LFO visualizer viewBox leaves clearance below waveform');
+        assert(parseFloat(lfoLabel.getAttribute('y')) >= 36, 'LFO waveform label sits clear of the bottom waveform trough');
     });
 
     await runSection('\n--- [53] Filter Peak Dot Dragging Tests ---', async () => {

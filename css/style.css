@@ -4053,7 +4053,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .lfo-visualizer {
-    height: 42px;
+    height: 46px;
 }
 
 .lfo-stroke {

@@ -2377,7 +2377,7 @@ function createLFOWaveformPreview(lfoNumber, program) {
     const { container, svg } = createVisualizerBox(
         'lfo-visualizer',
         `LFO ${lfoNumber} Waveform Preview`,
-        '0 0 100 36',
+        '0 0 100 42',
         ['data-lfo', lfoNumber]
     );
 
@@ -2389,7 +2389,7 @@ function createLFOWaveformPreview(lfoNumber, program) {
     ]));
 
     const pathLine = svgEl('path', { class: 'lfo-stroke' });
-    const nameText = svgEl('text', { x: '5', y: '32', class: 'lfo-text' });
+    const nameText = svgEl('text', { x: '5', y: '38', class: 'lfo-text' });
     svg.appendChild(pathLine);
     svg.appendChild(nameText);
 
