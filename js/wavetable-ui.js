@@ -135,41 +135,6 @@ class WavetableUI {
         return svg;
     }
 
-    _renderTransferBanner() {
-        const banner = document.createElement('div');
-        banner.className = 'synth-card wt-transfer-banner';
-
-        const copy = document.createElement('div');
-        copy.className = 'wt-transfer-copy';
-
-        const title = document.createElement('div');
-        title.className = 'wt-transfer-title';
-        title.textContent = 'Wavetable Creator';
-
-        const desc = document.createElement('div');
-        desc.className = 'wt-transfer-desc';
-        desc.textContent = "Design, import, and audition 33 x 512 mono wavetables locally. Send directly to your MicroMonsta 2 over USB-MIDI, or export a WAV file for sharing and backup.";
-
-        copy.appendChild(title);
-        copy.appendChild(desc);
-
-        const actions = document.createElement('div');
-        actions.className = 'wt-transfer-actions';
-
-        const utilLink = document.createElement('a');
-        utilLink.id = 'btn-wt-official-utility';
-        utilLink.className = 'btn btn-sm btn-primary wt-transfer-link';
-        utilLink.href = 'https://www.audiothingies.com/tools/micromonsta2_editor/';
-        utilLink.target = '_blank';
-        utilLink.rel = 'noopener noreferrer';
-        utilLink.textContent = 'Open Official Transfer Utility';
-        actions.appendChild(utilLink);
-
-        banner.appendChild(copy);
-        banner.appendChild(actions);
-        return banner;
-    }
-
     openImportDialog() {
         if (typeof document === 'undefined') return;
         const dlg = document.getElementById('wt-import-dialog');
@@ -1204,7 +1169,6 @@ class WavetableUI {
 
         const sidebarCol = document.createElement('div');
         sidebarCol.className = 'wt-sidebar-col';
-        sidebarCol.appendChild(this._renderTransferBanner());
         sidebarCol.appendChild(this._renderLibrarySidebar());
 
         layout.appendChild(sidebarCol);

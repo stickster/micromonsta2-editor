@@ -4145,45 +4145,6 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     margin: 0 auto;
 }
 
-.wt-transfer-banner {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 16px;
-}
-
-.wt-transfer-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-}
-
-.wt-transfer-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-bright);
-}
-
-.wt-transfer-desc {
-    font-size: 12px;
-    color: var(--text-secondary);
-}
-
-.wt-transfer-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.wt-transfer-link {
-    width: 100%;
-    text-align: center;
-    justify-content: center;
-    text-decoration: none;
-    white-space: nowrap;
-}
-
 .wt-send-fields {
     display: flex;
     flex-direction: column;

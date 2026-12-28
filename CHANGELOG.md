@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Wavetables:** Move WAV import into a native app dialog.
+- **Wavetables:** Remove Wavetable Creator sidebar banner and external utility link.
 
 ---
 

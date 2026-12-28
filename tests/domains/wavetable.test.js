@@ -136,13 +136,10 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assert(layout.children[1].classList.contains('wt-editor-card'), 'Right column holds editor card');
 
             const sidebarCol = layout.children[0];
-            assert(sidebarCol.children.length === 2, 'Sidebar column contains title box and Local Library');
-            assert(sidebarCol.children[0].classList.contains('wt-transfer-banner'), 'Title box renders above Local Library');
-            assert(sidebarCol.children[1].classList.contains('wt-library-card'), 'Local Library renders below title box');
-
-            const utilLink = mockContainer.querySelector('#btn-wt-official-utility');
-            assert(!!utilLink, 'Renders official transfer utility link');
-            assertEqual(utilLink.href, 'https://www.audiothingies.com/tools/micromonsta2_editor/', 'Links to Audiothingies transfer utility');
+            assertEqual(sidebarCol.children.length, 1, 'Sidebar column contains Local Library only');
+            assert(sidebarCol.children[0].classList.contains('wt-library-card'), 'Local Library renders in sidebar column');
+            assertEqual(mockContainer.querySelector('.wt-transfer-banner'), null, 'Wavetable Creator banner is removed');
+            assertEqual(mockContainer.querySelector('#btn-wt-official-utility'), null, 'Official transfer utility link is removed');
 
             assertEqual(mockContainer.querySelector('.wt-format-tag'), null, 'Does not render 33 x 512 format pill');
             assertEqual(mockContainer.querySelector('.wt-slot-grid'), null, 'Does not render hardware slot map grid');
