@@ -3015,6 +3015,9 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assert(!globalThis.STYLE_CSS.includes('#ff5252'), 'Mute tab dot uses --accent-red token instead of hardcoded #ff5252');
             assert(/--accent-red:\s*light-dark\(#be123c,\s*#e5484d\)/.test(globalThis.STYLE_CSS), 'style.css defines distinct crimson light-mode red and consistent dark-mode red');
             assert(/--accent-orange:\s*light-dark\(#a85600,\s*#f58a33\)/.test(globalThis.STYLE_CSS), 'style.css defines warm amber-orange light-mode accent distinct from red');
+            assert(/\.wheel-slider\s*\{[^}]*accent-color:\s*var\(--accent-active\)/.test(globalThis.STYLE_CSS), 'Footer wheel sliders use theme-aware --accent-active accent-color');
+            assert(/\.audition-bar\.part-b\s+\.wheel-slider\s*\{[^}]*accent-color:\s*var\(--accent-orange\)/.test(globalThis.STYLE_CSS), 'Footer wheel sliders switch to --accent-orange in Part B');
+            assert(/\.wt-shape-slider\s*\{[^}]*accent-color:\s*var\(--accent-cyan\)/.test(globalThis.STYLE_CSS), 'Wavetable Shape slider uses --accent-cyan accent-color');
         }
         if (typeof globalThis !== 'undefined' && globalThis.DOCS_CSS) {
             assert(/color-scheme:\s*light dark/.test(globalThis.DOCS_CSS), 'docs.css sets base color-scheme to light dark');
