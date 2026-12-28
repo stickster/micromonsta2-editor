@@ -571,4 +571,99 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             document.registerMockElement('wavetables-container', null);
         }
     });
+
+    await runSection('\n--- [63] Wavetables Keyboard Shortcuts and Help Dialog ---', async () => {
+        const mockContainer = document.createElement('div');
+        mockContainer.id = 'wavetables-container';
+        document.registerMockElement('wavetables-container', mockContainer);
+        const editorHelp = document.createElement('dialog');
+        editorHelp.id = 'shortcuts-dialog';
+        editorHelp.showModal = () => { editorHelp.open = true; };
+        editorHelp.close = () => { editorHelp.open = false; };
+        const wtHelp = document.createElement('dialog');
+        wtHelp.id = 'wt-shortcuts-dialog';
+        wtHelp.showModal = () => { wtHelp.open = true; };
+        wtHelp.close = () => { wtHelp.open = false; };
+        document.registerMockElement('shortcuts-dialog', editorHelp);
+        document.registerMockElement('wt-shortcuts-dialog', wtHelp);
+
+        try {
+            const wtApp = new App();
+            wtApp.wavetableUI.currentTable = WavetableEngine.createBlankWavetable('KeyWT', 'basic-morph');
+            let qwertyState = true;
+            wtApp.auditionKeyboard = { setQwertyEnabled(v) { qwertyState = v; } };
+            let plays = 0;
+            let stops = 0;
+            wtApp.wavetableUI.auditioner = {
+                isPlaying: false,
+                start() { this.isPlaying = true; plays++; return true; },
+                update() {},
+                stop() { this.isPlaying = false; stops++; }
+            };
+
+            wtApp.switchView('wavetables');
+            assertEqual(qwertyState, false, 'Switching to Wavetables pauses QWERTY piano notes');
+
+            const ui = wtApp.wavetableUI;
+            assertEqual(ui.activeSlice, 0, 'Starts on slice 0');
+            assertEqual(ui.handleKeyDown({ key: 'ArrowUp', preventDefault() {} }), true, 'ArrowUp handled');
+            assertEqual(ui.activeSlice, 1, 'ArrowUp moves to slice 1');
+            assertEqual(ui.handleKeyDown({ key: 'End', preventDefault() {} }), true, 'End handled');
+            assertEqual(ui.activeSlice, 32, 'End jumps to slice 32');
+            assertEqual(ui.handleKeyDown({ key: 'ArrowDown', preventDefault() {} }), true, 'ArrowDown handled');
+            assertEqual(ui.activeSlice, 31, 'ArrowDown moves to slice 31');
+            assertEqual(ui.handleKeyDown({ key: 'Home', preventDefault() {} }), true, 'Home handled');
+            assertEqual(ui.activeSlice, 0, 'Home jumps to slice 0');
+
+            // K toggles keyframe
+            const kf0 = ui.currentTable.keyframeMask[0];
+            ui.handleKeyDown({ key: 'k', preventDefault() {} });
+            assertEqual(ui.currentTable.keyframeMask[0], !kf0, 'K toggles keyframe on active slice');
+
+            // A toggles Select All, K toggles all keyframes
+            ui.handleKeyDown({ key: 'a', preventDefault() {} });
+            assertEqual(ui.selectAll, true, 'A toggles Select All on');
+            ui.handleKeyDown({ key: 'K', preventDefault() {} });
+            assertEqual(ui.currentTable.keyframeMask.every(Boolean), true, 'K with Select All marks all 33 keyframes');
+            ui.handleKeyDown({ key: 'a', preventDefault() {} });
+            assertEqual(ui.selectAll, false, 'A toggles Select All off');
+
+            // Space toggles audition play/stop
+            ui.handleKeyDown({ key: ' ', code: 'Space', preventDefault() {} });
+            assertEqual(plays, 1, 'Space starts audition');
+            ui.handleKeyDown({ key: ' ', code: 'Space', preventDefault() {} });
+            assertEqual(stops, 1, 'Space stops audition');
+
+            // D removes DC offset and N normalizes
+            const dcWave = new Float32Array(MM2_WT_SAMPLES).fill(0.4);
+            for (let i = 0; i < MM2_WT_SAMPLES; i++) dcWave[i] += (i < 256 ? 0.1 : -0.1);
+            ui.currentTable.setSlice(0, dcWave, { markKeyframe: true });
+            ui.handleKeyDown({ key: 'd', preventDefault() {} });
+            assert(Math.abs(ui.currentTable.getSlice(0)[0] - 0.1) < 1e-5, 'D removes DC offset');
+            ui.handleKeyDown({ key: 'n', preventDefault() {} });
+            assert(Math.abs(ui.currentTable.getSlice(0)[0] - 0.99) < 1e-5, 'N normalizes slice to target peak 0.99');
+
+            // Ignores keys when typing in an input
+            assertEqual(ui.handleKeyDown({ key: 'k', target: { tagName: 'INPUT' }, preventDefault() {} }), false, 'Ignores shortcut keys inside INPUT');
+
+            // View-aware Help dialog dispatch
+            assertEqual(wtApp.openShortcutsDialog(), true, 'Opens wavetable help dialog on Wavetables view');
+            assertEqual(wtHelp.open, true, 'wt-shortcuts-dialog opens on Wavetables view');
+            assertEqual(!!editorHelp.open, false, 'Editor shortcuts-dialog stays closed on Wavetables view');
+            wtApp.closeShortcutsDialog();
+            assertEqual(wtHelp.open, false, 'closeShortcutsDialog closes wt-shortcuts-dialog');
+            assertEqual(qwertyState, false, 'Closing help on Wavetables keeps QWERTY piano disabled');
+
+            wtApp.switchView('editor');
+            assertEqual(qwertyState, true, 'Switching back to Editor re-enables QWERTY piano');
+            assertEqual(wtApp.openShortcutsDialog(), true, 'Opens editor help dialog on Editor view');
+            assertEqual(editorHelp.open, true, 'shortcuts-dialog opens on Editor view');
+            assertEqual(wtHelp.open, false, 'wt-shortcuts-dialog stays closed on Editor view');
+            wtApp.closeShortcutsDialog();
+        } finally {
+            document.registerMockElement('wavetables-container', null);
+            document.registerMockElement('shortcuts-dialog', null);
+            document.registerMockElement('wt-shortcuts-dialog', null);
+        }
+    });
 });

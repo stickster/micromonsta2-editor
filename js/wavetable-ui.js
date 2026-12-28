@@ -96,6 +96,102 @@ class WavetableUI {
         this.render();
     }
 
+    selectSlice(index) {
+        const clamped = Math.max(0, Math.min(MM2_WT_SLICES - 1, Math.round(index)));
+        this.selectAll = false;
+        this.activeSlice = clamped;
+        this.previewShape = Math.round((clamped / (MM2_WT_SLICES - 1)) * 127);
+        this._syncAuditioner();
+        this.render();
+    }
+
+    toggleAudition() {
+        if (this.auditioner && this.auditioner.isPlaying) {
+            this.stopAudition();
+            return false;
+        }
+        return this._startAudition(this._ensureWorkingTable());
+    }
+
+    _applyTransform(fn) {
+        const wt = this._ensureWorkingTable();
+        if (this.selectAll) {
+            for (let s = 0; s < MM2_WT_SLICES; s++) {
+                wt.setSlice(s, fn(wt.getSlice(s)), { markKeyframe: false });
+            }
+        } else {
+            wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
+        }
+        this._syncAuditioner();
+        this.render();
+    }
+
+    /**
+     * Handles Wavetables view keyboard shortcuts. Returns true if the event was handled.
+     */
+    handleKeyDown(e) {
+        if (!e || e.ctrlKey || e.metaKey || e.altKey) return false;
+        const target = e.target;
+        const tag = target && target.tagName ? target.tagName : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target && target.isContentEditable)) {
+            return false;
+        }
+        const key = e.key || '';
+        const lower = key.toLowerCase();
+        if (key === 'ArrowUp') {
+            if (e.preventDefault) e.preventDefault();
+            this.selectSlice(this.activeSlice + 1);
+            return true;
+        }
+        if (key === 'ArrowDown') {
+            if (e.preventDefault) e.preventDefault();
+            this.selectSlice(this.activeSlice - 1);
+            return true;
+        }
+        if (key === 'Home') {
+            if (e.preventDefault) e.preventDefault();
+            this.selectSlice(0);
+            return true;
+        }
+        if (key === 'End') {
+            if (e.preventDefault) e.preventDefault();
+            this.selectSlice(MM2_WT_SLICES - 1);
+            return true;
+        }
+        if (e.code === 'Space' || key === ' ') {
+            if (e.repeat) return true;
+            if (e.preventDefault) e.preventDefault();
+            this.toggleAudition();
+            return true;
+        }
+        if (lower === 'k') {
+            if (e.repeat) return true;
+            if (e.preventDefault) e.preventDefault();
+            this.toggleKeyframe();
+            return true;
+        }
+        if (lower === 'a') {
+            if (e.repeat) return true;
+            if (e.preventDefault) e.preventDefault();
+            this.selectAll = !this.selectAll;
+            this.render();
+            return true;
+        }
+        if (lower === 'n') {
+            if (e.repeat) return true;
+            if (e.preventDefault) e.preventDefault();
+            this._applyTransform((s) => WavetableEngine.normalizeSlice(s));
+            return true;
+        }
+        if (lower === 'd') {
+            if (e.repeat) return true;
+            if (e.preventDefault) e.preventDefault();
+            this._applyTransform((s) => WavetableEngine.removeDcOffset(s));
+            return true;
+        }
+        return false;
+    }
+
     _syncAuditioner() {
         if (this.auditioner && this.auditioner.isPlaying && this.currentTable) {
             this.auditioner.update(
@@ -884,17 +980,7 @@ class WavetableUI {
             b.type = 'button';
             b.className = 'btn btn-sm btn-subtle wt-transform-btn';
             b.textContent = label;
-            b.onclick = () => {
-                if (this.selectAll) {
-                    for (let s = 0; s < MM2_WT_SLICES; s++) {
-                        wt.setSlice(s, fn(wt.getSlice(s)), { markKeyframe: false });
-                    }
-                } else {
-                    wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
-                }
-                this._syncAuditioner();
-                this.render();
-            };
+            b.onclick = () => this._applyTransform(fn);
             dspRow.appendChild(b);
         }
         body.appendChild(dspRow);

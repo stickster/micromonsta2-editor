@@ -540,6 +540,12 @@ class App {
                 if (hasOpenModal) return;
                 if (e.preventDefault) e.preventDefault();
                 this.openShortcutsDialog();
+            } else if (!e.ctrlKey && !e.metaKey && !e.altKey && this.currentView === 'wavetables' && this.wavetableUI) {
+                const hasOpenModal = typeof document !== 'undefined' &&
+                    typeof document.querySelector === 'function' &&
+                    document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+                if (hasOpenModal || this._shortcutsDialogOpen) return;
+                this.wavetableUI.handleKeyDown(e);
             }
         };
         this._setGlobalShortcutsEnabled(true);
@@ -1226,6 +1232,9 @@ class App {
             this.wavetableUI.stopAudition();
         }
         this.currentView = viewName;
+        if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
+            this.auditionKeyboard.setQwertyEnabled(viewName !== 'wavetables' && !this._shortcutsDialogOpen);
+        }
         if (typeof document === 'undefined') return;
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
@@ -4303,16 +4312,26 @@ class App {
         }
     }
 
+    _getShortcutsDialogId() {
+        if (this.currentView === 'wavetables') return 'wt-shortcuts-dialog';
+        // Future views (e.g. 'librarian') can return a dedicated dialog ID here.
+        return 'shortcuts-dialog';
+    }
+
     openShortcutsDialog() {
         if (typeof document === 'undefined' || this._shortcutsDialogOpen) return false;
-        const dialog = document.getElementById('shortcuts-dialog');
+        const dialogId = this._getShortcutsDialogId();
+        const dialog = document.getElementById(dialogId) || document.getElementById('shortcuts-dialog');
         if (!dialog || dialog.open) return false;
         if (typeof document.querySelector === 'function' &&
             document.querySelector('dialog[open], .modal-overlay.open')) {
             return false;
         }
 
-        this._updateShortcutsPianoModeUI();
+        if (dialog.id === 'shortcuts-dialog') {
+            this._updateShortcutsPianoModeUI();
+        }
+        this._activeShortcutsDialogId = dialog.id;
         this._shortcutsDialogOpen = true;
         this._setGlobalShortcutsEnabled(false);
         if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
@@ -4333,6 +4352,7 @@ class App {
                 return;
             }
             if (e.key === '?' || e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyL' ||
+                (dialog.id === 'wt-shortcuts-dialog' && ['ArrowUp', 'ArrowDown', 'Home', 'End', 'KeyK', 'KeyA', 'KeyN', 'KeyD'].includes(e.code || e.key)) ||
                 (typeof QWERTY_NOTE_MAP !== 'undefined' && QWERTY_NOTE_MAP[e.code] !== undefined) ||
                 (typeof QWERTY_UPPER_PASSING_CODES !== 'undefined' && QWERTY_UPPER_PASSING_CODES.includes(e.code))) {
                 if (e.preventDefault) e.preventDefault();
@@ -4377,7 +4397,9 @@ class App {
         }
         this._shortcutsPopupKeyHandler = null;
 
-        const dialog = typeof document !== 'undefined' ? document.getElementById('shortcuts-dialog') : null;
+        const targetId = this._activeShortcutsDialogId || 'shortcuts-dialog';
+        this._activeShortcutsDialogId = null;
+        const dialog = typeof document !== 'undefined' ? document.getElementById(targetId) : null;
         if (dialog && typeof dialog.removeEventListener === 'function') {
             if (this._shortcutsDialogCloseHandler) {
                 dialog.removeEventListener('close', this._shortcutsDialogCloseHandler);
@@ -4391,7 +4413,7 @@ class App {
 
         this._setGlobalShortcutsEnabled(true);
         if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
-            this.auditionKeyboard.setQwertyEnabled(true);
+            this.auditionKeyboard.setQwertyEnabled(this.currentView !== 'wavetables');
         }
         if (typeof document !== 'undefined' && document.activeElement &&
             typeof document.activeElement.blur === 'function') {
@@ -4400,7 +4422,8 @@ class App {
     }
 
     closeShortcutsDialog() {
-        const dialog = typeof document !== 'undefined' ? document.getElementById('shortcuts-dialog') : null;
+        const targetId = this._activeShortcutsDialogId || this._getShortcutsDialogId();
+        const dialog = typeof document !== 'undefined' ? document.getElementById(targetId) : null;
         this._cleanupShortcutsDialog();
         if (!dialog) return;
         if (dialog.open) {

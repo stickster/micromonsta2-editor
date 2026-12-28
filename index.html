@@ -685,6 +685,43 @@
         </div>
     </dialog>
 
+    <!-- Wavetable Keyboard Shortcuts Reference Dialog -->
+    <dialog id="wt-shortcuts-dialog" class="modal-dialog-native shortcuts-dialog" aria-labelledby="wt-shortcuts-dialog-title">
+        <div class="dialog-native-box">
+            <h3 id="wt-shortcuts-dialog-title" class="dialog-title">Wavetable Keyboard Shortcuts</h3>
+            <div class="shortcuts-columns">
+                <div class="shortcuts-group">
+                    <div class="shortcuts-section-label">Slice Navigation</div>
+                    <div class="shortcuts-list">
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Up</kbd> / <kbd class="shortcut-kbd">Down</kbd></span><span>Next / previous slice</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Home</kbd> / <kbd class="shortcut-kbd">End</kbd></span><span>First / last slice</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">A</kbd></span><span>Toggle Select All slices</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">K</kbd></span><span>Mark / unmark keyframe</span></div>
+                    </div>
+                </div>
+                <div class="shortcuts-group">
+                    <div class="shortcuts-section-label">Audition and Transforms</div>
+                    <div class="shortcuts-list">
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">Space</kbd></span><span>Play / stop audition</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">N</kbd></span><span>Normalize slice(s)</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">D</kbd></span><span>Remove DC offset</span></div>
+                        <div class="shortcuts-row"><span class="shortcuts-keys"><kbd class="shortcut-kbd">?</kbd></span><span>Show wavetable shortcuts</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="shortcuts-footer">
+                <div class="shortcuts-footer-links">
+                    <a class="settings-about-link" href="guide.html" target="_blank" rel="noopener noreferrer">Guide</a>
+                    <a class="settings-about-link" href="compare.html" target="_blank" rel="noopener noreferrer">Comparison</a>
+                    <a class="settings-about-link" href="faq.html" target="_blank" rel="noopener noreferrer">FAQ</a>
+                </div>
+                <form method="dialog">
+                    <button type="submit" value="close" id="wt-shortcuts-close-btn" class="btn btn-primary">Close</button>
+                </form>
+            </div>
+        </div>
+    </dialog>
+
     <!-- Wavetable Import Dialog -->
     <dialog id="wt-import-dialog" class="modal-dialog-native" aria-labelledby="wt-import-dialog-title">
         <div class="dialog-native-box wt-import-dialog-box">
