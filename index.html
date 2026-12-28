@@ -4,6 +4,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('mm2_color_scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch (_) {}
+    </script>
     <title>MonstaMate: Visual MicroMonsta 2 Editor and Patch Librarian</title>
     <meta name="description"
         content="MonstaMate is a free, browser-based visual hardware editor, patch librarian, wavetable studio, and duplicate manager for the Audiothingies MicroMonsta 2 (firmware v3.1+) over Web MIDI, SysEx, and NRPN.">
@@ -375,6 +384,16 @@
                     <div class="synth-card settings-card">
                         <div class="synth-card-header">Editor Preferences</div>
                         <div class="synth-card-body settings-card-body">
+                            <div class="setting-item">
+                                <label class="setting-label" for="settings-color-scheme">Theme</label>
+                                <select id="settings-color-scheme" class="control-select settings-control">
+                                    <option value="system">System</option>
+                                    <option value="light">Light</option>
+                                    <option value="dark">Dark</option>
+                                </select>
+                                <span class="setting-desc">Follows your system appearance setting when set to System.</span>
+                            </div>
+
                             <div class="setting-item">
                                 <label class="setting-checkbox-label">
                                     <input type="checkbox" id="settings-periodic-check" class="settings-checkbox">

@@ -124,6 +124,7 @@ class App {
         };
         this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') !== 'false';
         this.keyboardKeymapVisible = this._readStorage('mm2_kbd_keymap') === 'true';
+        this.colorScheme = this._readStoredColorScheme();
 
         // Live Editing, History & Compare State
         this.historyManager = new HistoryManager(this);
@@ -348,6 +349,116 @@ class App {
         }
     }
 
+    _removeStorage(key) {
+        if (typeof window === 'undefined' || !window.localStorage) return false;
+        try {
+            window.localStorage.removeItem(key);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _readStoredColorScheme() {
+        const stored = this._readStorage('mm2_color_scheme');
+        return (stored === 'light' || stored === 'dark') ? stored : 'system';
+    }
+
+    getSystemColorScheme() {
+        if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+            const mql = window.matchMedia('(prefers-color-scheme: dark)');
+            if (mql && typeof mql.matches === 'boolean') {
+                return mql.matches ? 'dark' : 'light';
+            }
+        }
+        return 'dark';
+    }
+
+    getEffectiveColorScheme() {
+        if (this.colorScheme === 'light' || this.colorScheme === 'dark') {
+            return this.colorScheme;
+        }
+        return this.getSystemColorScheme();
+    }
+
+    setColorScheme(mode) {
+        const normalized = (mode === 'light' || mode === 'dark') ? mode : 'system';
+        this.colorScheme = normalized;
+        if (normalized === 'system') {
+            this._removeStorage('mm2_color_scheme');
+        } else {
+            this._writeStorage('mm2_color_scheme', normalized);
+        }
+        this.applyColorScheme();
+    }
+
+    applyColorScheme() {
+        const metaContent = (this.colorScheme === 'light' || this.colorScheme === 'dark')
+            ? this.colorScheme
+            : 'light dark';
+        if (typeof document !== 'undefined') {
+            if (typeof document.querySelector === 'function') {
+                const meta = document.querySelector('meta[name="color-scheme"]');
+                if (meta) meta.content = metaContent;
+            }
+            this.updateColorSchemeUI();
+            if (typeof document.querySelectorAll === 'function') {
+                document.querySelectorAll('.knob-container').forEach(el => {
+                    if (typeof el.refresh === 'function') el.refresh();
+                });
+            }
+        }
+        if (this.wavetableUI && typeof this.wavetableUI.redrawCanvases === 'function') {
+            this.wavetableUI.redrawCanvases();
+        }
+    }
+
+    updateColorSchemeUI() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+        const sel = document.getElementById('settings-color-scheme');
+        if (!sel) return;
+        sel.value = this.colorScheme;
+        const sysScheme = this.getSystemColorScheme();
+        const opts = sel.options || sel.children || [];
+        for (let i = 0; i < opts.length; i++) {
+            const opt = opts[i];
+            if (opt && (opt.value === 'system' || (typeof opt.getAttribute === 'function' && opt.getAttribute('value') === 'system'))) {
+                opt.textContent = `System (Currently ${sysScheme})`;
+            }
+        }
+    }
+
+    setupColorSchemeListeners() {
+        if (typeof window === 'undefined') return;
+        if (typeof window.matchMedia === 'function') {
+            const mql = window.matchMedia('(prefers-color-scheme: dark)');
+            if (mql && typeof mql.addEventListener === 'function') {
+                const prev = window._mm2ColorSchemeMediaHandler || this._colorSchemeMediaHandler;
+                if (prev && typeof mql.removeEventListener === 'function') {
+                    mql.removeEventListener('change', prev);
+                }
+                this._colorSchemeMediaHandler = () => {
+                    this.applyColorScheme();
+                };
+                window._mm2ColorSchemeMediaHandler = this._colorSchemeMediaHandler;
+                mql.addEventListener('change', this._colorSchemeMediaHandler);
+            }
+        }
+        if (typeof window.addEventListener === 'function') {
+            const prevStorage = window._mm2ColorSchemeStorageHandler || this._colorSchemeStorageHandler;
+            if (prevStorage && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('storage', prevStorage);
+            }
+            this._colorSchemeStorageHandler = (e) => {
+                if (e && e.key !== null && e.key !== 'mm2_color_scheme') return;
+                this.colorScheme = this._readStoredColorScheme();
+                this.applyColorScheme();
+            };
+            window._mm2ColorSchemeStorageHandler = this._colorSchemeStorageHandler;
+            window.addEventListener('storage', this._colorSchemeStorageHandler);
+        }
+    }
+
     _refreshSectionNode(container) {
         if (!container || typeof container.querySelectorAll !== 'function') return;
         container.querySelectorAll('[data-param]').forEach(el => el.refresh && el.refresh());
@@ -436,6 +547,8 @@ class App {
         this.updateFirmwareUI();
         this.setupKeyboardShortcuts();
         this.setupControlFocusCleanup();
+        this.setupColorSchemeListeners();
+        this.applyColorScheme();
         this.setupBeforeUnloadGuard();
 
         // On load, always start in Editor mode
@@ -3828,6 +3941,12 @@ class App {
             this.keyboardScaleDegreeMode,
             (checked) => this.setKeyboardScaleDegreeMode(checked)
         );
+
+        const selColorScheme = document.getElementById('settings-color-scheme');
+        if (selColorScheme) {
+            this.updateColorSchemeUI();
+            selColorScheme.onchange = () => this.setColorScheme(selColorScheme.value);
+        }
 
         const settingsVer = document.getElementById('settings-app-version');
         if (settingsVer) {

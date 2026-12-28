@@ -613,12 +613,51 @@ function randomizeSection(sectionType, sectionIndex, program, onChangeCallback) 
     }, onChangeCallback);
 }
 
+function parseLightDarkPair(val) {
+    const prefix = 'light-dark(';
+    if (!val || !val.startsWith(prefix) || !val.endsWith(')')) return null;
+    const inner = val.slice(prefix.length, -1);
+    let depth = 0;
+    for (let i = 0; i < inner.length; i++) {
+        const ch = inner[i];
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (ch === ',' && depth === 0) {
+            return {
+                light: inner.slice(0, i).trim(),
+                dark: inner.slice(i + 1).trim()
+            };
+        }
+    }
+    return null;
+}
+
+function getEffectiveColorScheme() {
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        const content = meta && meta.content ? meta.content.trim() : '';
+        if (content === 'light' || content === 'dark') return content;
+    }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        const mql = window.matchMedia('(prefers-color-scheme: dark)');
+        if (mql && typeof mql.matches === 'boolean') {
+            return mql.matches ? 'dark' : 'light';
+        }
+    }
+    return 'dark';
+}
+
 function readCssToken(name, fallback) {
     if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || typeof document === 'undefined' || !document.documentElement) {
         return fallback;
     }
     const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return val || fallback;
+    if (!val) return fallback;
+    const pair = parseLightDarkPair(val);
+    if (pair) {
+        return getEffectiveColorScheme() === 'light' ? pair.light : pair.dark;
+    }
+    return val;
 }
 
 const KNOB_START_RAD = (135 * Math.PI) / 180;
@@ -637,6 +676,7 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
     const r = (w / 2) - 8;
 
     const discFill = readCssToken('--bg-card-inner', '#181a1f');
+    const discRing = readCssToken('--knob-disc-ring', 'rgba(255, 255, 255, 0.08)');
     const trackColor = readCssToken('--border-color', '#2e333d');
     const centerMarkColor = readCssToken('--text-muted', '#8b96a6');
     const defaultBipolar = readCssToken('--accent-cyan', '#00d2ff');
@@ -650,7 +690,7 @@ function drawKnobCanvas(canvas, ctx, { val, min, range, isLarge, isSmall, isBipo
     ctx.arc(cx, cy, discR, 0, Math.PI * 2);
     ctx.fillStyle = discFill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = discRing;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -3309,5 +3349,7 @@ if (typeof globalThis !== 'undefined') {
     globalThis.ICON_RESET_SVG = ICON_RESET_SVG;
     globalThis.createSectionActionMenu = createSectionActionMenu;
     globalThis.createOscAlgoSelect = createOscAlgoSelect;
+    globalThis.readCssToken = readCssToken;
+    globalThis.getEffectiveColorScheme = getEffectiveColorScheme;
 }
 

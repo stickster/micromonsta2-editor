@@ -2993,4 +2993,152 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [64] Light, Dark, and System Theme Support ---', async () => {
+        if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            assert(globalThis.INDEX_HTML.includes('<meta name="color-scheme" content="light dark">'), 'index.html declares color-scheme light dark meta');
+            assert(globalThis.INDEX_HTML.includes("localStorage.getItem('mm2_color_scheme')"), 'index.html includes FOUC-prevention script reading mm2_color_scheme');
+            assert(globalThis.INDEX_HTML.includes('id="settings-color-scheme"'), 'Editor Preferences includes Theme select control');
+            assert(globalThis.INDEX_HTML.includes('value="system"') && globalThis.INDEX_HTML.includes('value="light"') && globalThis.INDEX_HTML.includes('value="dark"'), 'Theme select exposes system, light, and dark options');
+        }
+        if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+            assert(/color-scheme:\s*light dark/.test(globalThis.STYLE_CSS), 'style.css sets base color-scheme to light dark');
+            assert(globalThis.STYLE_CSS.includes('meta[name="color-scheme"][content="dark"]'), 'style.css reflects explicit dark meta override');
+            assert(globalThis.STYLE_CSS.includes('meta[name="color-scheme"][content="light"]'), 'style.css reflects explicit light meta override');
+            assert(globalThis.STYLE_CSS.includes('light-dark('), 'style.css uses light-dark() design tokens');
+        }
+
+        const prevGetEl = document.getElementById;
+        const prevQS = document.querySelector;
+        const prevQSA = document.querySelectorAll;
+        const prevMatchMedia = window.matchMedia;
+        const prevGCS = globalThis.getComputedStyle;
+        const prevDocEl = document.documentElement;
+        const prevLS = window.localStorage;
+        const prevAddEv = window.addEventListener;
+        const prevRemEv = window.removeEventListener;
+
+        try {
+            const store = new Map();
+            const mockLS = {
+                getItem: (k) => (store.has(k) ? store.get(k) : null),
+                setItem: (k, v) => { store.set(k, String(v)); },
+                removeItem: (k) => { store.delete(k); }
+            };
+            window.localStorage = mockLS;
+
+            const meta = { content: 'light dark' };
+            const optSystem = document.createElement('option');
+            optSystem.value = 'system';
+            optSystem.textContent = 'System';
+            const optLight = document.createElement('option');
+            optLight.value = 'light';
+            optLight.textContent = 'Light';
+            const optDark = document.createElement('option');
+            optDark.value = 'dark';
+            optDark.textContent = 'Dark';
+            const selTheme = document.createElement('select');
+            selTheme.id = 'settings-color-scheme';
+            selTheme.appendChild(optSystem);
+            selTheme.appendChild(optLight);
+            selTheme.appendChild(optDark);
+            selTheme.options = [optSystem, optLight, optDark];
+
+            let knobRefreshes = 0;
+            const fakeKnob = { refresh: () => { knobRefreshes++; } };
+
+            let osDark = true;
+            const mediaListeners = [];
+            const mockMql = {
+                get matches() { return osDark; },
+                addEventListener: (ev, fn) => { if (ev === 'change') mediaListeners.push(fn); },
+                removeEventListener: (ev, fn) => {
+                    const idx = mediaListeners.indexOf(fn);
+                    if (idx !== -1) mediaListeners.splice(idx, 1);
+                }
+            };
+            window.matchMedia = () => mockMql;
+
+            const storageListeners = [];
+            window.addEventListener = (ev, fn) => {
+                if (ev === 'storage') storageListeners.push(fn);
+                else if (typeof prevAddEv === 'function') prevAddEv(ev, fn);
+            };
+            window.removeEventListener = (ev, fn) => {
+                if (ev === 'storage') {
+                    const idx = storageListeners.indexOf(fn);
+                    if (idx !== -1) storageListeners.splice(idx, 1);
+                } else if (typeof prevRemEv === 'function') prevRemEv(ev, fn);
+            };
+
+            document.getElementById = (id) => (id === 'settings-color-scheme' ? selTheme : prevGetEl(id));
+            document.querySelector = (sel) => (sel === 'meta[name="color-scheme"]' ? meta : prevQS(sel));
+            document.querySelectorAll = (sel) => (sel === '.knob-container' ? [fakeKnob] : prevQSA(sel));
+
+            const themeApp = new App();
+            let wtRedraws = 0;
+            themeApp.wavetableUI = { redrawCanvases: () => { wtRedraws++; } };
+            themeApp.setupColorSchemeListeners();
+            themeApp.buildSettingsUI();
+
+            assertEqual(themeApp.colorScheme, 'system', 'Defaults to system color scheme');
+            assertEqual(meta.content, 'light dark', 'Default meta content is light dark');
+            assertEqual(optSystem.textContent, 'System (Currently dark)', 'System option displays live OS dark scheme');
+
+            // Switch to light explicitly
+            selTheme.value = 'light';
+            selTheme.onchange();
+            assertEqual(themeApp.colorScheme, 'light', 'Selecting light updates colorScheme state');
+            assertEqual(store.get('mm2_color_scheme'), 'light', 'Light override persists in mm2_color_scheme');
+            assertEqual(meta.content, 'light', 'Meta content updated to light');
+            assert(knobRefreshes >= 1, 'Changing theme redraws knob canvases');
+            assert(wtRedraws >= 1, 'Changing theme redraws wavetable canvases');
+
+            // OS switches to light while light override is stored: must keep stored override
+            osDark = false;
+            mediaListeners.forEach(fn => fn());
+            assertEqual(store.get('mm2_color_scheme'), 'light', 'Stored light override is kept when OS changes to match');
+            assertEqual(optSystem.textContent, 'System (Currently light)', 'System option updates when OS preference changes');
+
+            // Verify readCssToken resolves light-dark() pairs including nested rgba()
+            document.documentElement = {};
+            globalThis.getComputedStyle = () => ({
+                getPropertyValue: (name) => {
+                    if (name === '--bg-oled') return 'light-dark(#f2f5f9, #0b0c0f)';
+                    if (name === '--oled-grid') return 'light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.06))';
+                    return '';
+                }
+            });
+            assertEqual(readCssToken('--bg-oled', '#000'), '#f2f5f9', 'readCssToken resolves light hex from light-dark()');
+            assertEqual(readCssToken('--oled-grid', '#000'), 'rgba(15, 23, 42, 0.08)', 'readCssToken resolves nested light rgba() from light-dark()');
+
+            // Switch to dark explicitly
+            themeApp.setColorScheme('dark');
+            assertEqual(meta.content, 'dark', 'Meta content updated to dark');
+            assertEqual(store.get('mm2_color_scheme'), 'dark', 'Dark override persists in mm2_color_scheme');
+            assertEqual(readCssToken('--bg-oled', '#000'), '#0b0c0f', 'readCssToken resolves dark hex from light-dark()');
+            assertEqual(readCssToken('--oled-grid', '#000'), 'rgba(255, 255, 255, 0.06)', 'readCssToken resolves nested dark rgba() from light-dark()');
+
+            // Revert to system clears storage key
+            themeApp.setColorScheme('system');
+            assertEqual(store.has('mm2_color_scheme'), false, 'Setting system removes mm2_color_scheme key');
+            assertEqual(meta.content, 'light dark', 'Meta content reverts to light dark');
+
+            // Cross-tab storage event syncs theme
+            store.set('mm2_color_scheme', 'light');
+            storageListeners.forEach(fn => fn({ key: 'mm2_color_scheme' }));
+            assertEqual(themeApp.colorScheme, 'light', 'Storage event syncs theme change from another tab');
+            assertEqual(meta.content, 'light', 'Storage event updates meta content');
+        } finally {
+            document.getElementById = prevGetEl;
+            document.querySelector = prevQS;
+            document.querySelectorAll = prevQSA;
+            window.matchMedia = prevMatchMedia;
+            globalThis.getComputedStyle = prevGCS;
+            document.documentElement = prevDocEl;
+            window.localStorage = prevLS;
+            window.addEventListener = prevAddEv;
+            window.removeEventListener = prevRemEv;
+        }
+    });
+
 });

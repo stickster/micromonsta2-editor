@@ -1011,7 +1011,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
                 assert(
                     !!badgeDropStyleMatch &&
                     /background:\s*var\(--accent-amber\)/.test(badgeDropStyleMatch[1]) &&
-                    /outline:\s*2px dashed #fff/.test(badgeDropStyleMatch[1]),
+                    /outline:\s*2px dashed var\(--drop-outline\)/.test(badgeDropStyleMatch[1]),
                     'LFO, Mod Matrix, and Mult badge drop highlights match Osc and Env tab-drop-hover style'
                 );
             }

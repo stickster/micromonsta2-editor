@@ -383,14 +383,36 @@ class WavetableUI {
         else dlg.open = true;
     }
 
+    _getThemeColor(token, fallback) {
+        if (typeof readCssToken === 'function') return readCssToken(token, fallback);
+        return fallback;
+    }
+
+    _isLightTheme() {
+        return typeof getEffectiveColorScheme === 'function' && getEffectiveColorScheme() === 'light';
+    }
+
+    redrawCanvases() {
+        const wt = this.currentTable;
+        if (!wt) return;
+        if (this._waterfallCanvas) this._drawWaterfallCanvas(this._waterfallCanvas, wt);
+        if (this._sliceCanvas) this._drawSliceEditorCanvas(this._sliceCanvas, wt);
+    }
+
     _drawWaterfallCanvas(canvas, wt) {
         if (!canvas || typeof canvas.getContext !== 'function') return;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         const W = canvas.width;
         const H = canvas.height;
+        const isLight = this._isLightTheme();
+        const bgColor = this._getThemeColor('--bg-oled', '#0b0c0f');
+        const activeColor = this._getThemeColor('--accent-cyan', '#00d2ff');
+        const selAllColor = isLight ? 'rgba(0, 111, 140, 0.72)' : 'rgba(0, 210, 255, 0.72)';
+        const kfColor = isLight ? 'rgba(181, 74, 0, 0.85)' : 'rgba(245, 138, 51, 0.85)';
+        const idleColor = isLight ? 'rgba(82, 96, 116, 0.35)' : 'rgba(139, 150, 166, 0.32)';
         ctx.clearRect(0, 0, W, H);
-        ctx.fillStyle = '#0b0c0f';
+        ctx.fillStyle = bgColor;
         ctx.fillRect(0, 0, W, H);
 
         for (let s = MM2_WT_SLICES - 1; s >= 0; s--) {
@@ -413,10 +435,10 @@ class WavetableUI {
             const isSelectedAll = !!this.selectAll;
             const isKf = !!wt.keyframeMask[s];
             ctx.strokeStyle = isActive
-                ? '#00d2ff'
+                ? activeColor
                 : (isSelectedAll
-                    ? 'rgba(0, 210, 255, 0.72)'
-                    : (isKf ? 'rgba(245, 138, 51, 0.85)' : 'rgba(139, 150, 166, 0.32)'));
+                    ? selAllColor
+                    : (isKf ? kfColor : idleColor));
             ctx.lineWidth = isActive ? 2 : (isSelectedAll ? 1.5 : (isKf ? 1.3 : 1));
             ctx.stroke();
         }
@@ -492,8 +514,12 @@ class WavetableUI {
         if (!ctx) return;
         const W = canvas.width;
         const H = canvas.height;
+        const bgColor = this._getThemeColor('--bg-oled', '#0b0c0f');
+        const accentCyan = this._getThemeColor('--accent-cyan', '#00d2ff');
+        const accentOrange = this._getThemeColor('--accent-orange', '#f58a33');
+        const gridColor = this._getThemeColor('--oled-grid', 'rgba(255,255,255,0.08)');
         ctx.clearRect(0, 0, W, H);
-        ctx.fillStyle = '#0b0c0f';
+        ctx.fillStyle = bgColor;
         ctx.fillRect(0, 0, W, H);
 
         const slice = wt.getSlice(this.activeSlice);
@@ -506,13 +532,13 @@ class WavetableUI {
                 const bw = Math.max(2, barW - 2);
                 if (this.harmonicView === 'mag') {
                     const h = Math.min(1, mags[k]) * (H - 16);
-                    ctx.fillStyle = '#00d2ff';
+                    ctx.fillStyle = accentCyan;
                     ctx.fillRect(x, H - 8 - h, bw, h);
                 } else {
                     const norm = phases[k] / Math.PI; // -1..1
                     const mid = H / 2;
                     const h = norm * (mid - 10);
-                    ctx.fillStyle = '#f58a33';
+                    ctx.fillStyle = accentOrange;
                     ctx.fillRect(x, h >= 0 ? mid - h : mid, bw, Math.abs(h));
                 }
             }
@@ -520,7 +546,7 @@ class WavetableUI {
         }
 
         // Grid zero line
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.strokeStyle = gridColor;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, H / 2);
@@ -528,7 +554,7 @@ class WavetableUI {
         ctx.stroke();
 
         // Active slice waveform
-        ctx.strokeStyle = '#00d2ff';
+        ctx.strokeStyle = accentCyan;
         ctx.lineWidth = 2;
         ctx.beginPath();
         const mid = H / 2;
@@ -762,6 +788,7 @@ class WavetableUI {
         waterfall.width = 560;
         waterfall.height = 128;
         waterfall.title = 'Click or drag to select and audition any of the 33 slices';
+        this._waterfallCanvas = waterfall;
         this._drawWaterfallCanvas(waterfall, wt);
         body.appendChild(waterfall);
 
@@ -937,6 +964,7 @@ class WavetableUI {
         sliceCanvas.width = 560;
         sliceCanvas.height = 140;
         sliceCanvas.title = 'Click and drag to edit waveform while auditioning tone';
+        this._sliceCanvas = sliceCanvas;
         this._drawSliceEditorCanvas(sliceCanvas, wt);
         this._wireSliceCanvasInteraction(sliceCanvas, wt, () => {
             if (sliceButtons[this.activeSlice]) {
