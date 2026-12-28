@@ -3009,6 +3009,19 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assert(/--accent-red:\s*light-dark\(#be123c,\s*#e5484d\)/.test(globalThis.STYLE_CSS), 'style.css defines distinct crimson light-mode red and consistent dark-mode red');
             assert(/--accent-orange:\s*light-dark\(#a85600,\s*#f58a33\)/.test(globalThis.STYLE_CSS), 'style.css defines warm amber-orange light-mode accent distinct from red');
         }
+        if (typeof globalThis !== 'undefined' && globalThis.DOCS_CSS) {
+            assert(/color-scheme:\s*light dark/.test(globalThis.DOCS_CSS), 'docs.css sets base color-scheme to light dark');
+            assert(globalThis.DOCS_CSS.includes('meta[name="color-scheme"][content="dark"]'), 'docs.css reflects explicit dark meta override');
+            assert(globalThis.DOCS_CSS.includes('meta[name="color-scheme"][content="light"]'), 'docs.css reflects explicit light meta override');
+            assert(globalThis.DOCS_CSS.includes('light-dark('), 'docs.css uses light-dark() design tokens');
+        }
+        if (typeof globalThis !== 'undefined' && globalThis.DOCS_PAGES) {
+            for (const [pageName, html] of Object.entries(globalThis.DOCS_PAGES)) {
+                assert(html.includes('<meta name="color-scheme" content="light dark">'), `${pageName} declares color-scheme light dark meta`);
+                assert(html.includes("localStorage.getItem('mm2_color_scheme')"), `${pageName} reads mm2_color_scheme preference`);
+                assert(html.includes("addEventListener('storage'"), `${pageName} listens for cross-tab storage theme changes`);
+            }
+        }
 
         const prevGetEl = document.getElementById;
         const prevQS = document.querySelector;

@@ -11,6 +11,12 @@ const rootDir = path.resolve(__dirname, '..');
 global.PKG_JSON = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 global.INDEX_HTML = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 global.STYLE_CSS = fs.readFileSync(path.join(rootDir, 'css/style.css'), 'utf8');
+global.DOCS_CSS = fs.readFileSync(path.join(rootDir, 'css/docs.css'), 'utf8');
+global.DOCS_PAGES = {
+    'guide.html': fs.readFileSync(path.join(rootDir, 'guide.html'), 'utf8'),
+    'compare.html': fs.readFileSync(path.join(rootDir, 'compare.html'), 'utf8'),
+    'faq.html': fs.readFileSync(path.join(rootDir, 'faq.html'), 'utf8')
+};
 const scriptFiles = [
     'js/version.js',
     'js/mm2-specs.js',

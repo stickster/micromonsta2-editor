@@ -4,6 +4,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const m = document.querySelector('meta[name="color-scheme"]');
+            const apply = () => {
+                const s = localStorage.getItem('mm2_color_scheme');
+                m.content = (s === 'light' || s === 'dark') ? s : 'light dark';
+            };
+            apply();
+            window.addEventListener('storage', (e) => { if (!e.key || e.key === 'mm2_color_scheme') apply(); });
+        } catch (_) {}
+    </script>
     <title>MonstaMate Guide: Practical How-To for MicroMonsta 2</title>
     <meta name="description"
         content="Practical how-to guide for MonstaMate: connect your MicroMonsta 2 over USB-MIDI, back up patches, shape sounds visually, wire modulation, manage banks, and export wavetables.">

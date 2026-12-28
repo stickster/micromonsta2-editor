@@ -4,6 +4,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const m = document.querySelector('meta[name="color-scheme"]');
+            const apply = () => {
+                const s = localStorage.getItem('mm2_color_scheme');
+                m.content = (s === 'light' || s === 'dark') ? s : 'light dark';
+            };
+            apply();
+            window.addEventListener('storage', (e) => { if (!e.key || e.key === 'mm2_color_scheme') apply(); });
+        } catch (_) {}
+    </script>
     <title>MonstaMate FAQ: MicroMonsta 2 Web MIDI, SysEx, and Firmware v3.1+ Help</title>
     <meta name="description"
         content="Answers to common questions about MonstaMate and the Audiothingies MicroMonsta 2: supported browsers, USB-MIDI vs TRS SysEx, firmware v3.1+, EEPROM backups, and offline use.">

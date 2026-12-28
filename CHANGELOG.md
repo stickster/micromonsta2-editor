@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Docs:** Add light, dark, and system theme support matching editor preference.
 - **UI:** Add light, dark, and system theme support with Editor Preferences selector.
 - **Wavetables:** Add direct USB-MIDI wavetable upload with mipmap encoding and recovery locking.
 - **Wavetables:** Add slice keyboard shortcuts and dedicated view-aware shortcuts help dialog.
