@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Prompt for confirmation before overwriting an existing library wavetable.
 
 ### Changed
+- **Docs:** Use `Combi` casing consistently in comparison table.
 - **Docs:** Split Librarian and Wavetable guide sections into concise bullets.
 - **Docs:** Document light, dark, and system theme support in Guide, Comparison, and FAQ.
 - **Docs:** Match documentation header logo, size, colors, and typography to app.
