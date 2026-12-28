@@ -1195,6 +1195,22 @@ class WavetableLibrary {
         return this.addWavetable(copy);
     }
 
+    renameWavetable(id, newName) {
+        const wt = this.getWavetable(id);
+        if (!wt) return null;
+        const clean = sanitizeWavetableName(newName);
+        if (!clean) return null;
+        const conflict = this.wavetables.find(
+            t => t.id !== id && t.name.toLowerCase() === clean.toLowerCase()
+        );
+        if (conflict) return null;
+        wt.name = clean;
+        wt.updatedAt = Date.now();
+        this._persist();
+        this.emit('update', { type: 'modify', wavetable: wt });
+        return wt;
+    }
+
     deleteWavetable(id) {
         const idx = this.wavetables.findIndex(w => w.id === id);
         if (idx === -1) return false;

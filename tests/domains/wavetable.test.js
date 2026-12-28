@@ -212,8 +212,47 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             confirmChoice = 'confirm';
             await mockContainer.querySelector('#btn-wt-save').onclick();
             assertEqual(confirmCalls, 5, 'Name collision prompts for overwrite confirmation');
+            // Confirmed name overwrite does not create a duplicate
             assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Confirmed name overwrite does not create a duplicate');
             wtApp._choiceDialog = origChoice;
+
+            // Inline rename in Local Library (engine + UI button + Enter/Escape + collision + active editor sync)
+            const wtToRename = wtApp.wavetableLibrary.wavetables[0];
+            wtApp.wavetableUI.currentTable = wtToRename.clone();
+            wtApp.wavetableLibrary.addWavetable(WavetableEngine.createBlankWavetable('OtherWT', 'blank'));
+            assertEqual(wtApp.wavetableLibrary.renameWavetable(wtToRename.id, 'otherwt'), null, 'Engine rejects case-insensitive duplicate rename');
+            assertEqual(wtApp.wavetableLibrary.renameWavetable(wtToRename.id, '   '), null, 'Engine rejects blank rename');
+
+            wtApp.wavetableUI.render();
+            const renBtn = mockContainer.querySelector('.btn-wt-rename');
+            assert(!!renBtn, 'Renders Rename button in Local Library row');
+            renBtn.onclick({ stopPropagation: () => {} });
+            const renInput = mockContainer.querySelector('.wt-library-name-input');
+            assert(!!renInput, 'Clicking Rename opens inline input');
+            assertEqual(renInput.maxLength, MM2_WT_NAME_MAX, 'Inline rename enforces 11-char maxLength');
+
+            // Escape cancels without changing stored name
+            renInput.value = 'Canceled';
+            renInput.onkeydown({ key: 'Escape', stopPropagation: () => {}, preventDefault: () => {} });
+            assertEqual(wtApp.wavetableLibrary.getWavetable(wtToRename.id).name, 'studiowt', 'Escape cancels wavetable rename');
+
+            // Duplicate name is rejected and restores original label
+            wtApp.wavetableUI.render();
+            mockContainer.querySelector('.btn-wt-rename').onclick({ stopPropagation: () => {} });
+            const dupInput = mockContainer.querySelector('.wt-library-name-input');
+            dupInput.value = 'OTHERWT';
+            dupInput.onkeydown({ key: 'Enter', stopPropagation: () => {}, preventDefault: () => {} });
+            assertEqual(wtApp.wavetableLibrary.getWavetable(wtToRename.id).name, 'studiowt', 'Duplicate name collision rejects rename');
+
+            // Valid rename sanitizes to 11 chars, persists, and syncs active editor table name
+            wtApp.wavetableUI.render();
+            mockContainer.querySelector('.btn-wt-rename').onclick({ stopPropagation: () => {} });
+            const okInput = mockContainer.querySelector('.wt-library-name-input');
+            okInput.value = 'RenamedTableExtra';
+            okInput.onkeydown({ key: 'Enter', stopPropagation: () => {}, preventDefault: () => {} });
+            assertEqual(wtApp.wavetableLibrary.getWavetable(wtToRename.id).name, 'RenamedTabl', 'Rename trims to 11-char printable ASCII and updates library');
+            assertEqual(wtApp.wavetableUI.currentTable.name, 'RenamedTabl', 'Renaming active wavetable syncs editor header table name');
+            wtApp.wavetableLibrary.deleteWavetable(wtApp.wavetableLibrary.wavetables[1].id);
 
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');

@@ -4492,6 +4492,26 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     text-overflow: ellipsis;
 }
 
+.wt-library-name-input {
+    background: var(--surface-input-focus);
+    border: 1px solid var(--accent-cyan);
+    color: var(--text-bright);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    border-radius: 3px;
+    outline: none;
+    padding: 0 4px;
+    width: 100%;
+    max-width: 112px;
+    box-sizing: border-box;
+}
+
+.btn-wt-rename {
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
 .wt-library-meta-sub {
     font-family: var(--font-mono);
     font-size: 10px;

@@ -1153,6 +1153,86 @@ class WavetableUI {
         return card;
     }
 
+    startInlineWavetableRename(id, nameEl) {
+        if (!nameEl || (nameEl.querySelector && nameEl.querySelector('input')) || !this.library) return;
+        const wt = this.library.getWavetable(id);
+        if (!wt) return;
+
+        const originalName = wt.name;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'wt-library-name-input';
+        input.maxLength = MM2_WT_NAME_MAX;
+        input.value = originalName;
+        input.setAttribute('aria-label', 'Rename wavetable');
+
+        nameEl.textContent = '';
+        nameEl.appendChild(input);
+        if (input.focus) input.focus();
+        if (input.select) input.select();
+
+        let finished = false;
+        const finish = (save) => {
+            if (finished) return;
+            finished = true;
+
+            if (input.parentNode === nameEl && nameEl.removeChild) {
+                nameEl.removeChild(input);
+            } else if (nameEl.children) {
+                nameEl.children = nameEl.children.filter(c => c !== input);
+            }
+
+            if (!save) {
+                nameEl.textContent = originalName;
+                return;
+            }
+
+            const clean = sanitizeWavetableName(input.value);
+            if (!clean) {
+                nameEl.textContent = originalName;
+                this.app && this.app.showNotification && this.app.showNotification('Wavetable name cannot be empty.', 'warning');
+                return;
+            }
+            if (clean === originalName) {
+                nameEl.textContent = originalName;
+                return;
+            }
+            const conflict = this.library.wavetables.find(
+                t => t.id !== id && t.name.toLowerCase() === clean.toLowerCase()
+            );
+            if (conflict) {
+                nameEl.textContent = originalName;
+                this.app && this.app.showNotification && this.app.showNotification(`A wavetable named "${conflict.name}" already exists.`, 'warning');
+                return;
+            }
+
+            const renamed = this.library.renameWavetable(id, clean);
+            if (renamed) {
+                if (this.currentTable && this.currentTable.id === id) {
+                    this.currentTable.name = renamed.name;
+                }
+                this.app && this.app.showNotification && this.app.showNotification(`Renamed wavetable to "${renamed.name}".`, 'success');
+                this.render();
+            } else {
+                nameEl.textContent = originalName;
+            }
+        };
+
+        input.onclick = (e) => e && e.stopPropagation && e.stopPropagation();
+        input.ondblclick = (e) => e && e.stopPropagation && e.stopPropagation();
+        input.onkeydown = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            if (e.key === 'Enter') {
+                if (e.preventDefault) e.preventDefault();
+                finish(true);
+            } else if (e.key === 'Escape') {
+                if (e.preventDefault) e.preventDefault();
+                finish(false);
+            }
+        };
+        input.onblur = () => finish(true);
+    }
+
     _renderLibrarySidebar() {
         const card = document.createElement('div');
         card.className = 'synth-card wt-library-card';
@@ -1213,6 +1293,11 @@ class WavetableUI {
                 const nameEl = document.createElement('div');
                 nameEl.className = 'wt-library-name';
                 nameEl.textContent = wt.name;
+                nameEl.title = 'Click to load, double-click to rename';
+                nameEl.ondblclick = (e) => {
+                    if (e && e.stopPropagation) e.stopPropagation();
+                    this.startInlineWavetableRename(wt.id, nameEl);
+                };
                 const fmt = wt.sourceInfo && wt.sourceInfo.format;
                 const subEl = document.createElement('div');
                 subEl.className = 'wt-library-meta-sub';
@@ -1221,13 +1306,26 @@ class WavetableUI {
                     : (fmt === 'wav-import' ? 'WAV import' : 'Custom');
                 meta.appendChild(nameEl);
                 meta.appendChild(subEl);
-                meta.onclick = () => this.loadWavetable(wt);
+                meta.onclick = () => {
+                    if (this.currentTable && this.currentTable.id === wt.id) return;
+                    this.loadWavetable(wt);
+                };
                 row.appendChild(meta);
 
                 row.appendChild(this._makeSparklineSvg(wt.getSlice(0), 54, 18));
 
                 const btns = document.createElement('div');
                 btns.className = 'wt-library-item-btns';
+                const renBtn = document.createElement('button');
+                renBtn.type = 'button';
+                renBtn.className = 'btn btn-sm btn-subtle btn-wt-rename';
+                renBtn.title = 'Rename wavetable';
+                renBtn.setAttribute('aria-label', 'Rename wavetable');
+                renBtn.textContent = '✎';
+                renBtn.onclick = (e) => {
+                    if (e && e.stopPropagation) e.stopPropagation();
+                    this.startInlineWavetableRename(wt.id, nameEl);
+                };
                 const wavBtn = document.createElement('button');
                 wavBtn.type = 'button';
                 wavBtn.className = 'btn btn-sm btn-subtle';
@@ -1257,6 +1355,7 @@ class WavetableUI {
                     this.library && this.library.deleteWavetable(wt.id);
                     this.render();
                 };
+                btns.appendChild(renBtn);
                 btns.appendChild(wavBtn);
                 btns.appendChild(dupBtn);
                 btns.appendChild(delBtn);
