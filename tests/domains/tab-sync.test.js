@@ -452,4 +452,72 @@ MM2TestRunner.register('Cross-Tab Synchronization', async ({ assert, assertEqual
         }
     });
 
+    await runSection('\n--- [37] Follower Tab Inherits Firmware Semver, System Settings, and Wavetables ---', async () => {
+        const leaderApp = new App();
+        const followerApp = new App();
+        const leaderSync = new TabSyncManager(leaderApp, { tabId: 'tab_lead_37', channelName: 'test-chan-37' });
+        const followerSync = new TabSyncManager(followerApp, { tabId: 'tab_foll_37', channelName: 'test-chan-37' });
+        leaderApp.tabSync = leaderSync;
+        followerApp.tabSync = followerSync;
+        leaderSync.setLeadership(true);
+        followerSync.setLeadership(false);
+        followerApp.showNotification = () => {};
+
+        const mockBadge = document.createElement('a');
+        document.registerMockElement('fw-version-badge', mockBadge);
+        try {
+            const semver = { major: 3, minor: 1, patch: 1, label: '3.1.1' };
+            leaderApp.midi.inPort = { id: 'mm2_in', name: 'MicroMonsta 2' };
+            leaderApp.midi.outPort = { id: 'mm2_out', name: 'MicroMonsta 2', send: () => {} };
+            leaderApp.midi.hardwareResponsive = true;
+            leaderApp.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, semver);
+            leaderApp.midi.hardwareSystemSettings = { baseChannel: 2, systemMode: 1, midiFeedback: 3 };
+            leaderApp.midi.hardwareWavetableNames = Array.from({ length: 48 }, (_, i) => `WT_${i}`);
+
+            followerApp.midi.inPort = { id: 'mm2_in', name: 'MicroMonsta 2' };
+            followerApp.midi.outPort = { id: 'mm2_out', name: 'MicroMonsta 2', send: () => {} };
+            // Simulate follower having seen only a legacy 0x03 dump with no semver
+            followerApp.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, null);
+
+            const snapshot = leaderApp.getLeaderStateSnapshot();
+            assertEqual(snapshot.firmwareProfile, 'v3.1', 'Snapshot includes firmwareProfile');
+            assertEqual(snapshot.firmwareSemver && snapshot.firmwareSemver.label, '3.1.1', 'Snapshot includes firmwareSemver');
+            assertEqual(snapshot.hardwareSystemSettings && snapshot.hardwareSystemSettings.midiFeedback, 3, 'Snapshot includes hardwareSystemSettings');
+            assertEqual(snapshot.wavetableNames && snapshot.wavetableNames.length, 48, 'Snapshot includes 48 wavetableNames');
+
+            followerApp.applyLeaderState(snapshot);
+            assertEqual(followerApp.midi.detectedFirmwareSemver && followerApp.midi.detectedFirmwareSemver.label, '3.1.1', 'Follower inherits exact 3.1.1 semver');
+            assertEqual(mockBadge.textContent, 'FW v3.1.1', 'Follower badge updates from FW v3.1+ to FW v3.1.1');
+            assertEqual(followerApp.midi.hardwareSystemSettings && followerApp.midi.hardwareSystemSettings.midiFeedback, 3, 'Follower inherits hardwareSystemSettings');
+            assertEqual(followerApp.midi.hardwareWavetableNames && followerApp.midi.hardwareWavetableNames[0], 'WT_0', 'Follower inherits wavetableNames');
+        } finally {
+            document.registerMockElement('fw-version-badge', null);
+            leaderSync.destroy();
+            followerSync.destroy();
+        }
+    });
+
+    await runSection('\n--- [38] Isolated file:// Origin and Disabled Tab Sync Safety ---', async () => {
+        const app = new App();
+        if (app.tabSync) app.tabSync.destroy();
+        const fileSync = new TabSyncManager(app, { tabId: 'tab_file_38', channelName: 'test-chan-38', protocol: 'file:' });
+        app.tabSync = fileSync;
+
+        assertEqual(fileSync.isIsolatedOrigin, true, 'file: protocol marks isIsolatedOrigin true');
+        assertEqual(fileSync.channel, null, 'file: protocol skips isolated BroadcastChannel');
+        assertEqual(fileSync.isLeader, true, 'file: protocol promotes tab to standalone leader');
+        assertEqual(app.isFollowerTab, false, 'file: protocol tab is never locked as a follower');
+
+        fileSync.destroy();
+
+        const disabledSync = new TabSyncManager(app, { tabId: 'tab_off_38', channelName: 'test-chan-38-off', protocol: 'https:' });
+        app.tabSync = disabledSync;
+        disabledSync.setLeadership(false);
+        assertEqual(app.isFollowerTab, true, 'Enabled follower tab reports isFollowerTab true');
+        disabledSync.setEnabled(false);
+        assertEqual(app.isFollowerTab, false, 'Disabled cross-tab sync reports isFollowerTab false');
+        disabledSync.setEnabled(true);
+        disabledSync.destroy();
+    });
+
 });

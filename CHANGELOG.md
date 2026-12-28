@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Widen Local Library sidebar and wavetable name input.
 
 ### Fixed
+- **Tab Sync:** Avoid unreachable follower state on `file://` origins or when sync is disabled.
+- **MIDI:** Run full firmware probe when clicking Test Connection on follower tabs.
+- **Tab Sync:** Include firmware semver, system settings, and wavetable names in leader snapshots.
+- **MIDI:** Drain legacy `0x41` STATUS and run `0x7F -> 0x48 -> 0x71` in order.
+- **MIDI:** Refresh Hardware System settings automatically on reconnect.
+- **MIDI:** Retry firmware ID probe on timeout to avoid sticky `FW v3.1+` badge.
 - **UI:** Prevent LFO mini-visualizer label from overlapping waveform trough.
 
 ### Removed

@@ -163,6 +163,9 @@ class App {
         this._checkingLiveSync = false;
         this._pendingPortTest = null;
         this._hasPromptedUnsupportedFirmware = false;
+        this._hasAttemptedFwProbe = false;
+        this._fwProbeInFlight = false;
+        this._manualProbePending = false;
         this._paramControlMap = new Map();
         this._shortcutsDialogOpen = false;
         this._globalShortcutsAttached = false;
@@ -327,7 +330,7 @@ class App {
     }
 
     get isFollowerTab() {
-        return !!(this.tabSync && (this.tabSync.isLeader === false || this.tabSync.isFollower));
+        return !!(this.tabSync && this.tabSync.enabled !== false && !this.tabSync.isIsolatedOrigin && (this.tabSync.isLeader === false || this.tabSync.isFollower));
     }
 
     _readStorage(key) {
@@ -477,7 +480,12 @@ class App {
             hardwareResponsive: this.midi ? this.midi.hardwareResponsive : null,
             baseChannel: this.midi ? this.midi.baseChannel : 14,
             hardwareBaseChannel: this.midi ? this.midi.hardwareBaseChannel : null,
-            liveSync: this.midi ? this.midi.liveSync : false
+            liveSync: this.midi ? this.midi.liveSync : false,
+            firmwareProfile: this.midi ? this.midi.detectedFirmwareProfile : null,
+            firmwareFwId: this.midi ? this.midi.detectedFwId : null,
+            firmwareSemver: this.midi && this.midi.detectedFirmwareSemver ? { ...this.midi.detectedFirmwareSemver } : null,
+            hardwareSystemSettings: this.midi && this.midi.hardwareSystemSettings ? { ...this.midi.hardwareSystemSettings } : null,
+            wavetableNames: this.midi && Array.isArray(this.midi.hardwareWavetableNames) ? [...this.midi.hardwareWavetableNames] : null
         };
     }
 
@@ -736,6 +744,7 @@ class App {
         this.resetAuditionLatch();
         const name = (port && port.name) ? port.name : 'MicroMonsta 2';
         // Cancel any pending fetch or timbral mode probe timeouts to prevent false fetch error warnings or crashes
+        this._hasAttemptedFwProbe = false;
         this._resetPendingTransfers();
         if (this.syncStatus === 'fetching') {
             this.updateSyncStatus(this.midi.liveSync ? 'synced' : 'modified');
@@ -753,6 +762,7 @@ class App {
         this.resetAuditionLatch();
         const name = (port && port.name) ? port.name : 'MicroMonsta 2';
         this.showNotification(`✓ MIDI Connection Restored: ${name} (${type})`, 'success');
+        this._hasAttemptedFwProbe = false;
         if (this.syncStatus === 'failed' && this.midi.inPort && this.midi.outPort) {
             this.updateSyncStatus(this.midi.liveSync && this.isConnectionGood ? 'synced' : 'modified');
         }
@@ -760,6 +770,9 @@ class App {
         this.updateSettingsPortLists();
         // Retry probing across a few seconds so USB-powered MM2 hardware has time to boot
         this._probeIfNeeded(1200, { retries: 4 });
+        if (this.midi.hardwareResponsive === true && this.midi.inPort && this.midi.outPort) {
+            this._syncHardwareSystemChannel({ autoSyncChannel: true });
+        }
     }
 
     _bindMidiConnectionEvents() {
@@ -834,8 +847,12 @@ class App {
                 this.updateSyncStatus('failed');
             }
             this.updateConnectionStatus();
-            if (responsive === true && !isRemote && this.midi.hardwareBaseChannel === null) {
-                this._syncHardwareSystemChannel({ autoSyncChannel: true });
+            if (responsive === true && !isRemote && !this.midi._isProbing) {
+                if (!this.midi.detectedFirmwareSemver) {
+                    this.probeFirmwareAndWavetables();
+                } else if (!this.isUnsupportedFirmware) {
+                    this._syncHardwareSystemChannel({ autoSyncChannel: true });
+                }
             }
             if (!isRemote && this.tabSync && this.tabSync.isLeader) {
                 this.tabSync.broadcast('HARDWARE_STATUS', { responsive });
@@ -861,9 +878,14 @@ class App {
                     this.showNotification(`MIDI ${type} "${name}" connected and verified.`, 'success');
                 }
             }
+            const force = !!this._manualProbePending;
+            this._manualProbePending = false;
             if (success) {
-                this._syncHardwareSystemChannel({ autoSyncChannel: true });
-                this.probeFirmwareAndWavetables();
+                if (!this.midi.detectedFirmwareSemver) {
+                    this.probeFirmwareAndWavetables({ force });
+                } else if (!this.isUnsupportedFirmware) {
+                    this._syncHardwareSystemChannel({ autoSyncChannel: true, force });
+                }
             }
             if (this.tabSync && this.tabSync.isLeader) {
                 this.tabSync.broadcast('HARDWARE_PROBE_END', { success });
@@ -1144,9 +1166,9 @@ class App {
         return n === 15 ? 'MPE (A: Ch 1, B: Ch 16)' : `Ch ${n + 1}`;
     }
 
-    _syncHardwareSystemChannel({ autoSyncChannel = true } = {}) {
+    _syncHardwareSystemChannel({ autoSyncChannel = true, force = false } = {}) {
         if (
-            this.isFollowerTab ||
+            (this.isFollowerTab && !force) ||
             !this.midi ||
             !this.midi.inPort ||
             !this.midi.outPort ||
@@ -1380,13 +1402,25 @@ class App {
         });
     }
 
-    async probeFirmwareAndWavetables() {
-        if (!this.midi || !this.midi.inPort || !this.midi.outPort || this.isFollowerTab) return;
-        if (this.midi.detectedFirmwareSemver || this._hasAttemptedFwProbe) return;
-        this._hasAttemptedFwProbe = true;
-        const semver = await this.midi.queryFirmwareId(500);
-        if (semver && !this.isUnsupportedFirmware) {
-            await this.midi.queryWavetableNames(1500);
+    async probeFirmwareAndWavetables({ force = false } = {}) {
+        if (!this.midi || !this.midi.inPort || !this.midi.outPort || (this.isFollowerTab && !force)) return null;
+        if (this.midi.detectedFirmwareSemver || this._fwProbeInFlight || this._hasAttemptedFwProbe) return this.midi.detectedFirmwareSemver || null;
+        this._fwProbeInFlight = true;
+        try {
+            let semver = await this.midi.queryFirmwareId(1000);
+            if (!semver && this.midi.inPort && this.midi.outPort && (!this.isFollowerTab || force)) {
+                semver = await this.midi.queryFirmwareId(1000);
+            }
+            if (semver) {
+                this._hasAttemptedFwProbe = true;
+                if (!this.isUnsupportedFirmware) {
+                    await this._syncHardwareSystemChannel({ autoSyncChannel: true, force });
+                    await this.midi.queryWavetableNames(1500);
+                }
+            }
+            return semver;
+        } finally {
+            this._fwProbeInFlight = false;
         }
     }
 
@@ -3881,6 +3915,7 @@ class App {
                     return;
                 }
                 this._hasAttemptedFwProbe = false;
+                this._manualProbePending = true;
                 this.showNotification(`Testing MM2 connection on ${this.midi.outPort.name}...`, 'info');
                 this.midi.probeHardware(2500);
             };
@@ -4293,6 +4328,21 @@ class App {
         if (state.liveSync !== undefined && this.midi) {
             this.midi.liveSync = !!state.liveSync;
             this.midi.saveSettings();
+        }
+        if (state.firmwareProfile && this.midi) {
+            this.midi.setDetectedFirmware(
+                state.firmwareProfile,
+                state.firmwareFwId ?? null,
+                state.firmwareSemver || null
+            );
+        }
+        if (state.hardwareSystemSettings && this.midi && typeof this.midi._applyHardwareSystemInfo === 'function') {
+            this.midi._applyHardwareSystemInfo(state.hardwareSystemSettings, { autoSyncChannel: false });
+            this.updateHardwareSystemUI();
+        }
+        if (Array.isArray(state.wavetableNames) && this.midi) {
+            this.midi.hardwareWavetableNames = [...state.wavetableNames];
+            this.applyRemoteWavetablesChange({ names: state.wavetableNames });
         }
         this._hasDetectedMM2Once = true;
         this.resetSoloMute();

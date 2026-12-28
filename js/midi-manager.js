@@ -55,6 +55,8 @@ class MidiManager {
         // Serialized v3.1 SysEx query queue (one command in flight at a time)
         this._pendingQuery = null;
         this._queryQueue = [];
+        this._awaitingLegacyStatus = false;
+        this._legacyStatusTimer = null;
 
         // SysEx multi-packet chunk accumulator
         this._sysexBuffer = [];
@@ -890,7 +892,26 @@ class MidiManager {
         });
     }
 
+    _clearLegacyStatusWait() {
+        this._awaitingLegacyStatus = false;
+        if (this._legacyStatusTimer) {
+            clearTimeout(this._legacyStatusTimer);
+            this._legacyStatusTimer = null;
+        }
+    }
+
+    _beginLegacyStatusWait(timeoutMs = 80) {
+        this._clearLegacyStatusWait();
+        this._awaitingLegacyStatus = true;
+        this._legacyStatusTimer = setTimeout(() => {
+            this._legacyStatusTimer = null;
+            this._awaitingLegacyStatus = false;
+            this._runNextQuery();
+        }, timeoutMs);
+    }
+
     _cancelAllQueries() {
+        this._clearLegacyStatusWait();
         if (this._pendingQuery) {
             clearTimeout(this._pendingQuery.timer);
             const resolve = this._pendingQuery.resolve;
@@ -904,7 +925,7 @@ class MidiManager {
     }
 
     _runNextQuery() {
-        if (this._pendingQuery || this._queryQueue.length === 0) return;
+        if (this._pendingQuery || this._awaitingLegacyStatus || this._queryQueue.length === 0) return;
         const job = this._queryQueue.shift();
         if (!this.outPort || typeof this.outPort.send !== 'function') {
             job.resolve(null);
@@ -1521,6 +1542,11 @@ class MidiManager {
         const statusObj = parseStatusSysEx(data);
         if (statusObj) {
             this.emit('status-received', statusObj);
+            if (!this._pendingQuery && this._awaitingLegacyStatus) {
+                this._clearLegacyStatusWait();
+                this._runNextQuery();
+                return;
+            }
             this._handleQueryStatus(statusObj);
             return;
         }
@@ -1667,6 +1693,10 @@ class MidiManager {
             }
 
             console.log(`[MIDI In] MM2 Program received: "${program.name}" for Slot ${slot === 0 ? 'A' : 'B'} (${data.length} bytes)`);
+            // Wait briefly for the trailing 0x0F STATUS of a legacy 0x41/0x42 read before dispatching queued v3.1 queries
+            if (!this._pendingQuery && data[OFFSET_CMD] === CMD_LOAD_ACTIVE && data[OFFSET_FW] === SYSEX_V3_1_FW_ID) {
+                this._beginLegacyStatusWait();
+            }
             const isProbe = this._isProbing;
             const probeCb = isProbe
                 ? this._finishProbe({ clearProbing: true, emitEnd: true, success: true, invokeCallback: false })

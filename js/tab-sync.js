@@ -23,6 +23,9 @@ class TabSyncManager {
         this.channelName = options.channelName || TabSyncManager.CHANNEL_NAME;
         this.lockName = options.lockName || TabSyncManager.LEADER_LOCK_NAME;
         this.enabled = this.loadSetting();
+        this._protocol = options.protocol || ((typeof location !== 'undefined' && location.protocol) ? location.protocol : '');
+        // Chromium may share navigator.locks on file:// while isolating BroadcastChannel across tabs
+        this.isIsolatedOrigin = this._protocol === 'file:';
         this.isLeader = null;
         this.channel = null;
         this._storageListener = null;
@@ -116,6 +119,9 @@ class TabSyncManager {
 
     /** Initializes BroadcastChannel or falls back to `localStorage` events. */
     initChannel() {
+        if (this.isIsolatedOrigin) {
+            return;
+        }
         if (typeof BroadcastChannel !== 'undefined') {
             try {
                 this.channel = new BroadcastChannel(this.channelName);
@@ -147,6 +153,10 @@ class TabSyncManager {
 
     /** Starts Web Locks leader election or falls back to a localStorage lease. */
     initLeaderElection() {
+        if (this.isIsolatedOrigin) {
+            this.setLeadership(true);
+            return;
+        }
         if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
             this.acquireWebLock();
         } else {
@@ -251,7 +261,7 @@ class TabSyncManager {
      * @param {Object} [payload]
      */
     broadcast(type, payload = {}) {
-        if (!this.enabled || this._isApplyingRemoteSync) return;
+        if (!this.enabled || this.isIsolatedOrigin || this._isApplyingRemoteSync) return;
         const message = {
             type,
             senderTabId: this.tabId,

@@ -2462,10 +2462,16 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                             const p = new MM2Program();
                             p.name = 'CH_TEST';
                             chApp.midi.handleCompleteSysEx(p.toSysEx(-1));
+                            chApp.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
                         }, 5);
                     } else if (bytes[6] === CMD_QUERY_SYSTEM) {
                         setTimeout(() => {
                             chApp.midi.handleCompleteSysEx(makeSystemDump(hwChannel));
+                            chApp.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
+                        }, 5);
+                    } else if (bytes[6] === CMD_QUERY_FW_ID) {
+                        setTimeout(() => {
+                            chApp.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 1, 1, 0xF7]));
                             chApp.midi.handleCompleteSysEx(new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]));
                         }, 5);
                     }
@@ -2710,6 +2716,7 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
                     setTimeout(() => {
                         if (cmd === 0x41) {
                             app.midi.handleCompleteSysEx(hwProgA.toSysEx(-1));
+                            sendStatus(STATUS_OK);
                         } else if (cmd === CMD_QUERY_SYSTEM) {
                             const sysMsg = new Uint8Array(SYSEX_SYSTEM_LEN);
                             sysMsg.set(SYSEX_HEADER, 0);
@@ -3236,6 +3243,226 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
             }
         } finally {
             for (const [id] of regIds) document.registerMockElement(id, null);
+        }
+    });
+
+    await runSection('\n--- [73] Firmware ID Probe Retry & Sticky Badge Prevention Tests ---', async () => {
+        const app = new App();
+        if (app.tabSync) {
+            app.tabSync.destroy();
+            app.tabSync = null;
+        }
+        app.midi.inPort = { id: 'fw-in', name: 'MicroMonsta 2' };
+        app.midi.outPort = { id: 'fw-out', name: 'MicroMonsta 2', send: () => {} };
+        app.showNotification = () => {};
+
+        let fwCalls = 0;
+        let wtCalls = 0;
+        const origQueryFw = app.midi.queryFirmwareId.bind(app.midi);
+        app.midi.queryFirmwareId = async (timeoutMs) => {
+            fwCalls++;
+            assertEqual(timeoutMs, 1000, 'probeFirmwareAndWavetables uses 1000ms timeout');
+            if (fwCalls === 1) return null; // Simulate transient timeout
+            const semver = { major: 3, minor: 1, patch: 1, label: '3.1.1' };
+            app.midi.setDetectedFirmware('v3.1', SYSEX_V3_1_FW_ID, semver);
+            return semver;
+        };
+        app.midi.querySystemSettings = async () => null;
+        app.midi.queryWavetableNames = async () => {
+            wtCalls++;
+            return null;
+        };
+
+        const res1 = await app.probeFirmwareAndWavetables();
+        assertEqual(fwCalls, 2, 'Retries queryFirmwareId once after initial null/timeout');
+        assertEqual(res1 && res1.label, '3.1.1', 'Second attempt resolves exact v3.1.1 semver');
+        assertEqual(wtCalls, 1, 'Queries wavetable names after successful semver reply');
+        assertEqual(app._hasAttemptedFwProbe, true, 'Latches _hasAttemptedFwProbe after success');
+
+        // Double timeout must NOT permanently latch _hasAttemptedFwProbe
+        app.midi.detectedFirmwareSemver = null;
+        app._hasAttemptedFwProbe = false;
+        let missCalls = 0;
+        app.midi.queryFirmwareId = async () => {
+            missCalls++;
+            return null;
+        };
+        const res2 = await app.probeFirmwareAndWavetables();
+        assertEqual(missCalls, 2, 'Double miss attempts twice before returning null');
+        assertEqual(res2, null, 'Returns null when both attempts time out');
+        assertEqual(app._hasAttemptedFwProbe, false, 'Does not permanently latch _hasAttemptedFwProbe on timeout');
+        assertEqual(app._fwProbeInFlight, false, 'Clears _fwProbeInFlight after timeout');
+
+        // Connection restored resets _hasAttemptedFwProbe
+        app._hasAttemptedFwProbe = true;
+        app._probeIfNeeded = () => {};
+        app._handleConnectionRestored({ port: app.midi.inPort, type: 'input' });
+        assertEqual(app._hasAttemptedFwProbe, false, 'Connection restored clears _hasAttemptedFwProbe');
+
+        // Reconnect refreshes Hardware System settings (0x48) even when hardwareBaseChannel was already cached
+        let sysQueries = 0;
+        app.midi.hardwareBaseChannel = 5;
+        app.midi.detectedFirmwareSemver = { major: 3, minor: 1, patch: 1, label: '3.1.1' };
+        app.midi.querySystemSettings = async () => {
+            sysQueries++;
+            return null;
+        };
+        app.midi.emit('hardware-responsiveness-changed', { responsive: true, previous: false, isRemote: false });
+        assertEqual(sysQueries, 1, 'Responsiveness true refreshes Hardware System even with cached base channel');
+
+        app.midi.hardwareResponsive = true;
+        app._handleConnectionRestored({ port: app.midi.inPort, type: 'input' });
+        assertEqual(sysQueries, 2, 'Connection restored refreshes Hardware System when hardware is already responsive');
+
+        app.midi.queryFirmwareId = origQueryFw;
+    });
+
+    await runSection('\n--- [89] Legacy 0x41 Trailing STATUS Drain and Spec Connect Order (0x7F -> 0x48 -> 0x71) ---', async () => {
+        const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        const app = new App();
+        if (app.tabSync) {
+            app.tabSync.destroy();
+            app.tabSync = null;
+        }
+        app.showNotification = () => {};
+        const badge = document.createElement('a');
+        document.registerMockElement('fw-version-badge', badge);
+
+        try {
+            const prog = new MM2Program();
+            const sysMsg = new Uint8Array(SYSEX_SYSTEM_LEN);
+            sysMsg.set(SYSEX_HEADER, 0);
+            sysMsg[6] = CMD_SYSTEM_DUMP;
+            sysMsg[7] = SYSEX_V3_1_FW_ID;
+            sysMsg[8] = 0;
+            sysMsg[9] = 0;
+            sysMsg[10] = 3;
+            sysMsg[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+
+            let hwOutstanding = false;
+            const txOrder = [];
+            const ignoredCmds = [];
+            const sendStatus = () => {
+                hwOutstanding = false;
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]) });
+            };
+
+            app.midi.inPort = { id: 'real-in', name: 'MicroMonsta 2', addEventListener: () => {} };
+            app.midi.outPort = {
+                id: 'real-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    if (bytes[0] !== 0xF0) return;
+                    const cmd = bytes[6];
+                    if (hwOutstanding) {
+                        ignoredCmds.push(cmd);
+                        return;
+                    }
+                    hwOutstanding = true;
+                    txOrder.push(cmd);
+                    setTimeout(() => {
+                        if (cmd === 0x41) {
+                            app.midi.onMidiMessage({ data: prog.toSysEx(-1) });
+                            setTimeout(sendStatus, 4);
+                        } else if (cmd === CMD_QUERY_FW_ID) {
+                            app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 1, 1, 0xF7]) });
+                            setTimeout(sendStatus, 2);
+                        } else if (cmd === CMD_QUERY_SYSTEM) {
+                            app.midi.onMidiMessage({ data: sysMsg });
+                            setTimeout(sendStatus, 2);
+                        } else if (cmd === CMD_QUERY_WT_NAMES) {
+                            const wt = new Uint8Array(SYSEX_WT_NAMES_LEN);
+                            wt.set(SYSEX_HEADER, 0);
+                            wt[6] = CMD_WT_NAMES_REPLY;
+                            wt.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+                            wt[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+                            app.midi.onMidiMessage({ data: wt });
+                            setTimeout(sendStatus, 2);
+                        }
+                    }, 3);
+                }
+            };
+
+            app.midi.probeHardware(500);
+            await wait(120);
+
+            assertEqual(ignoredCmds.length, 0, 'No v3.1 query is transmitted while a previous STATUS is outstanding');
+            assertEqual(txOrder.join(','), [0x41, CMD_QUERY_FW_ID, CMD_QUERY_SYSTEM, CMD_QUERY_WT_NAMES].join(','), 'Connect queries run in exact 0x7F -> 0x48 -> 0x71 order after 0x41 STATUS');
+            assertEqual(app.midi.detectedFirmwareSemver && app.midi.detectedFirmwareSemver.label, '3.1.1', 'Exact firmware semver 3.1.1 is detected');
+            assertEqual(badge.textContent, 'FW v3.1.1', 'Header badge updates to FW v3.1.1');
+            assert(!!app.midi.hardwareSystemSettings, 'Hardware System settings (0x48) are preserved instead of hijacked by 0x41 STATUS');
+            assert(Array.isArray(app.midi.hardwareWavetableNames) && app.midi.hardwareWavetableNames.length === 48, 'Wavetable names (0x71) load cleanly');
+        } finally {
+            document.registerMockElement('fw-version-badge', null);
+        }
+    });
+
+    await runSection('\n--- [90] Manual Test Connection Runs Full 0x7F Probe on Follower Tab ---', async () => {
+        const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        const app = new App();
+        if (app.tabSync) {
+            app.tabSync.destroy();
+        }
+        app.tabSync = { enabled: true, isLeader: false, isFollower: true, broadcast: () => {}, destroy: () => {} };
+        app.showNotification = () => {};
+
+        const badge = document.createElement('a');
+        const btnProbe = document.createElement('button');
+        document.registerMockElement('fw-version-badge', badge);
+        document.registerMockElement('btn-probe-hardware', btnProbe);
+        try {
+            const prog = new MM2Program();
+            const sysMsg = new Uint8Array(SYSEX_SYSTEM_LEN);
+            sysMsg.set(SYSEX_HEADER, 0);
+            sysMsg[6] = CMD_SYSTEM_DUMP;
+            sysMsg[7] = SYSEX_V3_1_FW_ID;
+            sysMsg[8] = 0;
+            sysMsg[9] = 0;
+            sysMsg[10] = 3;
+            sysMsg[SYSEX_SYSTEM_LEN - 1] = SYSEX_END;
+
+            const sendStatus = () => {
+                app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_STATUS, STATUS_OK, 0xF7]) });
+            };
+            app.midi.inPort = { id: 'foll-in', name: 'MicroMonsta 2', addEventListener: () => {} };
+            app.midi.outPort = {
+                id: 'foll-out',
+                name: 'MicroMonsta 2',
+                send: (bytes) => {
+                    const cmd = bytes[6];
+                    setTimeout(() => {
+                        if (cmd === 0x41) {
+                            app.midi.onMidiMessage({ data: prog.toSysEx(-1) });
+                            sendStatus();
+                        } else if (cmd === CMD_QUERY_FW_ID) {
+                            app.midi.onMidiMessage({ data: new Uint8Array([0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, CMD_FW_ID_REPLY, 3, 1, 1, 0xF7]) });
+                            sendStatus();
+                        } else if (cmd === CMD_QUERY_SYSTEM) {
+                            app.midi.onMidiMessage({ data: sysMsg });
+                            sendStatus();
+                        } else if (cmd === CMD_QUERY_WT_NAMES) {
+                            const wt = new Uint8Array(SYSEX_WT_NAMES_LEN);
+                            wt.set(SYSEX_HEADER, 0);
+                            wt[6] = CMD_WT_NAMES_REPLY;
+                            wt.fill(0x20, 7, SYSEX_WT_NAMES_LEN - 1);
+                            wt[SYSEX_WT_NAMES_LEN - 1] = SYSEX_END;
+                            app.midi.onMidiMessage({ data: wt });
+                            sendStatus();
+                        }
+                    }, 3);
+                }
+            };
+
+            app.buildSettingsUI();
+            btnProbe.onclick();
+            await wait(80);
+
+            assertEqual(app.midi.detectedFirmwareSemver && app.midi.detectedFirmwareSemver.label, '3.1.1', 'Manual Test Connection resolves v3.1.1 on follower tab');
+            assertEqual(badge.textContent, 'FW v3.1.1', 'Manual Test Connection updates follower badge to FW v3.1.1');
+            assert(!!app.midi.hardwareSystemSettings, 'Manual Test Connection syncs Hardware System settings on follower tab');
+        } finally {
+            document.registerMockElement('fw-version-badge', null);
+            document.registerMockElement('btn-probe-hardware', null);
         }
     });
 
