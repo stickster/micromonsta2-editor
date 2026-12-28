@@ -34,6 +34,7 @@ class WavetableUI {
         this.previewShape = 0;
         this.auditionNote = 48; // C3 (12..108 => C0..C8)
         this.auditionVolume = 100; // 0..127
+        this.playOnHold = true;
         this.sliceClipboard = null;
         this.currentTable = null; // MM2Wavetable currently open in editor
         this.auditioner = typeof WavetableAuditioner !== 'undefined' ? new WavetableAuditioner() : null;
@@ -543,7 +544,7 @@ class WavetableUI {
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
             }
             selectFromEvent(e);
-            this._startAudition(wt);
+            if (this.playOnHold) this._startAudition(wt);
             releaseCleanup = this._bindHoldRelease(canvas, () => {
                 if (!active) return;
                 active = false;
@@ -689,7 +690,7 @@ class WavetableUI {
             if (typeof canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
             }
-            this._startAudition(wt);
+            if (this.playOnHold) this._startAudition(wt);
             applyPointer(e);
             releaseCleanup = this._bindHoldRelease(canvas, () => {
                 if (!drawing) return;
@@ -789,6 +790,22 @@ class WavetableUI {
             }
         });
         volumeKnob.id = 'wt-volume-knob';
+        const btnPlaySlices = document.createElement('button');
+        btnPlaySlices.type = 'button';
+        btnPlaySlices.id = 'btn-wt-play-slices';
+        btnPlaySlices.className = 'btn btn-sm wt-play-slices-btn' + (this.playOnHold ? ' active' : ' btn-subtle');
+        btnPlaySlices.textContent = 'Play Slices';
+        btnPlaySlices.title = this.playOnHold
+            ? 'Click-hold in editor plays notes (click to disable)'
+            : 'Click-hold in editor is muted (click to enable)';
+        btnPlaySlices.setAttribute('aria-pressed', this.playOnHold ? 'true' : 'false');
+        btnPlaySlices.onclick = () => {
+            this.playOnHold = !this.playOnHold;
+            if (!this.playOnHold) this.stopAudition();
+            this.render();
+        };
+
+        toneKnobs.appendChild(btnPlaySlices);
         toneKnobs.appendChild(noteKnob);
         toneKnobs.appendChild(volumeKnob);
 

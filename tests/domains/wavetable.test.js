@@ -294,6 +294,45 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assertEqual(wtApp.wavetableUI.editorMode, 'draw', 'Clicking toggle again switches back to draw');
             assertEqual(mockContainer.querySelector('#btn-wt-editor-mode').textContent, 'Waveform', 'Toggling back displays Waveform');
 
+            // Play Slices toggle sits to the left of Note knob and gates click-hold audition
+            const toneKnobsEl = mockContainer.querySelector('.wt-tone-knobs');
+            const playSlicesBtn = mockContainer.querySelector('#btn-wt-play-slices');
+            assert(!!toneKnobsEl && !!playSlicesBtn, 'Renders #btn-wt-play-slices inside .wt-tone-knobs');
+            assertEqual(toneKnobsEl.children[0].id, 'btn-wt-play-slices', 'Play Slices toggle is placed left of Note knob');
+            assertEqual(toneKnobsEl.children[1].id, 'wt-note-knob', 'Note knob follows Play Slices toggle');
+            assertEqual(playSlicesBtn.textContent, 'Play Slices', 'Toggle displays Play Slices');
+            assertEqual(playSlicesBtn.getAttribute('aria-pressed'), 'true', 'Play Slices defaults to ON');
+
+            let auditionStarts = 0;
+            let auditionStops = 0;
+            const origStart = wtApp.wavetableUI._startAudition.bind(wtApp.wavetableUI);
+            const origStop = wtApp.wavetableUI.stopAudition.bind(wtApp.wavetableUI);
+            wtApp.wavetableUI._startAudition = () => { auditionStarts++; return true; };
+            wtApp.wavetableUI.stopAudition = () => { auditionStops++; };
+            try {
+                const drawCanvas = mockContainer.querySelector('.wt-draw-canvas');
+                drawCanvas.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 10, clientY: 10, preventDefault: () => {} });
+                assertEqual(auditionStarts, 1, 'Click-hold plays note when Play Slices is ON');
+
+                playSlicesBtn.onclick();
+                assertEqual(wtApp.wavetableUI.playOnHold, false, 'Clicking Play Slices toggles playOnHold off');
+                assert(auditionStops >= 1, 'Turning Play Slices off stops active audition');
+                const offBtn = mockContainer.querySelector('#btn-wt-play-slices');
+                assertEqual(offBtn.getAttribute('aria-pressed'), 'false', 'Play Slices sets aria-pressed false when off');
+
+                const drawCanvasOff = mockContainer.querySelector('.wt-draw-canvas');
+                const waterfallOff = mockContainer.querySelector('.wt-waterfall-canvas');
+                drawCanvasOff.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 10, clientY: 10, preventDefault: () => {} });
+                waterfallOff.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 10, clientY: 10, preventDefault: () => {} });
+                assertEqual(auditionStarts, 1, 'Click-hold on draw or waterfall canvas stays silent when Play Slices is OFF');
+
+                offBtn.onclick();
+                assertEqual(wtApp.wavetableUI.playOnHold, true, 'Clicking Play Slices again restores ON state');
+            } finally {
+                wtApp.wavetableUI._startAudition = origStart;
+                wtApp.wavetableUI.stopAudition = origStop;
+            }
+
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');
             mockImportDlg.id = 'wt-import-dialog';

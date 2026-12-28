@@ -4307,6 +4307,17 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     max-width: none;
 }
 
+.wt-play-slices-btn {
+    white-space: nowrap;
+}
+
+.wt-play-slices-btn.active {
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    color: var(--text-on-accent);
+    font-weight: 700;
+}
+
 .wt-editor-body {
     display: flex;
     flex-direction: column;

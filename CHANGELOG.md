@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Wavetables:** Add Play Slices toggle left of Note knob to gate click-hold audition.
 - **Wavetables:** Allow inline renaming of wavetables in Local Library.
 - **Wavetables:** Add Save to New option to the overwrite confirmation dialog.
 - **Wavetables:** Add separate Undo/Redo history, popover list, and independent level setting.
