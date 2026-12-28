@@ -56,7 +56,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
 - **Full Multi-step Undo / Redo:** Uses `Cmd/Ctrl+Z`, `Cmd/Ctrl+Y`, and a click-and-hold history popup on the Undo/Redo buttons to rewind or replay changes.
 - **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic (`Esc`), pitch/mod wheels, and per-part voice/chord highlighting.
 - **Patch Librarian and Duplicate Manager**: Organize and duplicate banks locally, drag-and-drop to reorder, copy, or move patches (including multi-select) across banks with Undo/Redo, search and filter by category, import/export `.syx` files, read/write hardware EEPROM programs and COMBIs, and detect or condense redundant duplicate patches.
-- **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), hold-to-sound audition with Note and Volume knobs, and save 33 x 512 mono wavetables locally, and export WAV files for Audiothingies' official transfer utility.
+- **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), hold-to-sound audition with Note and Volume knobs, save 33 x 512 mono wavetables locally, flash directly to hardware slots over USB-MIDI, and export WAV files for sharing and backup.
 - **Privacy Respecting and Zero Setup**: Runs **100% LOCALLY** in your browser with zero dependencies, no account, and no data leaving your machine. 
 - **Multi-window coordination**: Supports multiple instances in case you want to see Parts A and B simultaneously. Extra browser windows don't collide over MIDI.
 
@@ -66,7 +66,7 @@ With MicroMonsta 2 firmware v3.1+, RAM patches, COMBI setups, SYSTEM settings, w
 
 - **USB-Only SysEx Replies and Feedback:** Firmware SysEx responses and `NRPN + SysEx` panel notifications are transmitted over USB-MIDI only (not TRS/DIN).
 - **SYSTEM Persistence:** Hardware System changes edited via NRPN (`2048–2082`) take effect in RAM immediately; hold the **SYSTEM** button on the MicroMonsta 2 hardware to persist them to EEPROM.
-- **Wavetable Uploads and Microtuning:** Wavetable binary uploads require Audiothingies' official wavetable transfer utility, and microtuning tables are not read back via SysEx.
+- **Wavetable Readback and Microtuning:** Wavetable audio cannot be read back from hardware (back up custom WAV files locally before overwriting a slot), and microtuning tables are not read back via SysEx.
 
 ## Requirements
 

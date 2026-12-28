@@ -83,6 +83,14 @@
             },
             {
                 "@type": "Question",
+                "name": "Can MonstaMate upload custom wavetables directly to the MicroMonsta 2?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Yes. In the Wavetables view, click Send to MM2 to flash a 33 x 512 wavetable directly to slots WT01–WT48 over USB-MIDI. Flashing pauses audio for about 11 seconds; keep the synth powered on during transfer. The hardware cannot export wavetable audio, so keep local WAV backups before overwriting a slot. If the display reads Retry same block after an interrupted write, resend the same slot without powering off."
+                }
+            },
+            {
+                "@type": "Question",
                 "name": "Does MonstaMate support light and dark themes?",
                 "acceptedAnswer": {
                     "@type": "Answer",
@@ -180,6 +188,21 @@
                         No. MonstaMate runs locally in your browser with zero backend servers, accounts, or tracking.
                         Your banks and wavetables stay in local browser storage, and you can also download the release
                         zip from GitHub Releases to run completely offline.
+                    </p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Can MonstaMate upload custom wavetables directly to the MicroMonsta 2?</summary>
+                <div class="faq-answer">
+                    <p>
+                        Yes. In the <strong>Wavetables</strong> view, click <strong>Send to MM2</strong> to flash a
+                        33 x 512 wavetable directly to slots <code>WT01</code>–<code>WT48</code> over USB-MIDI.
+                        Flashing pauses audio for about 11 seconds; keep the synth powered on until verification
+                        completes. Because the hardware cannot export existing wavetable audio, export a local
+                        <code>.wav</code> backup from your Local Library before overwriting a slot. If the display
+                        reads <code>Retry same block</code> after an interrupted write, resend the same slot without
+                        powering off.
                     </p>
                 </div>
             </details>
