@@ -305,6 +305,15 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             }
             assert(allInverted, 'Invert transform with Select All inverts all 33 slices');
             assertEqual(JSON.stringify(wtApp.wavetableUI.currentTable.keyframeMask), JSON.stringify(origMask), 'Select All transform preserves existing keyframe mask');
+
+            // Mark/Unmark Keyframe works across all 33 slices when Select All is active
+            const kfAllBtn = mockContainer.querySelector('#btn-wt-keyframe');
+            assertEqual(kfAllBtn.textContent, 'Mark All Keyframes', 'Keyframe button shows Mark All Keyframes when Select All is active');
+            kfAllBtn.onclick();
+            assertEqual(wtApp.wavetableUI.currentTable.keyframeMask.every(Boolean), true, 'Mark All Keyframes marks all 33 slices');
+            assertEqual(mockContainer.querySelector('#btn-wt-keyframe').textContent, 'Unmark All Keyframes', 'Keyframe button flips to Unmark All Keyframes');
+            mockContainer.querySelector('#btn-wt-keyframe').onclick();
+            assertEqual(wtApp.wavetableUI.currentTable.keyframeMask.every(v => !v), true, 'Unmark All Keyframes clears all 33 slices');
         } finally {
             document.registerMockElement('wavetables-container', null);
         }

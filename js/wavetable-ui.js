@@ -76,6 +76,26 @@ class WavetableUI {
         );
     }
 
+    _getKeyframeToggleLabel(wt) {
+        if (this.selectAll) {
+            return wt.keyframeMask.every(Boolean) ? 'Unmark All Keyframes' : 'Mark All Keyframes';
+        }
+        return wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
+    }
+
+    toggleKeyframe() {
+        const wt = this._ensureWorkingTable();
+        if (this.selectAll) {
+            const nextState = !wt.keyframeMask.every(Boolean);
+            for (let s = 0; s < MM2_WT_SLICES; s++) {
+                wt.keyframeMask[s] = nextState;
+            }
+        } else {
+            wt.keyframeMask[this.activeSlice] = !wt.keyframeMask[this.activeSlice];
+        }
+        this.render();
+    }
+
     _syncAuditioner() {
         if (this.auditioner && this.auditioner.isPlaying && this.currentTable) {
             this.auditioner.update(
@@ -666,7 +686,7 @@ class WavetableUI {
                 sb.classList.toggle('keyframe', !!wt.keyframeMask[s]);
                 sb.title = `Slice ${s + 1}${wt.keyframeMask[s] ? ' (Keyframe)' : ''}`;
             });
-            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
+            btnKf.textContent = this._getKeyframeToggleLabel(wt);
             this._drawWaterfallCanvas(waterfall, wt);
             this._drawSliceEditorCanvas(sliceCanvas, wt);
         };
@@ -765,11 +785,8 @@ class WavetableUI {
             this.render();
         };
 
-        btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
-        btnKf.onclick = () => {
-            wt.keyframeMask[this.activeSlice] = !wt.keyframeMask[this.activeSlice];
-            this.render();
-        };
+        btnKf.textContent = this._getKeyframeToggleLabel(wt);
+        btnKf.onclick = () => this.toggleKeyframe();
 
         modeBar.appendChild(btnDraw);
         modeBar.appendChild(btnHarm);
@@ -805,7 +822,7 @@ class WavetableUI {
             if (sliceButtons[this.activeSlice]) {
                 sliceButtons[this.activeSlice].classList.toggle('keyframe', !!wt.keyframeMask[this.activeSlice]);
             }
-            btnKf.textContent = wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
+            btnKf.textContent = this._getKeyframeToggleLabel(wt);
             this._drawSliceEditorCanvas(sliceCanvas, wt);
             this._drawWaterfallCanvas(waterfall, wt);
             this._syncAuditioner();
