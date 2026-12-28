@@ -4201,7 +4201,7 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 
 .wt-studio-layout {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: 360px minmax(0, 1fr);
     gap: 16px;
     align-items: start;
 }
@@ -4227,8 +4227,8 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .wt-name-input {
-    width: calc(11ch + 52px);
-    min-width: 188px;
+    width: calc(11ch + 72px);
+    min-width: 230px;
     font-family: var(--font-mono);
 }
 
