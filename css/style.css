@@ -4227,7 +4227,8 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
 }
 
 .wt-name-input {
-    width: 144px;
+    width: calc(11ch + 52px);
+    min-width: 188px;
     font-family: var(--font-mono);
 }
 
