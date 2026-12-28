@@ -24,13 +24,13 @@
 
     --accent-cyan: light-dark(#006f8c, #00d2ff);
     --accent-cyan-hover: light-dark(#005a72, #2fe0ff);
-    --accent-orange: light-dark(#b54a00, #f58a33);
-    --accent-orange-hover: light-dark(#963d00, #ffaa42);
-    --accent-amber: light-dark(#b54a00, #f58a33);
+    --accent-orange: light-dark(#a85600, #f58a33);
+    --accent-orange-hover: light-dark(#8a4600, #ffaa42);
+    --accent-amber: light-dark(#a85600, #f58a33);
     --accent-active: var(--accent-cyan);
     --accent-green: light-dark(#16794d, #4cc38a);
-    --accent-red: light-dark(#c62828, #e5484d);
-    --accent-red-hover: light-dark(#a31f1f, #ff6b6b);
+    --accent-red: light-dark(#be123c, #e5484d);
+    --accent-red-hover: light-dark(#9f1239, #ff6b6b);
 
     --surface-hover: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.08));
     --surface-subtle: light-dark(rgba(15, 23, 42, 0.04), rgba(255, 255, 255, 0.06));
@@ -1664,7 +1664,7 @@ main.app-main {
 
 .btn-osc-tab.is-muted .tab-dot.dot-mute {
     display: inline-block;
-    background: #ff5252;
+    background: var(--accent-red);
 }
 
 .btn-osc-tab.is-soloed .tab-dot.dot-solo {

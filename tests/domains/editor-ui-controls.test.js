@@ -3005,6 +3005,9 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assert(globalThis.STYLE_CSS.includes('meta[name="color-scheme"][content="dark"]'), 'style.css reflects explicit dark meta override');
             assert(globalThis.STYLE_CSS.includes('meta[name="color-scheme"][content="light"]'), 'style.css reflects explicit light meta override');
             assert(globalThis.STYLE_CSS.includes('light-dark('), 'style.css uses light-dark() design tokens');
+            assert(!globalThis.STYLE_CSS.includes('#ff5252'), 'Mute tab dot uses --accent-red token instead of hardcoded #ff5252');
+            assert(/--accent-red:\s*light-dark\(#be123c,\s*#e5484d\)/.test(globalThis.STYLE_CSS), 'style.css defines distinct crimson light-mode red and consistent dark-mode red');
+            assert(/--accent-orange:\s*light-dark\(#a85600,\s*#f58a33\)/.test(globalThis.STYLE_CSS), 'style.css defines warm amber-orange light-mode accent distinct from red');
         }
 
         const prevGetEl = document.getElementById;

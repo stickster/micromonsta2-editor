@@ -409,7 +409,7 @@ class WavetableUI {
         const bgColor = this._getThemeColor('--bg-oled', '#0b0c0f');
         const activeColor = this._getThemeColor('--accent-cyan', '#00d2ff');
         const selAllColor = isLight ? 'rgba(0, 111, 140, 0.72)' : 'rgba(0, 210, 255, 0.72)';
-        const kfColor = isLight ? 'rgba(181, 74, 0, 0.85)' : 'rgba(245, 138, 51, 0.85)';
+        const kfColor = isLight ? 'rgba(168, 86, 0, 0.85)' : 'rgba(245, 138, 51, 0.85)';
         const idleColor = isLight ? 'rgba(82, 96, 116, 0.35)' : 'rgba(139, 150, 166, 0.32)';
         ctx.clearRect(0, 0, W, H);
         ctx.fillStyle = bgColor;
