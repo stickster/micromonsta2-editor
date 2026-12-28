@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.11.3] - 2026-12-28
+
 ### Added
 - **Librarian:** Support `Delete` and `Backspace` keys to delete selected patches with undo.
 - **MIDI:** Add hardware-bounded Program (`000`–`299`) and Combi (`00`–`99`) EEPROM range helpers.
