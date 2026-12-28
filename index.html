@@ -685,6 +685,19 @@
         </div>
     </dialog>
 
+    <!-- Wavetable Import Dialog -->
+    <dialog id="wt-import-dialog" class="modal-dialog-native" aria-labelledby="wt-import-dialog-title">
+        <div class="dialog-native-box wt-import-dialog-box">
+            <h3 id="wt-import-dialog-title" class="dialog-title">Import WAV into 33 x 512 Wavetable</h3>
+            <p class="dialog-desc">Select a mono or stereo RIFF WAV file (PCM 8/16/24/32-bit or IEEE Float 32-bit).</p>
+            <div id="wt-import-dialog-body" class="wt-import-body"></div>
+            <div class="dialog-button-bar">
+                <button type="button" id="wt-import-cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="btn-wt-import-confirm" class="btn btn-primary" disabled>Import to Library</button>
+            </div>
+        </div>
+    </dialog>
+
     <!-- Wavetable Hardware Send Dialog -->
     <dialog id="wt-send-dialog" class="modal-dialog-native" aria-labelledby="wt-send-dialog-title">
         <div class="dialog-native-box">

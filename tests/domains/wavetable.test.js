@@ -158,13 +158,36 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Save stores working wavetable in library');
             assertEqual(wtApp.wavetableLibrary.wavetables[0].name, 'StudioWT', 'Saved wavetable retains name');
 
-            // Open Import WAV drawer and verify Import to Library button
+            // Open Import WAV native dialog and verify Import to Library button
+            const mockImportDlg = document.createElement('dialog');
+            mockImportDlg.id = 'wt-import-dialog';
+            mockImportDlg.showModal = () => { mockImportDlg.open = true; };
+            mockImportDlg.close = () => { mockImportDlg.open = false; };
+            const mockImportBody = document.createElement('div');
+            mockImportBody.id = 'wt-import-dialog-body';
+            const mockImportConfirm = document.createElement('button');
+            mockImportConfirm.id = 'btn-wt-import-confirm';
+            mockImportConfirm.textContent = 'Import to Library';
+            const mockImportCancel = document.createElement('button');
+            mockImportCancel.id = 'wt-import-cancel-btn';
+            document.registerMockElement('wt-import-dialog', mockImportDlg);
+            document.registerMockElement('wt-import-dialog-body', mockImportBody);
+            document.registerMockElement('btn-wt-import-confirm', mockImportConfirm);
+            document.registerMockElement('wt-import-cancel-btn', mockImportCancel);
+
             const importBtn = mockContainer.querySelector('#btn-wt-import-wav');
             assert(!!importBtn, 'Renders Import WAV button');
             importBtn.onclick();
-            const confirmBtn = mockContainer.querySelector('#btn-wt-import-confirm');
-            assert(!!confirmBtn, 'Import drawer renders confirm button');
-            assertEqual(confirmBtn.textContent, 'Import to Library', 'Import confirm button targets local library');
+            assertEqual(mockImportDlg.open, true, 'Import WAV opens native app dialog');
+            assertEqual(mockContainer.querySelector('.wt-import-panel'), null, 'Import WAV does not inject inline drawer');
+            assert(!!mockImportBody.querySelector('#wt-wav-file-input'), 'Import dialog renders file input');
+            assertEqual(mockImportConfirm.textContent, 'Import to Library', 'Import confirm button targets local library');
+            mockImportCancel.onclick();
+            assertEqual(mockImportDlg.open, false, 'Cancel closes import dialog');
+            document.registerMockElement('wt-import-dialog', null);
+            document.registerMockElement('wt-import-dialog-body', null);
+            document.registerMockElement('btn-wt-import-confirm', null);
+            document.registerMockElement('wt-import-cancel-btn', null);
 
             // Load a library wavetable into editor
             const other = WavetableEngine.createBlankWavetable('LoadedWT', 'basic-morph');

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Wavetables:** Add direct USB-MIDI wavetable upload with mipmap encoding and recovery locking.
 
+### Changed
+- **Wavetables:** Move WAV import into a native app dialog.
+
 ---
 
 ## [0.11.3] - 2026-12-28

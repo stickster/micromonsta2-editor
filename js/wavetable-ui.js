@@ -170,34 +170,37 @@ class WavetableUI {
         return banner;
     }
 
-    _renderImportDrawer() {
-        if (!this._importState.open) return null;
-        const box = document.createElement('div');
-        box.className = 'synth-card wt-import-panel';
+    openImportDialog() {
+        if (typeof document === 'undefined') return;
+        const dlg = document.getElementById('wt-import-dialog');
+        const body = document.getElementById('wt-import-dialog-body');
+        const confirmBtn = document.getElementById('btn-wt-import-confirm');
+        const cancelBtn = document.getElementById('wt-import-cancel-btn');
+        if (!dlg || !body) return;
 
-        const head = document.createElement('div');
-        head.className = 'synth-card-header';
-        const title = document.createElement('span');
-        title.textContent = 'Import WAV into 33 x 512 Wavetable';
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'btn btn-sm btn-subtle';
-        closeBtn.textContent = 'Close';
-        closeBtn.onclick = () => {
-            this._importState.open = false;
-            this.render();
+        const updateStatus = (statusEl) => {
+            if (!statusEl) return;
+            if (this._importState.decoded) {
+                const d = this._importState.decoded;
+                const hint = d.detectedFrameSize ? ` · Serum clm frame ${d.detectedFrameSize}` : '';
+                statusEl.textContent = `Loaded "${this._importState.fileName}": ${d.samples.length} samples, ${d.bitsPerSample}-bit, ${d.sampleRate} Hz${hint}`;
+            } else {
+                statusEl.textContent = 'No WAV file selected yet.';
+            }
+            if (confirmBtn) confirmBtn.disabled = !this._importState.decoded;
         };
-        head.appendChild(title);
-        head.appendChild(closeBtn);
-        box.appendChild(head);
 
-        const body = document.createElement('div');
-        body.className = 'synth-card-body wt-import-body';
+        body.innerHTML = '';
 
         const fileInput = document.createElement('input');
         fileInput.type = 'file';
         fileInput.accept = '.wav,audio/wav';
         fileInput.id = 'wt-wav-file-input';
+
+        const status = document.createElement('div');
+        status.className = 'wt-import-status';
+        updateStatus(status);
+
         fileInput.onchange = async () => {
             const file = fileInput.files && fileInput.files[0];
             if (!file) return;
@@ -206,7 +209,7 @@ class WavetableUI {
                 const decoded = WavetableEngine.decodeWavBuffer(buf);
                 this._importState.decoded = decoded;
                 this._importState.fileName = file.name.replace(/\.wav$/i, '');
-                this.render();
+                updateStatus(status);
             } catch (err) {
                 this.app && this.app.showNotification && this.app.showNotification(`WAV import error: ${err.message}`, 'error');
             }
@@ -256,52 +259,47 @@ class WavetableUI {
         row1.appendChild(makeChk('Remove DC', this._importState.removeDc, (v) => { this._importState.removeDc = v; }));
         row1.appendChild(makeChk('Zero-Cross', this._importState.zeroCrossAlign, (v) => { this._importState.zeroCrossAlign = v; }));
         body.appendChild(row1);
-
-        const status = document.createElement('div');
-        status.className = 'wt-import-status';
-        if (this._importState.decoded) {
-            const d = this._importState.decoded;
-            const hint = d.detectedFrameSize ? ` · Serum clm frame ${d.detectedFrameSize}` : '';
-            status.textContent = `Loaded "${this._importState.fileName}": ${d.samples.length} samples, ${d.bitsPerSample}-bit, ${d.sampleRate} Hz${hint}`;
-        } else {
-            status.textContent = 'Select a mono or stereo RIFF WAV file (PCM 8/16/24/32-bit or IEEE Float 32-bit)';
-        }
         body.appendChild(status);
 
-        const confirmBtn = document.createElement('button');
-        confirmBtn.type = 'button';
-        confirmBtn.id = 'btn-wt-import-confirm';
-        confirmBtn.className = 'btn btn-sm btn-primary';
-        confirmBtn.disabled = !this._importState.decoded;
-        confirmBtn.textContent = 'Import to Library';
-        confirmBtn.onclick = () => {
-            if (!this._importState.decoded || !this.library) return;
-            try {
-                const wt = WavetableEngine.convertAudioToMM2Wavetable(this._importState.decoded.samples, {
-                    name: this._importState.fileName,
-                    frameSize: this._importState.frameSize,
-                    detectedFrameSize: this._importState.decoded.detectedFrameSize,
-                    removeDc: this._importState.removeDc,
-                    normalize: this._importState.normalize,
-                    zeroCrossAlign: this._importState.zeroCrossAlign,
-                    sampleRate: this._importState.decoded.sampleRate
-                });
-                this.library.addWavetable(wt);
-                this.currentTable = wt.clone();
-                this.activeSlice = 0;
-                this.previewShape = 0;
+        if (cancelBtn) {
+            cancelBtn.onclick = () => {
                 this._importState.open = false;
-                this._importState.decoded = null;
-                this.app && this.app.showNotification && this.app.showNotification(`Imported "${wt.name}" into library`, 'success');
-                this.render();
-            } catch (err) {
-                this.app && this.app.showNotification && this.app.showNotification(`Conversion failed: ${err.message}`, 'error');
-            }
-        };
-        body.appendChild(confirmBtn);
+                if (typeof dlg.close === 'function') dlg.close('cancel');
+                else dlg.open = false;
+            };
+        }
+        if (confirmBtn) {
+            confirmBtn.onclick = () => {
+                if (!this._importState.decoded || !this.library) return;
+                try {
+                    const wt = WavetableEngine.convertAudioToMM2Wavetable(this._importState.decoded.samples, {
+                        name: this._importState.fileName,
+                        frameSize: this._importState.frameSize,
+                        detectedFrameSize: this._importState.decoded.detectedFrameSize,
+                        removeDc: this._importState.removeDc,
+                        normalize: this._importState.normalize,
+                        zeroCrossAlign: this._importState.zeroCrossAlign,
+                        sampleRate: this._importState.decoded.sampleRate
+                    });
+                    this.library.addWavetable(wt);
+                    this.currentTable = wt.clone();
+                    this.activeSlice = 0;
+                    this.previewShape = 0;
+                    this._importState.open = false;
+                    this._importState.decoded = null;
+                    if (typeof dlg.close === 'function') dlg.close('import');
+                    else dlg.open = false;
+                    this.app && this.app.showNotification && this.app.showNotification(`Imported "${wt.name}" into library`, 'success');
+                    this.render();
+                } catch (err) {
+                    this.app && this.app.showNotification && this.app.showNotification(`Conversion failed: ${err.message}`, 'error');
+                }
+            };
+        }
 
-        box.appendChild(body);
-        return box;
+        this._importState.open = true;
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.open = true;
     }
 
     _drawWaterfallCanvas(canvas, wt) {
@@ -625,10 +623,7 @@ class WavetableUI {
         btnImport.id = 'btn-wt-import-wav';
         btnImport.className = 'btn btn-sm';
         btnImport.textContent = 'Import WAV';
-        btnImport.onclick = () => {
-            this._importState.open = !this._importState.open;
-            this.render();
-        };
+        btnImport.onclick = () => this.openImportDialog();
 
         const btnSave = document.createElement('button');
         btnSave.type = 'button';
@@ -1203,9 +1198,6 @@ class WavetableUI {
         const container = document.getElementById('wavetables-container');
         if (!container) return;
         container.innerHTML = '';
-
-        const importDrawer = this._renderImportDrawer();
-        if (importDrawer) container.appendChild(importDrawer);
 
         const layout = document.createElement('div');
         layout.className = 'wt-studio-layout';
