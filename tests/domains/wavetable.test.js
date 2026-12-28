@@ -64,6 +64,7 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         assertEqual(imported.sourceInfo.sourceFrameSize, 2048, 'Auto-detects 2048-sample Serum frame size');
         assertEqual(imported.sourceInfo.sourceFrames, 64, 'Auto-detects 64 frames');
         assertEqual(imported.samples.length, MM2_WT_TOTAL_SAMPLES, 'Converted wavetable is 33 x 512');
+        assertEqual(imported.keyframeMask.every(v => v === false), true, 'Newly imported WAV starts with no keyframes set');
     });
 
     await runSection('\n--- [55] Harmonic DFT/IDFT, Spectral Morph, and DSP Transforms ---', async () => {

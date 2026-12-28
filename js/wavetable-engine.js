@@ -632,7 +632,7 @@ const WavetableEngine = (() => {
         return new MM2Wavetable({
             name,
             samples: finalSamples,
-            keyframeMask: Array.from({ length: MM2_WT_SLICES }, () => true),
+            keyframeMask: Array.from({ length: MM2_WT_SLICES }, () => false),
             sourceInfo: {
                 format: isNativeMM2 ? 'native-33x512' : 'wav-import',
                 sourceSamples: n,
