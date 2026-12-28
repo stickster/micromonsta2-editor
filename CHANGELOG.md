@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.12.0] - 2026-12-28
+
 ### Added
 - **Wavetables:** Add Play Slices toggle left of Note knob to gate click-hold audition.
 - **Wavetables:** Allow inline renaming of wavetables in Local Library.
 - **Wavetables:** Add Save to New option to the overwrite confirmation dialog.
 - **Wavetables:** Add separate Undo/Redo history, popover list, and independent level setting.
-- **Docs:** Add light, dark, and system theme support matching editor preference.
 - **UI:** Add light, dark, and system theme support with Editor Preferences selector.
 - **Wavetables:** Add direct USB-MIDI wavetable upload with mipmap encoding and recovery locking.
 - **Wavetables:** Add slice keyboard shortcuts and dedicated view-aware shortcuts help dialog.
@@ -20,36 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Wavetables:** Combine Waveform and Harmonics buttons into one spaced mode toggle.
-- **Docs:** Remove boldface lead-in labels from Guide list items.
-- **Docs:** Show direct Yes/No comparison for Hardware System settings.
-- **Docs:** Use `Combi` casing consistently in comparison table.
-- **Docs:** Split Librarian and Wavetable guide sections into concise bullets.
-- **Docs:** Document light, dark, and system theme support in Guide, Comparison, and FAQ.
-- **Docs:** Match documentation header logo, size, colors, and typography to app.
-- **UI:** Apply theme-aware accent colors to native range sliders and controls.
-- **UI:** Separate light-mode red from orange and unify mute dot red token.
-- **Wavetables:** Move WAV import into a native app dialog.
-- **Wavetables:** Remove Wavetable Creator sidebar banner and external utility link.
-- **Wavetables:** Remove Export WAV button from the wavetable editor header.
-- **Wavetables:** Move Import WAV button into the Local Library panel.
+- **UI:** Various cleanups and fixes.
 - **Wavetables:** Support Select All when marking or unmarking keyframes.
-- **Wavetables:** Widen wavetable name input to fit all 11 characters comfortably.
 - **Wavetables:** Leave all keyframes unmarked when importing a WAV file.
-- **Wavetables:** Widen hardware name input in Send to MM2 dialog.
-- **Wavetables:** Widen Local Library sidebar and wavetable name input.
 
 ### Fixed
 - **Wavetables:** Keep Local Library search input focused during live filtering.
 - **Tab Sync:** Avoid unreachable follower state on `file://` origins or when sync is disabled.
 - **MIDI:** Run full firmware probe when clicking Test Connection on follower tabs.
-- **Tab Sync:** Include firmware semver, system settings, and wavetable names in leader snapshots.
-- **MIDI:** Drain legacy `0x41` STATUS and run `0x7F -> 0x48 -> 0x71` in order.
-- **MIDI:** Refresh Hardware System settings automatically on reconnect.
-- **MIDI:** Retry firmware ID probe on timeout to avoid sticky `FW v3.1+` badge.
-- **UI:** Prevent LFO mini-visualizer label from overlapping waveform trough.
-
-### Removed
-- **Editor:** Remove degree legend note from Chord Engine panel.
+- **MIDI:** Refresh Hardware System settings, firmware ID, and wavetable names on reconnect.
 
 ---
 
