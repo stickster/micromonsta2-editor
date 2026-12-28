@@ -605,13 +605,6 @@ class WavetableUI {
             this.render();
         };
 
-        const btnExport = document.createElement('button');
-        btnExport.type = 'button';
-        btnExport.className = 'btn btn-sm';
-        btnExport.id = 'btn-wt-export-wav';
-        btnExport.textContent = 'Export WAV';
-        btnExport.onclick = () => this._exportWavetable(wt);
-
         const btnSendHw = document.createElement('button');
         btnSendHw.type = 'button';
         btnSendHw.className = 'btn btn-sm btn-push';
@@ -624,7 +617,6 @@ class WavetableUI {
         headBtns.appendChild(btnNew);
         headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);
-        headBtns.appendChild(btnExport);
         headBtns.appendChild(btnSendHw);
         head.appendChild(headBtns);
         card.appendChild(head);

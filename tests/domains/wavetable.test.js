@@ -553,6 +553,7 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         try {
             const wtApp = new App();
             wtApp.wavetableUI.render();
+            assertEqual(mockContainer.querySelector('#btn-wt-export-wav'), null, 'Export WAV button is removed from wavetable editor header');
             assert(!!mockContainer.querySelector('#btn-wt-send-hw'), 'WavetableUI renders Send to MM2 button');
         } finally {
             document.registerMockElement('wavetables-container', null);
