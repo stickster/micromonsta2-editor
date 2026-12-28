@@ -774,6 +774,178 @@ const WavetableEngine = (() => {
         return { real, imag };
     }
 
+    const _MM2_WT_MIP_BANDS = [
+        { offset: 0, length: 512, maxHarmonic: 256, realNyquist: false },
+        { offset: 16896, length: 128, maxHarmonic: 64, realNyquist: true },
+        { offset: 21120, length: 64, maxHarmonic: 32, realNyquist: true },
+        { offset: 23232, length: 64, maxHarmonic: 16, realNyquist: false },
+        { offset: 25344, length: 64, maxHarmonic: 8, realNyquist: false },
+        { offset: 27456, length: 64, maxHarmonic: 4, realNyquist: false },
+        { offset: 29568, length: 64, maxHarmonic: 2, realNyquist: false },
+        { offset: 31680, length: 32, maxHarmonic: 1, realNyquist: false }
+    ];
+
+    let _wtDftCos512 = null;
+    let _wtDftSin512 = null;
+    function _ensureWtDftTables() {
+        if (_wtDftCos512 && _wtDftSin512) return;
+        const maxK = 64;
+        _wtDftCos512 = new Float64Array(maxK * MM2_WT_SAMPLES);
+        _wtDftSin512 = new Float64Array(maxK * MM2_WT_SAMPLES);
+        const step = (2 * Math.PI) / MM2_WT_SAMPLES;
+        for (let k = 1; k <= maxK; k++) {
+            const row = (k - 1) * MM2_WT_SAMPLES;
+            for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+                const ang = step * k * n;
+                _wtDftCos512[row + n] = Math.cos(ang);
+                _wtDftSin512[row + n] = Math.sin(ang);
+            }
+        }
+    }
+
+    /**
+     * Validates a hardware wavetable name (1..11 printable ASCII characters, non-empty after trim).
+     */
+    function validateHardwareWavetableName(name) {
+        const str = String(name ?? '').trimEnd();
+        if (!str.trim() || str.length > MM2_WT_NAME_MAX) {
+            throw new Error(`Wavetable name must be 1 to ${MM2_WT_NAME_MAX} printable ASCII characters.`);
+        }
+        for (let i = 0; i < str.length; i++) {
+            const code = str.charCodeAt(i);
+            if (code < 32 || code > 126) {
+                throw new Error(`Wavetable name must be 1 to ${MM2_WT_NAME_MAX} printable ASCII characters.`);
+            }
+        }
+        return str;
+    }
+
+    /**
+     * Encodes an MM2Wavetable (33 x 512) into the 32,768-byte hardware flash record:
+     * - Per-slice DC removal and unit-peak normalization (silent/pure-DC stays zero)
+     * - 8-band real-DFT brick-wall mipmaps (512, 128, 64x5, 32)
+     * - Global peak normalization across all 33 slices and 8 bands into signed Int8 [-127, 127]
+     * - 11-byte space-padded ASCII name at offset 32736 and 21 zero padding bytes
+     */
+    function encodeWavetableRecord(wavetable, nameOverride = null) {
+        const samples = wavetable instanceof MM2Wavetable ? wavetable.samples : wavetable;
+        if (!samples || samples.length < MM2_WT_TOTAL_SAMPLES) {
+            throw new Error('Wavetable must contain 33 x 512 (16,896) samples.');
+        }
+        const resolvedName = validateHardwareWavetableName(
+            nameOverride !== null && nameOverride !== undefined
+                ? nameOverride
+                : (wavetable instanceof MM2Wavetable ? wavetable.name : '')
+        );
+
+        _ensureWtDftTables();
+        const floatAudio = new Float64Array(SYSEX_WT_RAW_AUDIO_LEN);
+        const normSlice = new Float64Array(MM2_WT_SAMPLES);
+        const re = new Float64Array(65);
+        const im = new Float64Array(65);
+        const invHalfN = 2 / MM2_WT_SAMPLES;
+        let globalPeak = 0;
+
+        for (let s = 0; s < MM2_WT_SLICES; s++) {
+            const srcBase = s * MM2_WT_SAMPLES;
+            let sum = 0;
+            for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+                const v = Number(samples[srcBase + n]) || 0;
+                normSlice[n] = v;
+                sum += v;
+            }
+            const mean = sum / MM2_WT_SAMPLES;
+            let peak = 0;
+            for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+                const centered = normSlice[n] - mean;
+                normSlice[n] = centered;
+                const a = Math.abs(centered);
+                if (a > peak) peak = a;
+            }
+            if (peak === 0) continue;
+
+            for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+                const u = normSlice[n] / peak;
+                normSlice[n] = u;
+                floatAudio[srcBase + n] = u;
+                const au = Math.abs(u);
+                if (au > globalPeak) globalPeak = au;
+            }
+
+            for (let k = 1; k <= 64; k++) {
+                const row = (k - 1) * MM2_WT_SAMPLES;
+                let r = 0;
+                let m = 0;
+                for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+                    const u = normSlice[n];
+                    r += u * _wtDftCos512[row + n];
+                    m -= u * _wtDftSin512[row + n];
+                }
+                re[k] = r * invHalfN;
+                im[k] = m * invHalfN;
+            }
+
+            for (let bi = 1; bi < _MM2_WT_MIP_BANDS.length; bi++) {
+                const band = _MM2_WT_MIP_BANDS[bi];
+                const dstBase = band.offset + s * band.length;
+                const strideFactor = MM2_WT_SAMPLES / band.length;
+                for (let n = 0; n < band.length; n++) {
+                    const srcIdx = n * strideFactor;
+                    let v = 0;
+                    for (let k = 1; k <= band.maxHarmonic; k++) {
+                        const row = (k - 1) * MM2_WT_SAMPLES;
+                        const weight = (band.realNyquist && k === band.length / 2) ? 0.5 : 1.0;
+                        v += weight * (re[k] * _wtDftCos512[row + srcIdx] - im[k] * _wtDftSin512[row + srcIdx]);
+                    }
+                    floatAudio[dstBase + n] = v;
+                    const av = Math.abs(v);
+                    if (av > globalPeak) globalPeak = av;
+                }
+            }
+        }
+
+        const record = new Uint8Array(SYSEX_WT_RECORD_LEN);
+        const signedView = new Int8Array(record.buffer);
+        if (globalPeak > 0) {
+            const scale = 127 / globalPeak;
+            for (let i = 0; i < SYSEX_WT_RAW_AUDIO_LEN; i++) {
+                signedView[i] = _wtClamp(Math.round(floatAudio[i] * scale), -127, 127);
+            }
+        }
+        const padded = resolvedName.padEnd(MM2_WT_NAME_MAX, ' ');
+        for (let i = 0; i < MM2_WT_NAME_MAX; i++) {
+            record[SYSEX_WT_RAW_AUDIO_LEN + i] = padded.charCodeAt(i);
+        }
+        return record;
+    }
+
+    /**
+     * Wraps a 32,768-byte wavetable record (or MM2Wavetable) into a 65,546-byte
+     * hardware flash SysEx message (0x30 <slot> 0x01 <65536 high/low nibbles>).
+     * Intended strictly for direct USB-MIDI hardware transfer (not .syx file export).
+     */
+    function encodeWavetableSysEx(wavetableOrRecord, slotIndex, nameOverride = null) {
+        if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MM2_WT_SLOTS) {
+            throw new Error(`Wavetable slot must be between WT01 and WT${String(MM2_WT_SLOTS).padStart(2, '0')}.`);
+        }
+        const record = (wavetableOrRecord instanceof Uint8Array && wavetableOrRecord.length === SYSEX_WT_RECORD_LEN)
+            ? wavetableOrRecord
+            : encodeWavetableRecord(wavetableOrRecord, nameOverride);
+
+        const sysex = new Uint8Array(SYSEX_WT_WRITE_LEN);
+        for (let i = 0; i < SYSEX_HEADER.length; i++) sysex[i] = SYSEX_HEADER[i];
+        sysex[6] = CMD_WRITE_WAVETABLE;
+        sysex[7] = slotIndex;
+        sysex[8] = SYSEX_WT_FORMAT_VER;
+        for (let i = 0; i < SYSEX_WT_RECORD_LEN; i++) {
+            const byte = record[i];
+            sysex[9 + i * 2] = (byte >> 4) & 0x0F;
+            sysex[10 + i * 2] = byte & 0x0F;
+        }
+        sysex[SYSEX_WT_WRITE_LEN - 1] = SYSEX_END;
+        return sysex;
+    }
+
     return {
         MM2_WT_SLICES,
         MM2_WT_SAMPLES,
@@ -781,6 +953,7 @@ const WavetableEngine = (() => {
         MM2_WT_SLOTS,
         MM2_WT_NAME_MAX,
         sanitizeWavetableName,
+        validateHardwareWavetableName,
         resampleCycle,
         removeDcOffset,
         normalizeSlice,
@@ -801,6 +974,8 @@ const WavetableEngine = (() => {
         decodeWavBuffer,
         convertAudioToMM2Wavetable,
         encodeWavBuffer,
+        encodeWavetableRecord,
+        encodeWavetableSysEx,
         createBlankWavetable
     };
 })();

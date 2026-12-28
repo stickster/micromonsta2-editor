@@ -397,4 +397,145 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
         assert(createdOscs[0].stopCalls[0] > 1.5, 'osc 0 stop scheduled after fade time');
         assert(createdOscs[1].stopCalls[0] > 1.5, 'osc 1 stop scheduled after fade time');
     });
+
+    await runSection('\n--- [61] Wavetable Hardware Record Encoding (0x30) ---', async () => {
+        // Silent + pure-DC slices stay zero; square wave hits +-100 in band0 and +-127 in band7
+        const wt = WavetableEngine.createBlankWavetable('TESTWT01', 'basic-morph');
+        const zero = new Float32Array(MM2_WT_SAMPLES);
+        const dc = new Float32Array(MM2_WT_SAMPLES).fill(0.5);
+        const square = new Float32Array(MM2_WT_SAMPLES);
+        const sineDc = new Float32Array(MM2_WT_SAMPLES);
+        for (let i = 0; i < MM2_WT_SAMPLES; i++) {
+            square[i] = i < 256 ? 1 : -1;
+            sineDc[i] = 0.5 + 0.5 * Math.sin((2 * Math.PI * i) / MM2_WT_SAMPLES);
+        }
+        for (let s = 0; s < MM2_WT_SLICES; s++) wt.setSlice(s, zero);
+        wt.setSlice(0, zero);
+        wt.setSlice(1, dc);
+        wt.setSlice(2, square);
+        wt.setSlice(3, sineDc);
+
+        const rec = WavetableEngine.encodeWavetableRecord(wt, 'a-b_1234567');
+        assertEqual(rec.length, SYSEX_WT_RECORD_LEN, 'Record is strictly 32,768 bytes');
+        const s8 = new Int8Array(rec.buffer);
+
+        // Silent and pure-DC slices are all zero across band0
+        let silentNz = 0;
+        let dcNz = 0;
+        for (let n = 0; n < MM2_WT_SAMPLES; n++) {
+            if (s8[n] !== 0) silentNz++;
+            if (s8[MM2_WT_SAMPLES + n] !== 0) dcNz++;
+        }
+        assertEqual(silentNz, 0, 'Silent slice encodes to all zeros');
+        assertEqual(dcNz, 0, 'Pure DC slice encodes to all zeros after DC removal');
+
+        // Square wave band0 scales to +-100 (headroom for Gibbs overshoot), band7 peaks at +-127
+        assertEqual(s8[2 * 512], 100, 'Square band0 starts at +100');
+        assertEqual(s8[2 * 512 + 256], -100, 'Square band0 flips to -100');
+        let b7Peak = 0;
+        for (let n = 0; n < 32; n++) {
+            b7Peak = Math.max(b7Peak, Math.abs(s8[31680 + 2 * 32 + n]));
+        }
+        assertEqual(b7Peak, 127, 'Global peak normalization lands square band7 at 127');
+
+        // Sine + DC is centered around 0
+        let sumSinDc = 0;
+        for (let n = 0; n < MM2_WT_SAMPLES; n++) sumSinDc += s8[3 * 512 + n];
+        assert(Math.abs(sumSinDc) <= 2, 'DC offset is removed before normalization');
+
+        // Name field at offset 32736..32746 and zero padding 32747..32767
+        const decodedName = String.fromCharCode(...rec.slice(32736, 32747));
+        assertEqual(decodedName, 'a-b_1234567', '11-byte printable ASCII name written verbatim');
+        assertEqual(rec.slice(32747).every(b => b === 0), true, 'Trailing 21 reserved bytes are zero');
+
+        // Space padding for short names
+        const recShort = WavetableEngine.encodeWavetableRecord(wt, 'TESTWT01');
+        assertEqual(String.fromCharCode(...recShort.slice(32736, 32747)), 'TESTWT01   ', 'Short names right-pad with spaces');
+
+        // SysEx framing and nibble round-trip
+        const sysex = WavetableEngine.encodeWavetableSysEx(recShort, 47);
+        assertEqual(sysex.length, SYSEX_WT_WRITE_LEN, 'SysEx is strictly 65,546 bytes');
+        assertEqual(sysex[6], CMD_WRITE_WAVETABLE, 'SysEx opcode is 0x30');
+        assertEqual(sysex[7], 47, 'Slot WT48 encodes as 0-based index 47 (0x2F)');
+        assertEqual(sysex[8], 0x01, 'Format version byte is 0x01');
+        assertEqual(sysex[SYSEX_WT_WRITE_LEN - 1], 0xF7, 'SysEx terminates with F7');
+        let nibErr = 0;
+        for (let i = 0; i < SYSEX_WT_RECORD_LEN; i++) {
+            const hi = sysex[9 + i * 2];
+            const lo = sysex[10 + i * 2];
+            if (hi > 15 || lo > 15 || ((hi << 4) | lo) !== recShort[i]) nibErr++;
+        }
+        assertEqual(nibErr, 0, 'High-nibble-first encoding round-trips all 32,768 bytes cleanly');
+
+        // Slot bounds check
+        let threwSlot = false;
+        try { WavetableEngine.encodeWavetableSysEx(recShort, 48); } catch (_) { threwSlot = true; }
+        assertEqual(threwSlot, true, 'Rejects out-of-range slot index 48');
+    });
+
+    await runSection('\n--- [62] MidiManager.writeWavetable Handshake and Recovery Lock ---', async () => {
+        const midi = new MidiManager();
+        const sentFrames = [];
+        midi.inPort = { id: 'in-1', name: 'MM2 In' };
+        midi.outPort = {
+            id: 'out-1',
+            name: 'MM2 Out',
+            send(data) { sentFrames.push(new Uint8Array(data)); }
+        };
+        const wt = WavetableEngine.createBlankWavetable('FlashWT', 'basic-morph');
+
+        // 1. BUSY rejects cleanly WITHOUT setting recovery lock
+        const pBusy = midi.writeWavetable(wt, 47);
+        assertEqual(sentFrames.length, 1, 'Sends one 0x30 message');
+        assertEqual(sentFrames[0].length, SYSEX_WT_WRITE_LEN, 'Sent frame is 65,546 bytes');
+        midi.handleCompleteSysEx(new Uint8Array([...SYSEX_HEADER, CMD_STATUS, STATUS_BUSY, 0xF7]));
+        let busyErr = null;
+        try { await pBusy; } catch (e) { busyErr = e; }
+        assert(!!busyErr && busyErr.message.includes('BUSY'), 'BUSY rejects with clear error');
+        assertEqual(midi.wavetableRecoverySlot, null, 'BUSY does not lock recovery slot');
+        assertEqual(sentFrames.length, 1, 'Never auto-retries 0x30 on BUSY');
+
+        // 2. ERROR sets recovery lock and blocks other slots until same slot succeeds
+        const pErr = midi.writeWavetable(wt, 47);
+        midi.handleCompleteSysEx(new Uint8Array([...SYSEX_HEADER, CMD_STATUS, STATUS_ERROR, 0xF7]));
+        let errObj = null;
+        try { await pErr; } catch (e) { errObj = e; }
+        assert(!!errObj && errObj.message.includes('Retry same block'), 'ERROR guides user to Retry same block');
+        assertEqual(midi.wavetableRecoverySlot, 47, 'ERROR locks recovery to failed slot WT48');
+
+        let otherBlocked = false;
+        try { await midi.writeWavetable(wt, 46); } catch (e) { otherBlocked = e.message.includes('WT48'); }
+        assertEqual(otherBlocked, true, 'Blocks writing to WT47 while WT48 requires recovery');
+
+        // 3. Resending same slot WT48 succeeds, clears recovery lock, and triggers 0x71 refresh
+        const beforeCount = sentFrames.length;
+        const pOk = midi.writeWavetable(wt, 47);
+        midi.handleCompleteSysEx(new Uint8Array([...SYSEX_HEADER, CMD_STATUS, STATUS_OK, 0xF7]));
+        // Respond to automatic post-write 0x71 refresh
+        await new Promise(r => setTimeout(r, 10));
+        assertEqual(sentFrames[beforeCount + 1][6], CMD_QUERY_WT_NAMES, 'Refreshes wavetable names via 0x71 after OK');
+        const replyNames = new Uint8Array(SYSEX_WT_NAMES_LEN);
+        replyNames.set([...SYSEX_HEADER, CMD_WT_NAMES_REPLY], 0);
+        replyNames.fill(32, 7, 535);
+        for (let i = 0; i < 7; i++) replyNames[7 + 47 * 11 + i] = 'FlashWT'.charCodeAt(i);
+        replyNames[535] = 0xF7;
+        midi.handleCompleteSysEx(replyNames);
+        midi.handleCompleteSysEx(new Uint8Array([...SYSEX_HEADER, CMD_STATUS, STATUS_OK, 0xF7]));
+        const res = await pOk;
+        assertEqual(res.ok, true, 'Retry write resolves ok');
+        assertEqual(res.namesRefreshed, true, 'Post-write name refresh succeeds');
+        assertEqual(midi.wavetableRecoverySlot, null, 'Recovery lock clears after successful retry');
+
+        // 4. WavetableUI renders Send to MM2 button
+        const mockContainer = document.createElement('div');
+        mockContainer.id = 'wavetables-container';
+        document.registerMockElement('wavetables-container', mockContainer);
+        try {
+            const wtApp = new App();
+            wtApp.wavetableUI.render();
+            assert(!!mockContainer.querySelector('#btn-wt-send-hw'), 'WavetableUI renders Send to MM2 button');
+        } finally {
+            document.registerMockElement('wavetables-container', null);
+        }
+    });
 });

@@ -148,7 +148,7 @@ class WavetableUI {
 
         const desc = document.createElement('div');
         desc.className = 'wt-transfer-desc';
-        desc.textContent = "Design, import, and audition 33 x 512 mono wavetables locally. Export a WAV file, then load it onto your MicroMonsta 2 using Audiothingies' official transfer utility.";
+        desc.textContent = "Design, import, and audition 33 x 512 mono wavetables locally. Send directly to your MicroMonsta 2 over USB-MIDI, or export a WAV file for sharing and backup.";
 
         copy.appendChild(title);
         copy.appendChild(desc);
@@ -652,11 +652,20 @@ class WavetableUI {
         btnExport.textContent = 'Export WAV';
         btnExport.onclick = () => this._exportWavetable(wt);
 
+        const btnSendHw = document.createElement('button');
+        btnSendHw.type = 'button';
+        btnSendHw.className = 'btn btn-sm btn-push';
+        btnSendHw.id = 'btn-wt-send-hw';
+        btnSendHw.textContent = 'Send to MM2';
+        btnSendHw.title = 'Flash wavetable directly to a MicroMonsta 2 hardware slot (WT01–WT48)';
+        btnSendHw.onclick = () => this.openSendDialog(wt);
+
         headBtns.appendChild(toneKnobs);
         headBtns.appendChild(btnNew);
         headBtns.appendChild(btnImport);
         headBtns.appendChild(btnSave);
         headBtns.appendChild(btnExport);
+        headBtns.appendChild(btnSendHw);
         head.appendChild(headBtns);
         card.appendChild(head);
 
@@ -1040,6 +1049,153 @@ class WavetableUI {
         body.appendChild(list);
         card.appendChild(body);
         return card;
+    }
+
+    async openSendDialog(wt) {
+        if (typeof document === 'undefined' || !wt) return;
+        const midi = this.app && this.app.midi;
+        if (!midi || !midi.inPort || !midi.outPort) {
+            this.app && this.app.showNotification && this.app.showNotification(
+                'Connect MicroMonsta 2 MIDI Input and Output first.',
+                'warning'
+            );
+            return;
+        }
+        if (this.app && this.app.isUnsupportedFirmware) {
+            this.app._promptUnsupportedFirmware && this.app._promptUnsupportedFirmware();
+            return;
+        }
+        const dlg = document.getElementById('wt-send-dialog');
+        if (!dlg) return;
+
+        const nameInput = document.getElementById('wt-send-name-input');
+        const slotSelect = document.getElementById('wt-send-slot-select');
+        const recoveryBanner = document.getElementById('wt-send-recovery-banner');
+        const statusEl = document.getElementById('wt-send-status');
+        const confirmBtn = document.getElementById('wt-send-confirm-btn');
+        const cancelBtn = document.getElementById('wt-send-cancel-btn');
+
+        const populateSlots = () => {
+            if (!slotSelect) return;
+            const prevVal = slotSelect.value !== '' ? Number(slotSelect.value) : (MM2_WT_SLOTS - 1);
+            slotSelect.innerHTML = '';
+            const hwNames = this.library && this.library.hasHardwareNames
+                ? this.library.hardwareNames
+                : (Array.isArray(midi.hardwareWavetableNames) ? midi.hardwareWavetableNames : null);
+            for (let i = 0; i < MM2_WT_SLOTS; i++) {
+                const opt = document.createElement('option');
+                opt.value = String(i);
+                opt.textContent = formatOscWavetableLabel(i, hwNames ? hwNames[i] : null);
+                slotSelect.appendChild(opt);
+            }
+            const lockedSlot = midi.wavetableRecoverySlot;
+            if (lockedSlot !== null && lockedSlot !== undefined) {
+                slotSelect.value = String(lockedSlot);
+                slotSelect.disabled = true;
+            } else {
+                slotSelect.disabled = false;
+                slotSelect.value = String(Number.isInteger(prevVal) && prevVal >= 0 && prevVal < MM2_WT_SLOTS ? prevVal : (MM2_WT_SLOTS - 1));
+            }
+        };
+
+        const syncRecoveryBanner = () => {
+            if (!recoveryBanner) return;
+            const lockedSlot = midi.wavetableRecoverySlot;
+            if (lockedSlot !== null && lockedSlot !== undefined) {
+                const label = `WT${String(lockedSlot + 1).padStart(2, '0')}`;
+                recoveryBanner.textContent = `Keep your MicroMonsta 2 powered on. Retry ${label} if its display says "Retry same block". Other slots are locked until recovery succeeds.`;
+                recoveryBanner.style.display = '';
+            } else {
+                recoveryBanner.textContent = '';
+                recoveryBanner.style.display = 'none';
+            }
+        };
+
+        if (nameInput) nameInput.value = sanitizeWavetableName(wt.name) || 'Wavetable';
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.style.display = 'none';
+            if (statusEl.classList) statusEl.classList.remove('is-error');
+        }
+        populateSlots();
+        syncRecoveryBanner();
+
+        const setBusy = (busy) => {
+            if (confirmBtn) confirmBtn.disabled = busy;
+            if (cancelBtn) cancelBtn.disabled = busy;
+            if (nameInput) nameInput.disabled = busy;
+            if (slotSelect) slotSelect.disabled = busy || (midi.wavetableRecoverySlot !== null && midi.wavetableRecoverySlot !== undefined);
+        };
+
+        if (cancelBtn) {
+            cancelBtn.onclick = () => {
+                if (typeof dlg.close === 'function') dlg.close('cancel');
+            };
+        }
+
+        if (confirmBtn) {
+            confirmBtn.onclick = async () => {
+                const slot = slotSelect ? Number(slotSelect.value) : (MM2_WT_SLOTS - 1);
+                const rawName = nameInput ? nameInput.value : wt.name;
+                let cleanName;
+                try {
+                    cleanName = WavetableEngine.validateHardwareWavetableName(rawName);
+                } catch (err) {
+                    if (statusEl) {
+                        statusEl.textContent = err.message;
+                        statusEl.style.display = '';
+                        if (statusEl.classList) statusEl.classList.add('is-error');
+                    }
+                    return;
+                }
+                const wtLabel = `WT${String(slot + 1).padStart(2, '0')}`;
+                setBusy(true);
+                if (statusEl) {
+                    statusEl.textContent = `Sending "${cleanName}" to ${wtLabel} and waiting for flash verification (about 11 s)...`;
+                    statusEl.style.display = '';
+                    if (statusEl.classList) statusEl.classList.remove('is-error');
+                }
+                try {
+                    const result = await midi.writeWavetable(wt, slot, { name: cleanName });
+                    wt.name = cleanName;
+                    if (typeof dlg.close === 'function') dlg.close('ok');
+                    this.app && this.app.showNotification && this.app.showNotification(
+                        result.namesRefreshed
+                            ? `Saved "${cleanName}" to ${wtLabel} and refreshed hardware names.`
+                            : `Saved "${cleanName}" to ${wtLabel}. Name refresh failed — reconnect to refresh.`,
+                        result.namesRefreshed ? 'success' : 'warning'
+                    );
+                    this.render();
+                } catch (err) {
+                    syncRecoveryBanner();
+                    populateSlots();
+                    if (statusEl) {
+                        statusEl.textContent = err.message;
+                        statusEl.style.display = '';
+                        if (statusEl.classList) statusEl.classList.add('is-error');
+                    }
+                } finally {
+                    setBusy(false);
+                }
+            };
+        }
+
+        if (typeof dlg.showModal === 'function') {
+            dlg.showModal();
+        }
+
+        // Refresh live hardware names in the background if not yet fetched
+        if (this.library && !this.library.hasHardwareNames && typeof midi.queryWavetableNames === 'function') {
+            try {
+                const names = await midi.queryWavetableNames(1500);
+                if (Array.isArray(names)) {
+                    this.library.setHardwareNames(names);
+                    populateSlots();
+                }
+            } catch (_) {
+                // Keep factory names as fallback label
+            }
+        }
     }
 
     render() {

@@ -26,6 +26,7 @@ const CMD_STATUS = 0x0F;
 const CMD_PANEL_NOTIFY = 0x19;
 const CMD_EEPROM_PROG = 0x23;
 const CMD_EEPROM_COMBI = 0x24;
+const CMD_WRITE_WAVETABLE = 0x30;
 const CMD_WT_NAMES_REPLY = 0x31;
 const CMD_FW_ID_REPLY = 0x3F;
 const CMD_QUERY_ADDRESSED = 0x44;
@@ -73,6 +74,10 @@ const SYSEX_FW_ID_LEN = 11;
 const SYSEX_STATUS_LEN = 9;
 const SYSEX_SYSTEM_LEN = 44; // 7 header + format 0x31 + 35 SYSTEM bytes + F7
 const SYSEX_WT_NAMES_LEN = 536; // 7 header + 48 * 11 bytes + F7
+const SYSEX_WT_RAW_AUDIO_LEN = 32736; // 33 slices across 8 mipmap bands
+const SYSEX_WT_RECORD_LEN = 32768; // 32736 audio + 11 name + 21 zero pad
+const SYSEX_WT_WRITE_LEN = 65546; // 7 header + slot + format(0x01) + 65536 nibbles + F7
+const SYSEX_WT_FORMAT_VER = 0x01;
 
 /** Build a 9-byte v3.1 addressed RAM program read request (0x44 <layer>). */
 function buildQueryAddressedProgram(layer = 0) {

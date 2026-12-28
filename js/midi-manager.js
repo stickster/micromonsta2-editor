@@ -36,6 +36,8 @@ class MidiManager {
         this.detectedFirmwareSemver = null;  // { major, minor, patch, label } | null
         this.detectedFwId = null; // Raw OFFSET_FW byte from hardware SysEx dump
         this.hardwareWavetableNames = null;  // string[48] | null from 0x71/0x31 query
+        this.wavetableRecoverySlot = null;   // 0..47 | null when last 0x30 write needs sector retry
+        this.isWavetableWriting = false;     // true while 0x30 write/verify is in flight
         this.permissionError = null;
         this.savedInPortId = '';
         this.savedInPortName = '';
@@ -1457,6 +1459,58 @@ class MidiManager {
             this.emit('wavetable-names-received', { names });
         }
         return names;
+    }
+
+    /**
+     * Writes a wavetable directly to hardware flash slot WT01..WT48 (0-based 0..47).
+     * Never auto-retries on error. Sets `wavetableRecoverySlot` on ERROR/timeout/send failure
+     * so the user can resend the same slot if the synth displays "Retry same block".
+     */
+    async writeWavetable(wavetableOrRecord, slotIndex, { name = null, timeoutMs = 30000 } = {}) {
+        if (!this.inPort || !this.outPort) {
+            throw new Error('Connect MicroMonsta 2 MIDI Input and Output first.');
+        }
+        if (this.isUnsupportedFirmware) {
+            throw new Error('Connected MicroMonsta 2 firmware is outdated. Please update to firmware v3.1 or newer.');
+        }
+        if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MM2_WT_SLOTS) {
+            throw new Error('Choose a wavetable slot between WT01 and WT48.');
+        }
+        const wtLabel = `WT${String(slotIndex + 1).padStart(2, '0')}`;
+        if (this.wavetableRecoverySlot !== null && slotIndex !== this.wavetableRecoverySlot) {
+            const recLabel = `WT${String(this.wavetableRecoverySlot + 1).padStart(2, '0')}`;
+            throw new Error(`Retry ${recLabel} before replacing another wavetable. Keep the synth powered on.`);
+        }
+        if (this.isWavetableWriting) {
+            throw new Error('A wavetable transfer is already in progress.');
+        }
+        const sysex = WavetableEngine.encodeWavetableSysEx(wavetableOrRecord, slotIndex, name);
+        this.isWavetableWriting = true;
+        this.emit('wavetable-write-state', { writing: true, slot: slotIndex, recoverySlot: this.wavetableRecoverySlot });
+        try {
+            const res = await this._enqueueSysExQuery(sysex, CMD_STATUS, timeoutMs, { maxBusyRetries: 0 });
+            if (res && res.ok) {
+                this.wavetableRecoverySlot = null;
+                this.markHardwareResponsive(true);
+                let namesRefreshed = false;
+                try {
+                    const names = await this.queryWavetableNames(2500);
+                    namesRefreshed = Array.isArray(names);
+                } catch (_) {
+                    namesRefreshed = false;
+                }
+                return { ok: true, slot: slotIndex, wtLabel, namesRefreshed };
+            }
+            if (res && (res.code === STATUS_BUSY || res.code === STATUS_INVALID)) {
+                throw new Error(`${wtLabel} transfer rejected (${res.name}). No flash data was overwritten.`);
+            }
+            this.wavetableRecoverySlot = slotIndex;
+            const reason = res && res.name ? res.name : 'TIMEOUT';
+            throw new Error(`${wtLabel} transfer failed (${reason}). Keep the synth powered on. If its display says "Retry same block", resend ${wtLabel} to recover the four-table sector.`);
+        } finally {
+            this.isWavetableWriting = false;
+            this.emit('wavetable-write-state', { writing: false, slot: slotIndex, recoverySlot: this.wavetableRecoverySlot });
+        }
     }
 
     /**

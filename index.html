@@ -685,6 +685,33 @@
         </div>
     </dialog>
 
+    <!-- Wavetable Hardware Send Dialog -->
+    <dialog id="wt-send-dialog" class="modal-dialog-native" aria-labelledby="wt-send-dialog-title">
+        <div class="dialog-native-box">
+            <h3 id="wt-send-dialog-title" class="dialog-title">Send Wavetable to MicroMonsta 2</h3>
+            <p class="dialog-desc">
+                Overwrites the selected hardware slot and pauses synth audio for about 11 seconds while flash saves and verifies.
+                Do not power off during transfer. Hardware cannot export existing wavetables for backup.
+            </p>
+            <div id="wt-send-recovery-banner" class="wt-send-warning" style="display: none;"></div>
+            <div class="wt-send-fields">
+                <label class="wt-send-field">
+                    <span class="wt-send-label">Hardware Name (1–11 printable ASCII)</span>
+                    <input type="text" id="wt-send-name-input" class="input-name" maxlength="11" autocomplete="off">
+                </label>
+                <label class="wt-send-field">
+                    <span class="wt-send-label">Destination Slot</span>
+                    <select id="wt-send-slot-select" class="select-input"></select>
+                </label>
+            </div>
+            <p id="wt-send-status" class="dialog-status" style="display: none;"></p>
+            <div class="dialog-button-bar">
+                <button type="button" id="wt-send-cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="wt-send-confirm-btn" class="btn btn-push">Send to Slot</button>
+            </div>
+        </div>
+    </dialog>
+
     <!-- Application Scripts -->
     <script src="js/version.js?v=0.11.3"></script>
     <script src="js/mm2-specs.js?v=0.11.3"></script>
