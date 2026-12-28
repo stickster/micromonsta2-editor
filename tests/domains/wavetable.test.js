@@ -149,9 +149,14 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
 
             // Save working table into local library (fresh save needs no confirm prompt)
             let confirmCalls = 0;
-            let confirmReturn = false;
-            const origConfirm = wtApp._confirmDialog;
-            wtApp._confirmDialog = async () => { confirmCalls++; return confirmReturn; };
+            let confirmChoice = 'cancel';
+            let lastChoiceOpts = null;
+            const origChoice = wtApp._choiceDialog;
+            wtApp._choiceDialog = async (opts) => {
+                confirmCalls++;
+                lastChoiceOpts = opts;
+                return confirmChoice;
+            };
             wtApp.wavetableUI.currentTable = WavetableEngine.createBlankWavetable('StudioWT', 'basic-morph');
             wtApp.wavetableUI.render();
             const saveBtn = mockContainer.querySelector('#btn-wt-save');
@@ -163,26 +168,52 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
 
             // Saving over the same ID prompts and aborts when cancelled
             wtApp.wavetableUI.currentTable.setSlice(0, new Float32Array(MM2_WT_SAMPLES).fill(0.25));
-            confirmReturn = false;
+            confirmChoice = 'cancel';
             await mockContainer.querySelector('#btn-wt-save').onclick();
             assertEqual(confirmCalls, 1, 'Saving existing wavetable prompts for overwrite confirmation');
+            assertEqual(lastChoiceOpts && lastChoiceOpts.altLabel, 'Save to New', 'Overwrite dialog exposes Save to New option');
             assert(Math.abs(wtApp.wavetableLibrary.wavetables[0].getSlice(0)[0] - 0.25) > 0.01, 'Cancelling overwrite preserves stored wavetable');
 
             // Confirming overwrite updates the existing entry
-            confirmReturn = true;
+            confirmChoice = 'confirm';
             await mockContainer.querySelector('#btn-wt-save').onclick();
             assertEqual(confirmCalls, 2, 'Confirming overwrite prompts and updates');
             assert(Math.abs(wtApp.wavetableLibrary.wavetables[0].getSlice(0)[0] - 0.25) < 1e-5, 'Confirmed overwrite updates stored wavetable');
+
+            // Choosing Save to New preserves the original and creates a new unique entry
+            wtApp.wavetableUI.currentTable.setSlice(0, new Float32Array(MM2_WT_SAMPLES).fill(0.5));
+            confirmChoice = 'alt';
+            await mockContainer.querySelector('#btn-wt-save').onclick();
+            assertEqual(confirmCalls, 3, 'Save to New choice runs from overwrite dialog');
+            assertEqual(wtApp.wavetableLibrary.wavetables.length, 2, 'Save to New adds a second library entry');
+            assert(wtApp.wavetableLibrary.wavetables[0].id !== wtApp.wavetableLibrary.wavetables[1].id, 'Save to New assigns a distinct ID');
+            assertEqual(wtApp.wavetableLibrary.wavetables[1].name, 'StudioWT 2', 'Save to New generates a unique name');
+            assert(Math.abs(wtApp.wavetableLibrary.wavetables[0].getSlice(0)[0] - 0.25) < 1e-5, 'Save to New preserves original wavetable');
+            assert(Math.abs(wtApp.wavetableLibrary.wavetables[1].getSlice(0)[0] - 0.5) < 1e-5, 'Save to New stores updated waveform in new entry');
+            assertEqual(wtApp.wavetableUI.currentTable.id, wtApp.wavetableLibrary.wavetables[1].id, 'Save to New selects the new entry in the editor');
+
+            // Max-length (11 char) name collision truncates cleanly when saving to new
+            const longTable = WavetableEngine.createBlankWavetable('12345678901', 'blank');
+            wtApp.wavetableLibrary.addWavetable(longTable.clone());
+            wtApp.wavetableUI.currentTable = longTable.clone();
+            wtApp.wavetableUI.render();
+            confirmChoice = 'alt';
+            await mockContainer.querySelector('#btn-wt-save').onclick();
+            const longCopy = wtApp.wavetableLibrary.wavetables[wtApp.wavetableLibrary.wavetables.length - 1];
+            assertEqual(longCopy.name, '123456789 2', 'Save to New fits numeric suffix within 11 characters');
+            wtApp.wavetableLibrary.deleteWavetable(longCopy.id);
+            wtApp.wavetableLibrary.deleteWavetable(wtApp.wavetableLibrary.wavetables[wtApp.wavetableLibrary.wavetables.length - 1].id);
+            wtApp.wavetableLibrary.deleteWavetable(wtApp.wavetableLibrary.wavetables[1].id);
 
             // Saving a different table with a matching name prompts and overwrites without duplicating
             const dupNameTable = WavetableEngine.createBlankWavetable('studiowt', 'blank');
             wtApp.wavetableUI.currentTable = dupNameTable;
             wtApp.wavetableUI.render();
-            confirmReturn = true;
+            confirmChoice = 'confirm';
             await mockContainer.querySelector('#btn-wt-save').onclick();
-            assertEqual(confirmCalls, 3, 'Name collision prompts for overwrite confirmation');
+            assertEqual(confirmCalls, 5, 'Name collision prompts for overwrite confirmation');
             assertEqual(wtApp.wavetableLibrary.wavetables.length, 1, 'Confirmed name overwrite does not create a duplicate');
-            wtApp._confirmDialog = origConfirm;
+            wtApp._choiceDialog = origChoice;
 
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');

@@ -103,6 +103,19 @@ class WavetableUI {
         this.app.historyManager.recordWavetableUndo(prevSnapshot, nextSnapshot, label);
     }
 
+    _uniqueWavetableName(baseName) {
+        const clean = sanitizeWavetableName(baseName) || 'Untitled';
+        const existing = new Set((this.library ? this.library.wavetables : []).map(t => t.name.toLowerCase()));
+        if (!existing.has(clean.toLowerCase())) return clean;
+        for (let n = 2; n < 1000; n++) {
+            const suffix = ` ${n}`;
+            const base = clean.slice(0, Math.max(0, MM2_WT_NAME_MAX - suffix.length)).trimEnd();
+            const candidate = sanitizeWavetableName(`${base}${suffix}`);
+            if (candidate && !existing.has(candidate.toLowerCase())) return candidate;
+        }
+        return clean;
+    }
+
     applyHistorySnapshot(snapshot) {
         if (!snapshot || !snapshot.table) return;
         this.currentTable = snapshot.table.clone();
@@ -809,20 +822,41 @@ class WavetableUI {
                 t => t.id !== wt.id && t.name.toLowerCase() === cleanName.toLowerCase()
             );
             const target = existingById || existingByName || null;
-            if (target && this.app && typeof this.app._confirmDialog === 'function') {
+            let saveAsNew = false;
+            if (target && this.app) {
                 const desc = existingById
                     ? `Overwrite "${existingById.name}" in your local library?`
                     : `A wavetable named "${existingByName.name}" already exists in your local library. Overwrite it?`;
-                const confirmed = await this.app._confirmDialog({
-                    title: 'Overwrite Wavetable?',
-                    description: desc,
-                    confirmLabel: 'Overwrite',
-                    confirmClass: 'btn-warning'
-                });
-                if (!confirmed) return;
+                if (typeof this.app._choiceDialog === 'function') {
+                    const choice = await this.app._choiceDialog({
+                        title: 'Overwrite Wavetable?',
+                        description: desc,
+                        altLabel: 'Save to New',
+                        altClass: 'btn-primary',
+                        confirmLabel: 'Overwrite',
+                        confirmClass: 'btn-warning'
+                    });
+                    if (choice === 'alt') {
+                        saveAsNew = true;
+                    } else if (choice !== 'confirm') {
+                        return;
+                    }
+                } else if (typeof this.app._confirmDialog === 'function') {
+                    const confirmed = await this.app._confirmDialog({
+                        title: 'Overwrite Wavetable?',
+                        description: desc,
+                        confirmLabel: 'Overwrite',
+                        confirmClass: 'btn-warning'
+                    });
+                    if (!confirmed) return;
+                }
             }
             let saved;
-            if (target) {
+            if (target && saveAsNew) {
+                const copy = wt.clone({ newId: true });
+                copy.name = this._uniqueWavetableName(cleanName);
+                saved = this.library.addWavetable(copy);
+            } else if (target) {
                 const updated = wt.clone();
                 updated.id = target.id;
                 saved = this.library.updateWavetable(updated);

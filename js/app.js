@@ -3768,18 +3768,38 @@ class App {
     startInlineBankRename(index, tabTitle, tab) { return this.librarianUI.startInlineBankRename(index, tabTitle, tab); }
     deleteBank(index = this.librarian.activeBankIndex) { return this.librarianUI.deleteBank(index); }
 
-    async _confirmDialog({ title, description, confirmLabel = 'Confirm', confirmClass = 'btn-danger' }) {
-        const result = await this._openDialog('app-confirm-dialog', () => {
+    async _choiceDialog({ title, description, confirmLabel = 'Confirm', confirmClass = 'btn-danger', altLabel = null, altClass = 'btn-primary' }) {
+        return this._openDialog('app-confirm-dialog', () => {
             const okBtn = document.getElementById('app-confirm-ok-btn');
             if (okBtn) {
                 okBtn.textContent = confirmLabel;
                 okBtn.className = `btn ${confirmClass}`;
             }
-        }, null, {
+            const altBtn = document.getElementById('app-confirm-alt-btn');
+            if (altBtn) {
+                if (altLabel) {
+                    altBtn.textContent = altLabel;
+                    altBtn.className = `btn ${altClass}`;
+                    altBtn.style.display = '';
+                } else {
+                    altBtn.textContent = '';
+                    altBtn.style.display = 'none';
+                }
+            }
+        }, () => {
+            const altBtn = document.getElementById('app-confirm-alt-btn');
+            if (altBtn) {
+                altBtn.textContent = '';
+                altBtn.style.display = 'none';
+            }
+        }, {
             'app-confirm-title': title,
             'app-confirm-desc': description
         });
-        return result === 'confirm';
+    }
+
+    async _confirmDialog(options) {
+        return (await this._choiceDialog(options)) === 'confirm';
     }
 
     async _alertDialog({ title, description }) {
