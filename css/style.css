@@ -4390,6 +4390,18 @@ body[data-drop-tip]:not([data-drop-tip=""])::after {
     align-items: center;
 }
 
+.wt-mode-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 12px;
+}
+
+.wt-mode-toggle {
+    min-width: 94px;
+    justify-content: center;
+}
+
 .wt-tools-label {
     font-size: 11px;
     color: var(--text-muted);

@@ -275,6 +275,25 @@ MM2TestRunner.register('Wavetable Engine and Library', async ({ assert, assertEq
             wtApp.wavetableUI.searchQuery = '';
             wtApp.wavetableLibrary.deleteWavetable(extraSearchWt.id);
 
+            // Single clickable Waveform / Harmonics mode toggle with spacing group
+            wtApp.wavetableUI.editorMode = 'draw';
+            wtApp.wavetableUI.render();
+            const modeGroup = mockContainer.querySelector('.wt-mode-group');
+            const modeBtn = mockContainer.querySelector('#btn-wt-editor-mode');
+            assert(!!modeGroup, 'Renders .wt-mode-group wrapper for spacing');
+            assert(!!modeBtn, 'Renders single #btn-wt-editor-mode toggle button');
+            assertEqual(modeBtn.textContent, 'Waveform', 'Default mode toggle displays Waveform');
+            assertEqual(modeBtn.getAttribute('aria-pressed'), 'false', 'Waveform mode sets aria-pressed false');
+            modeBtn.onclick();
+            const harmBtn = mockContainer.querySelector('#btn-wt-editor-mode');
+            assertEqual(wtApp.wavetableUI.editorMode, 'harmonics', 'Clicking toggle switches editorMode to harmonics');
+            assertEqual(harmBtn.textContent, 'Harmonics', 'Harmonics mode toggle displays Harmonics');
+            assertEqual(harmBtn.getAttribute('aria-pressed'), 'true', 'Harmonics mode sets aria-pressed true');
+            assertEqual(mockContainer.querySelector('.wt-mode-group').children.length, 3, 'Harmonics mode groups toggle with Mag and Phase');
+            harmBtn.onclick();
+            assertEqual(wtApp.wavetableUI.editorMode, 'draw', 'Clicking toggle again switches back to draw');
+            assertEqual(mockContainer.querySelector('#btn-wt-editor-mode').textContent, 'Waveform', 'Toggling back displays Waveform');
+
             // Open Import WAV native dialog and verify Import to Library button
             const mockImportDlg = document.createElement('dialog');
             mockImportDlg.id = 'wt-import-dialog';

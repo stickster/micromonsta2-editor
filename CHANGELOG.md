@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Prompt for confirmation before overwriting an existing library wavetable.
 
 ### Changed
+- **Wavetables:** Combine Waveform and Harmonics buttons into one spaced mode toggle.
 - **Docs:** Remove boldface lead-in labels from Guide list items.
 - **Docs:** Show direct Yes/No comparison for Hardware System settings.
 - **Docs:** Use `Combi` casing consistently in comparison table.

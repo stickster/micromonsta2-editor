@@ -974,17 +974,23 @@ class WavetableUI {
         // Slice mode toggle + morph/copy controls
         const modeBar = document.createElement('div');
         modeBar.className = 'wt-mode-bar';
-        const btnDraw = document.createElement('button');
-        btnDraw.type = 'button';
-        btnDraw.className = 'btn btn-sm' + (this.editorMode === 'draw' ? ' active' : '');
-        btnDraw.textContent = 'Waveform Draw';
-        btnDraw.onclick = () => { this.editorMode = 'draw'; this.render(); };
+        const modeGroup = document.createElement('div');
+        modeGroup.className = 'wt-mode-group';
 
-        const btnHarm = document.createElement('button');
-        btnHarm.type = 'button';
-        btnHarm.className = 'btn btn-sm' + (this.editorMode === 'harmonics' ? ' active' : '');
-        btnHarm.textContent = '64 Harmonics';
-        btnHarm.onclick = () => { this.editorMode = 'harmonics'; this.render(); };
+        const isHarmonics = this.editorMode === 'harmonics';
+        const btnModeToggle = document.createElement('button');
+        btnModeToggle.type = 'button';
+        btnModeToggle.id = 'btn-wt-editor-mode';
+        btnModeToggle.className = 'btn btn-sm wt-mode-toggle active';
+        btnModeToggle.textContent = isHarmonics ? 'Harmonics' : 'Waveform';
+        btnModeToggle.title = isHarmonics
+            ? 'Switch to Waveform draw mode'
+            : 'Switch to 64 Harmonics draw mode';
+        btnModeToggle.setAttribute('aria-pressed', isHarmonics ? 'true' : 'false');
+        btnModeToggle.onclick = () => {
+            this.editorMode = isHarmonics ? 'draw' : 'harmonics';
+            this.render();
+        };
 
         const btnMorphLin = document.createElement('button');
         btnMorphLin.type = 'button';
@@ -1045,9 +1051,8 @@ class WavetableUI {
         btnKf.textContent = this._getKeyframeToggleLabel(wt);
         btnKf.onclick = () => this.toggleKeyframe();
 
-        modeBar.appendChild(btnDraw);
-        modeBar.appendChild(btnHarm);
-        if (this.editorMode === 'harmonics') {
+        modeGroup.appendChild(btnModeToggle);
+        if (isHarmonics) {
             const btnMag = document.createElement('button');
             btnMag.type = 'button';
             btnMag.className = 'btn btn-sm' + (this.harmonicView === 'mag' ? ' active' : '');
@@ -1058,9 +1063,10 @@ class WavetableUI {
             btnPh.className = 'btn btn-sm' + (this.harmonicView === 'phase' ? ' active' : '');
             btnPh.textContent = 'Phase';
             btnPh.onclick = () => { this.harmonicView = 'phase'; this.render(); };
-            modeBar.appendChild(btnMag);
-            modeBar.appendChild(btnPh);
+            modeGroup.appendChild(btnMag);
+            modeGroup.appendChild(btnPh);
         }
+        modeBar.appendChild(modeGroup);
         modeBar.appendChild(btnKf);
         modeBar.appendChild(btnCopySlice);
         modeBar.appendChild(btnPasteSlice);
