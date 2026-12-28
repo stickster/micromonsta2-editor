@@ -680,4 +680,141 @@ MM2TestRunner.register('Undo/Redo & Compare Buffer', async ({ assert, assertEqua
         }
     });
 
+    await runSection('\n--- [72] Separate Wavetable Undo/Redo History Tests ---', async () => {
+        if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+            assert(globalThis.INDEX_HTML.includes('class="settings-undo-row"'), 'Settings renders side-by-side undo row');
+            assert(globalThis.INDEX_HTML.includes('for="settings-undo-levels">Patch Undo</label>'), 'Existing undo label shortened to Patch Undo');
+            assert(globalThis.INDEX_HTML.includes('for="settings-wt-undo-levels">Wavetable Undo</label>'), 'Separate Wavetable Undo label sits beside Patch Undo');
+            assert(globalThis.INDEX_HTML.includes('id="settings-wt-undo-levels"'), 'Settings includes #settings-wt-undo-levels input');
+        }
+
+        const host = document.createElement('div');
+        const btnUndo = document.createElement('button');
+        const btnRedo = document.createElement('button');
+        const wtUndoInput = document.createElement('input');
+        wtUndoInput.id = 'settings-wt-undo-levels';
+        host.appendChild(btnUndo);
+        host.appendChild(btnRedo);
+        document.registerMockElement('btn-prog-undo', btnUndo);
+        document.registerMockElement('btn-prog-redo', btnRedo);
+        document.registerMockElement('settings-wt-undo-levels', wtUndoInput);
+
+        const prevLS = window.localStorage;
+        const store = new Map();
+        window.localStorage = {
+            getItem: (k) => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => { store.set(k, String(v)); },
+            removeItem: (k) => { store.delete(k); }
+        };
+
+        try {
+            const app = new App();
+            app.wavetableUI.render = () => {};
+            app.switchView('editor');
+
+            // 1. Editor edit only populates Editor history
+            app.onParameterChanged('OSC1_SHAPE', 55, { isFinal: true });
+            assertEqual(app.undoStack.length, 1, 'Editor edit adds to undoStack');
+            assertEqual(app.wtUndoStack.length, 0, 'Editor edit does not add to wtUndoStack');
+            assertEqual(btnUndo.disabled, false, 'Undo button enabled in Editor view');
+            assert(btnUndo.title.includes(PARAM_MAP.get('OSC1_SHAPE').label), 'Editor tooltip shows parameter label');
+
+            // 2. Switching to Wavetables reflects empty wavetable history
+            app.switchView('wavetables');
+            assertEqual(btnUndo.disabled, true, 'Undo button disabled in Wavetables view when wtUndoStack is empty');
+            assertEqual(btnUndo.title, 'Undo change (Ctrl+Z)', 'Wavetables view resets undo tooltip when empty');
+
+            // 3. Wavetable edits populate wtUndoStack only
+            const wt = app.wavetableUI._ensureWorkingTable();
+            const initKf0 = !!wt.keyframeMask[0];
+            app.wavetableUI.activeSlice = 0;
+            app.wavetableUI.toggleKeyframe();
+            assertEqual(app.wtUndoStack.length, 1, 'toggleKeyframe records 1 wavetable undo step');
+            assertEqual(app.undoStack.length, 1, 'Wavetable edit does not touch Editor undoStack');
+            assertEqual(btnUndo.disabled, false, 'Undo button enabled after wavetable edit');
+            assert(btnUndo.title.includes('Keyframe 1'), 'Undo tooltip shows wavetable action label');
+
+            app.wavetableUI._applyTransform((s) => WavetableEngine.normalizeSlice(s), 'Normalize');
+            app.wavetableUI._applyTransform((s) => WavetableEngine.invertSlice(s), 'Invert');
+            assertEqual(app.wtUndoStack.length, 3, 'Multiple wavetable transforms recorded');
+
+            // 4. Undo/Redo inside Wavetables view only affects wavetable history
+            app.undo();
+            assertEqual(app.wtUndoStack.length, 2, 'app.undo() in wavetables pops wtUndoStack');
+            assertEqual(app.wtRedoStack.length, 1, 'app.undo() in wavetables pushes wtRedoStack');
+            assertEqual(app.undoStack.length, 1, 'Editor undoStack untouched by wavetable undo');
+            assert(btnRedo.title.includes('Invert'), 'Redo tooltip shows undone wavetable transform');
+
+            app.redo();
+            assertEqual(app.wtUndoStack.length, 3, 'app.redo() in wavetables restores Invert');
+            assertEqual(app.wtRedoStack.length, 0, 'wtRedoStack cleared after redo');
+
+            // 5. Click-and-hold popover shows wavetable history & supports multi-step jump
+            app._bindClickAndHold(btnUndo, {
+                onClick: () => app.undo(),
+                onHold: () => app._showHistoryMenu(false, btnUndo),
+                holdMs: 15
+            });
+            btnUndo.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 5, clientY: 5 });
+            await new Promise(r => setTimeout(r, 30));
+            const menu = app._historyMenuEl;
+            assert(menu !== null, 'Hold opens Wavetable Undo popover');
+            assertEqual(menu.querySelector('.history-popover-header').textContent, 'Wavetable Undo (3)', 'Popover header indicates Wavetable Undo');
+            const items = menu.querySelectorAll('.history-popover-item');
+            assertEqual(items.length, 3, 'Popover lists all 3 wavetable undo entries');
+            assertEqual(items[0].textContent, 'Invert', 'Most recent wavetable action listed first');
+            assertEqual(items[1].textContent, 'Normalize', 'Second wavetable action listed second');
+            // Jump back 3 steps to undo all wavetable edits
+            items[2].onclick({});
+            assertEqual(app.wtUndoStack.length, 0, 'Multi-step jump undoes all 3 wavetable edits');
+            assertEqual(!!app.wavetableUI.currentTable.keyframeMask[0], initKf0, 'Keyframe restored to original state');
+            assertEqual(app.undoStack.length, 1, 'Editor undoStack still intact after wavetable multi-undo');
+
+            // 6. Switching view closes open history popover & restores Editor history UI
+            btnUndo.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 5, clientY: 5 });
+            app.switchView('editor');
+            assertEqual(app._historyMenuEl, null, 'Switching view closes any open history popover');
+            assertEqual(btnUndo.disabled, false, 'Editor Undo button reflects existing Editor undoStack');
+            assert(btnUndo.title.includes(PARAM_MAP.get('OSC1_SHAPE').label), 'Editor tooltip restored on switch back');
+
+            // 7. Separate undo level persistence and trimming
+            app.setUndoLevels(5);
+            app.setWtUndoLevels(2);
+            assertEqual(store.get('mm2_undo_levels'), '5', 'Patch Undo level persists to mm2_undo_levels');
+            assertEqual(store.get('mm2_wt_undo_levels'), '2', 'Wavetable Undo level persists to mm2_wt_undo_levels');
+            app.switchView('wavetables');
+            app.wavetableUI._applyTransform((s) => WavetableEngine.normalizeSlice(s), 'Normalize');
+            app.wavetableUI._applyTransform((s) => WavetableEngine.invertSlice(s), 'Invert');
+            app.wavetableUI._applyTransform((s) => WavetableEngine.reverseSlice(s), 'Reverse');
+            assertEqual(app.wtUndoStack.length, 2, 'wtUndoStack trimmed to maxWtHistory (2)');
+            assertEqual(app.wtUndoStack[0].label, 'Invert', 'Oldest wavetable step dropped first');
+            assertEqual(app.maxHistory, 5, 'Patch Undo level remains independent');
+            app.setWtUndoLevels(999);
+            assertEqual(app.maxWtHistory, 100, 'Wavetable Undo level clamps max to 100');
+            app.setWtUndoLevels(0);
+            assertEqual(app.maxWtHistory, 1, 'Wavetable Undo level clamps min to 1');
+            assertEqual(app.wtUndoStack.length, 1, 'Lowering maxWtHistory trims existing wtUndoStack');
+
+            // 8. Canvas draw stroke records 1 atomic undo step on release
+            app.setWtUndoLevels(20);
+            app.wtUndoStack = [];
+            const canvas = document.createElement('canvas');
+            canvas.width = 560;
+            canvas.height = 140;
+            canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 140 });
+            app.wavetableUI.editorMode = 'draw';
+            app.wavetableUI._wireSliceCanvasInteraction(canvas, app.wavetableUI.currentTable, () => {});
+            canvas.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 50, clientY: 20 });
+            canvas.dispatchEvent({ type: 'pointermove', clientX: 200, clientY: 110 });
+            canvas.dispatchEvent({ type: 'pointerup' });
+            assertEqual(app.wtUndoStack.length, 1, 'Draw stroke batches into 1 atomic wavetable undo step');
+            assertEqual(app.wtUndoStack[0].label, 'Draw Slice 1', 'Draw stroke undo step labeled Draw Slice 1');
+        } finally {
+            window.localStorage = prevLS;
+            document.registerMockElement('btn-prog-undo', null);
+            document.registerMockElement('btn-prog-redo', null);
+            document.registerMockElement('settings-wt-undo-levels', null);
+        }
+    });
+
 });

@@ -83,16 +83,52 @@ class WavetableUI {
         return wt.keyframeMask[this.activeSlice] ? 'Unmark Keyframe' : 'Mark Keyframe';
     }
 
+    _snapshotState() {
+        const wt = this.currentTable;
+        if (!wt) return null;
+        return {
+            table: wt.clone(),
+            activeSlice: this.activeSlice,
+            selectAll: !!this.selectAll,
+            previewShape: this.previewShape
+        };
+    }
+
+    _recordUndo(prevSnapshot, label) {
+        if (!prevSnapshot || !this.app || !this.app.historyManager || typeof this.app.historyManager.recordWavetableUndo !== 'function') {
+            return;
+        }
+        const nextSnapshot = this._snapshotState();
+        if (!nextSnapshot) return;
+        this.app.historyManager.recordWavetableUndo(prevSnapshot, nextSnapshot, label);
+    }
+
+    applyHistorySnapshot(snapshot) {
+        if (!snapshot || !snapshot.table) return;
+        this.currentTable = snapshot.table.clone();
+        this.activeSlice = Math.max(0, Math.min(MM2_WT_SLICES - 1, snapshot.activeSlice || 0));
+        this.selectAll = !!snapshot.selectAll;
+        this.previewShape = Math.max(0, Math.min(127, snapshot.previewShape || 0));
+        this._syncAuditioner();
+        this.render();
+    }
+
     toggleKeyframe() {
         const wt = this._ensureWorkingTable();
+        const prevSnap = this._snapshotState();
+        let label;
         if (this.selectAll) {
             const nextState = !wt.keyframeMask.every(Boolean);
             for (let s = 0; s < MM2_WT_SLICES; s++) {
                 wt.keyframeMask[s] = nextState;
             }
+            label = nextState ? 'Mark All Keyframes' : 'Unmark All Keyframes';
         } else {
-            wt.keyframeMask[this.activeSlice] = !wt.keyframeMask[this.activeSlice];
+            const nextState = !wt.keyframeMask[this.activeSlice];
+            wt.keyframeMask[this.activeSlice] = nextState;
+            label = nextState ? `Mark Keyframe ${this.activeSlice + 1}` : `Unmark Keyframe ${this.activeSlice + 1}`;
         }
+        this._recordUndo(prevSnap, label);
         this.render();
     }
 
@@ -113,8 +149,9 @@ class WavetableUI {
         return this._startAudition(this._ensureWorkingTable());
     }
 
-    _applyTransform(fn) {
+    _applyTransform(fn, label = 'Transform') {
         const wt = this._ensureWorkingTable();
+        const prevSnap = this._snapshotState();
         if (this.selectAll) {
             for (let s = 0; s < MM2_WT_SLICES; s++) {
                 wt.setSlice(s, fn(wt.getSlice(s)), { markKeyframe: false });
@@ -122,6 +159,7 @@ class WavetableUI {
         } else {
             wt.setSlice(this.activeSlice, fn(wt.getSlice(this.activeSlice)), { markKeyframe: true });
         }
+        this._recordUndo(prevSnap, this.selectAll ? `${label} (All)` : label);
         this._syncAuditioner();
         this.render();
     }
@@ -180,13 +218,13 @@ class WavetableUI {
         if (lower === 'n') {
             if (e.repeat) return true;
             if (e.preventDefault) e.preventDefault();
-            this._applyTransform((s) => WavetableEngine.normalizeSlice(s));
+            this._applyTransform((s) => WavetableEngine.normalizeSlice(s), 'Normalize');
             return true;
         }
         if (lower === 'd') {
             if (e.repeat) return true;
             if (e.preventDefault) e.preventDefault();
-            this._applyTransform((s) => WavetableEngine.removeDcOffset(s));
+            this._applyTransform((s) => WavetableEngine.removeDcOffset(s), 'DC Remove');
             return true;
         }
         return false;
@@ -216,7 +254,9 @@ class WavetableUI {
 
     loadWavetable(wt) {
         if (!wt) return;
+        const prevSnap = this._snapshotState();
         this.currentTable = wt.clone();
+        this._recordUndo(prevSnap, `Load "${wt.name}"`);
         this._syncAuditioner();
         this.render();
     }
@@ -363,9 +403,11 @@ class WavetableUI {
                         sampleRate: this._importState.decoded.sampleRate
                     });
                     this.library.addWavetable(wt);
+                    const prevSnap = this._snapshotState();
                     this.currentTable = wt.clone();
                     this.activeSlice = 0;
                     this.previewShape = 0;
+                    this._recordUndo(prevSnap, `Import "${wt.name}"`);
                     this._importState.open = false;
                     this._importState.decoded = null;
                     if (typeof dlg.close === 'function') dlg.close('import');
@@ -574,6 +616,9 @@ class WavetableUI {
         let lastIdx = null;
         let lastVal = null;
         let releaseCleanup = null;
+        let strokeBeforeSnap = null;
+        let strokeChanged = false;
+        let strokeLabel = '';
 
         const applyPointer = (e) => {
             const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
@@ -592,6 +637,7 @@ class WavetableUI {
                 }
                 const res = WavetableEngine.synthesizeFromHarmonics(mags, phases, { normalize: true });
                 wt.setSlice(this.activeSlice, res, { markKeyframe: true });
+                strokeChanged = true;
                 onUpdate();
                 return;
             }
@@ -613,6 +659,7 @@ class WavetableUI {
             lastIdx = idx;
             lastVal = val;
             wt.setSlice(this.activeSlice, slice, { markKeyframe: true });
+            strokeChanged = true;
             onUpdate();
         };
 
@@ -621,6 +668,11 @@ class WavetableUI {
             drawing = true;
             lastIdx = null;
             lastVal = null;
+            strokeBeforeSnap = this._snapshotState();
+            strokeChanged = false;
+            strokeLabel = this.editorMode === 'harmonics'
+                ? (this.harmonicView === 'mag' ? 'Edit Harmonics (Mag)' : 'Edit Harmonics (Phase)')
+                : `Draw Slice ${this.activeSlice + 1}`;
             if (typeof canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
             }
@@ -631,6 +683,11 @@ class WavetableUI {
                 drawing = false;
                 lastIdx = null;
                 lastVal = null;
+                if (strokeChanged && strokeBeforeSnap) {
+                    this._recordUndo(strokeBeforeSnap, strokeLabel);
+                }
+                strokeBeforeSnap = null;
+                strokeChanged = false;
                 this.stopAudition();
             });
         });
@@ -661,8 +718,19 @@ class WavetableUI {
         nameInput.maxLength = MM2_WT_NAME_MAX;
         nameInput.value = wt.name;
         nameInput.title = 'Wavetable Name (up to 11 printable ASCII characters)';
+        let nameBeforeSnap = null;
+        nameInput.onfocus = () => {
+            nameBeforeSnap = this._snapshotState();
+        };
         nameInput.oninput = () => {
+            if (!nameBeforeSnap) nameBeforeSnap = this._snapshotState();
             wt.name = sanitizeWavetableName(nameInput.value) || 'Untitled';
+        };
+        nameInput.onchange = () => {
+            if (nameBeforeSnap && nameBeforeSnap.table.name !== wt.name) {
+                this._recordUndo(nameBeforeSnap, 'Rename Wavetable');
+            }
+            nameBeforeSnap = null;
         };
         nameWrap.appendChild(nameInput);
         head.appendChild(nameWrap);
@@ -717,10 +785,12 @@ class WavetableUI {
         btnNew.className = 'btn btn-sm btn-subtle';
         btnNew.textContent = 'New';
         btnNew.onclick = () => {
+            const prevSnap = this._snapshotState();
             this.currentTable = WavetableEngine.createBlankWavetable('New Table', 'basic-morph');
             this.activeSlice = 0;
             this.selectAll = false;
             this.previewShape = 0;
+            this._recordUndo(prevSnap, 'New Wavetable');
             this._syncAuditioner();
             this.render();
         };
@@ -887,7 +957,9 @@ class WavetableUI {
         btnMorphLin.className = 'btn btn-sm btn-subtle';
         btnMorphLin.textContent = 'Morph Linear';
         btnMorphLin.onclick = () => {
+            const prevSnap = this._snapshotState();
             WavetableEngine.morphAllKeyframes(wt, 'linear');
+            this._recordUndo(prevSnap, 'Morph Linear');
             this._syncAuditioner();
             this.render();
         };
@@ -897,7 +969,9 @@ class WavetableUI {
         btnMorphSpec.className = 'btn btn-sm btn-subtle';
         btnMorphSpec.textContent = 'Morph Spectral';
         btnMorphSpec.onclick = () => {
+            const prevSnap = this._snapshotState();
             WavetableEngine.morphAllKeyframes(wt, 'spectral');
+            this._recordUndo(prevSnap, 'Morph Spectral');
             this._syncAuditioner();
             this.render();
         };
@@ -927,7 +1001,9 @@ class WavetableUI {
         btnPasteSlice.disabled = !this.sliceClipboard;
         btnPasteSlice.onclick = () => {
             if (!this.sliceClipboard) return;
+            const prevSnap = this._snapshotState();
             wt.setSlice(this.activeSlice, this.sliceClipboard, { markKeyframe: true });
+            this._recordUndo(prevSnap, `Paste Slice ${this.activeSlice + 1}`);
             this._syncAuditioner();
             this.render();
         };
@@ -1002,7 +1078,9 @@ class WavetableUI {
             b.className = 'btn btn-sm btn-subtle';
             b.textContent = label;
             b.onclick = () => {
+                const prevSnap = this._snapshotState();
                 wt.setSlice(this.activeSlice, WavetableEngine.generateWave(type, 0.5), { markKeyframe: true });
+                this._recordUndo(prevSnap, `Generate ${label}`);
                 this._syncAuditioner();
                 this.render();
             };
@@ -1032,7 +1110,7 @@ class WavetableUI {
             b.type = 'button';
             b.className = 'btn btn-sm btn-subtle wt-transform-btn';
             b.textContent = label;
-            b.onclick = () => this._applyTransform(fn);
+            b.onclick = () => this._applyTransform(fn, label);
             dspRow.appendChild(b);
         }
         body.appendChild(dspRow);

@@ -1344,6 +1344,7 @@ class App {
         if (this.currentView === 'wavetables' && viewName !== 'wavetables' && this.wavetableUI) {
             this.wavetableUI.stopAudition();
         }
+        this._closeHistoryMenu();
         this.currentView = viewName;
         if (this.auditionKeyboard && typeof this.auditionKeyboard.setQwertyEnabled === 'function') {
             this.auditionKeyboard.setQwertyEnabled(viewName !== 'wavetables' && !this._shortcutsDialogOpen);
@@ -1362,6 +1363,7 @@ class App {
         } else if (viewName === 'wavetables' && this.wavetableUI) {
             this.wavetableUI.render();
         }
+        this.updateUndoRedoUI();
     }
 
     refreshOscWavetableLabels() {
@@ -1619,6 +1621,12 @@ class App {
     set redoStack(val) { this.historyManager.redoStack = val; }
     get maxHistory() { return this.historyManager.maxHistory; }
     set maxHistory(val) { this.historyManager.maxHistory = val; }
+    get wtUndoStack() { return this.historyManager.wtUndoStack; }
+    set wtUndoStack(val) { this.historyManager.wtUndoStack = val; }
+    get wtRedoStack() { return this.historyManager.wtRedoStack; }
+    set wtRedoStack(val) { this.historyManager.wtRedoStack = val; }
+    get maxWtHistory() { return this.historyManager.maxWtHistory; }
+    set maxWtHistory(val) { this.historyManager.maxWtHistory = val; }
     get _activeUndoGroup() { return this.historyManager._activeUndoGroup; }
     set _activeUndoGroup(val) { this.historyManager._activeUndoGroup = val; }
     get originalSnapshotA() { return this.historyManager.originalSnapshotA; }
@@ -1635,6 +1643,7 @@ class App {
     set _historyMenuCleanup(val) { this.historyManager._historyMenuCleanup = val; }
 
     setUndoLevels(levels) { return this.historyManager.setUndoLevels(levels); }
+    setWtUndoLevels(levels) { return this.historyManager.setWtUndoLevels(levels); }
     beginUndoGroup(label = '') { return this.historyManager.beginUndoGroup(label); }
     endUndoGroup() { return this.historyManager.endUndoGroup(); }
 
@@ -1726,6 +1735,8 @@ class App {
 
     undo() { return this.historyManager.undo(); }
     redo() { return this.historyManager.redo(); }
+    undoWavetable() { return this.historyManager.undoWavetable(); }
+    redoWavetable() { return this.historyManager.redoWavetable(); }
     _getHistoryActionLabel(action) { return this.historyManager._getHistoryActionLabel(action); }
     _applyHistoryStep(isRedo) { return this.historyManager._applyHistoryStep(isRedo); }
     _recordBankUndo(bankIndex, prevPrograms, newPrograms, label) { return this.historyManager._recordBankUndo(bankIndex, prevPrograms, newPrograms, label); }
@@ -3918,6 +3929,18 @@ class App {
                 const val = parseInt(undoInput.value, 10);
                 if (!isNaN(val) && val >= 1 && val <= 100) {
                     this.setUndoLevels(val);
+                }
+            };
+        }
+
+        const wtUndoInput = document.getElementById('settings-wt-undo-levels');
+        if (wtUndoInput) {
+            wtUndoInput.value = this.maxWtHistory;
+            wtUndoInput.onchange = () => this.setWtUndoLevels(wtUndoInput.value);
+            wtUndoInput.oninput = () => {
+                const val = parseInt(wtUndoInput.value, 10);
+                if (!isNaN(val) && val >= 1 && val <= 100) {
+                    this.setWtUndoLevels(val);
                 }
             };
         }

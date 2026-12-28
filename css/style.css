@@ -3243,6 +3243,16 @@ footer.audition-footer {
     gap: 12px;
 }
 
+.settings-undo-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.settings-undo-row .settings-control {
+    width: 72px;
+}
+
 .license-decl {
     color: var(--text-secondary);
     text-decoration: underline;

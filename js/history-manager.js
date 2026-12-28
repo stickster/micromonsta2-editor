@@ -9,6 +9,9 @@ class HistoryManager {
         this.undoStack = [];
         this.redoStack = [];
         this.maxHistory = this._loadSavedUndoLevels();
+        this.wtUndoStack = [];
+        this.wtRedoStack = [];
+        this.maxWtHistory = this._loadSavedWtUndoLevels();
         this._activeUndoGroup = null;
         this.originalSnapshotA = app.timbreA.clone();
         this.originalSnapshotB = app.timbreB.clone();
@@ -19,7 +22,15 @@ class HistoryManager {
     }
 
     _loadSavedUndoLevels() {
-        const storedUndo = this.app._readStorage('mm2_undo_levels');
+        return this._loadUndoLevelsFromKey('mm2_undo_levels');
+    }
+
+    _loadSavedWtUndoLevels() {
+        return this._loadUndoLevelsFromKey('mm2_wt_undo_levels');
+    }
+
+    _loadUndoLevelsFromKey(storageKey) {
+        const storedUndo = this.app._readStorage(storageKey);
         if (storedUndo !== null) {
             const parsed = parseInt(storedUndo, 10);
             if (!isNaN(parsed) && parsed >= 1 && parsed <= 100) {
@@ -29,12 +40,31 @@ class HistoryManager {
         return 20;
     }
 
+    _isWavetableContext() {
+        return !!(this.app && this.app.currentView === 'wavetables');
+    }
+
     _pushUndoAction(action) {
         this.undoStack.push(action);
         if (this.undoStack.length > this.maxHistory) {
             this.undoStack.shift();
         }
         this.redoStack = [];
+        this.updateUndoRedoUI();
+    }
+
+    recordWavetableUndo(prevSnapshot, nextSnapshot, label = 'Wavetable Change') {
+        if (!prevSnapshot || !nextSnapshot) return;
+        this.wtUndoStack.push({
+            type: 'wt-snapshot',
+            prevSnapshot,
+            nextSnapshot,
+            label
+        });
+        if (this.wtUndoStack.length > this.maxWtHistory) {
+            this.wtUndoStack.shift();
+        }
+        this.wtRedoStack = [];
         this.updateUndoRedoUI();
     }
 
@@ -51,6 +81,22 @@ class HistoryManager {
         const input = typeof document !== 'undefined' ? document.getElementById('settings-undo-levels') : null;
         if (input && typeof document !== 'undefined' && document.activeElement !== input) {
             input.value = this.maxHistory;
+        }
+    }
+
+    setWtUndoLevels(levels) {
+        let parsed = parseInt(levels, 10);
+        if (isNaN(parsed)) parsed = 20;
+        parsed = Math.min(100, Math.max(1, parsed));
+        this.maxWtHistory = parsed;
+        if (this.wtUndoStack.length > this.maxWtHistory) {
+            this.wtUndoStack.splice(0, this.wtUndoStack.length - this.maxWtHistory);
+        }
+        this.app._writeStorage('mm2_wt_undo_levels', this.maxWtHistory.toString());
+        this.updateUndoRedoUI();
+        const input = typeof document !== 'undefined' ? document.getElementById('settings-wt-undo-levels') : null;
+        if (input && typeof document !== 'undefined' && document.activeElement !== input) {
+            input.value = this.maxWtHistory;
         }
     }
 
@@ -103,17 +149,52 @@ class HistoryManager {
     }
 
     undo() {
+        if (this._isWavetableContext()) {
+            this.undoWavetable();
+            return;
+        }
         this._applyHistoryStep(false);
     }
 
     redo() {
+        if (this._isWavetableContext()) {
+            this.redoWavetable();
+            return;
+        }
         this._applyHistoryStep(true);
+    }
+
+    undoWavetable() {
+        this._applyWavetableHistoryStep(false);
+    }
+
+    redoWavetable() {
+        this._applyWavetableHistoryStep(true);
+    }
+
+    _applyWavetableHistoryStep(isRedo) {
+        const sourceStack = isRedo ? this.wtRedoStack : this.wtUndoStack;
+        const targetStack = isRedo ? this.wtUndoStack : this.wtRedoStack;
+        if (sourceStack.length === 0) return;
+
+        const action = sourceStack.pop();
+        targetStack.push(action);
+
+        const prefix = isRedo ? 'Redo' : 'Undo';
+        const actionLabel = this._getHistoryActionLabel(action);
+        const snapshot = isRedo ? action.nextSnapshot : action.prevSnapshot;
+        if (this.app.wavetableUI && typeof this.app.wavetableUI.applyHistorySnapshot === 'function') {
+            this.app.wavetableUI.applyHistorySnapshot(snapshot);
+        }
+        this.updateUndoRedoUI();
+        this.app.showNotification(`${prefix}: ${actionLabel}`, 'info');
     }
 
     _getHistoryActionLabel(action) {
         if (!action) return '';
         if (action.type === 'part-snapshot') return action.label || 'Part Change';
         if (action.type === 'bank-snapshot') return action.label || 'Bank Change';
+        if (action.type === 'wt-snapshot') return action.label || 'Wavetable Change';
         return action.label || (typeof PARAM_MAP !== 'undefined' && PARAM_MAP.get(action.key)?.label) || action.key || 'Change';
     }
 
@@ -258,7 +339,10 @@ class HistoryManager {
 
     _showHistoryMenu(isRedo, anchorBtn) {
         if (typeof document === 'undefined') return;
-        const stack = isRedo ? this.redoStack : this.undoStack;
+        const isWt = this._isWavetableContext();
+        const stack = isWt
+            ? (isRedo ? this.wtRedoStack : this.wtUndoStack)
+            : (isRedo ? this.redoStack : this.undoStack);
         if (!stack || stack.length === 0) return;
 
         this._closeHistoryMenu();
@@ -267,11 +351,15 @@ class HistoryManager {
         const menu = document.createElement('div');
         menu.className = 'history-popover';
         menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', isRedo ? 'Redo history' : 'Undo history');
+        menu.setAttribute('aria-label', isWt
+            ? (isRedo ? 'Wavetable redo history' : 'Wavetable undo history')
+            : (isRedo ? 'Redo history' : 'Undo history'));
 
         const header = document.createElement('div');
         header.className = 'history-popover-header';
-        header.textContent = isRedo ? `Redo (${count})` : `Undo (${count})`;
+        header.textContent = isWt
+            ? (isRedo ? `Wavetable Redo (${count})` : `Wavetable Undo (${count})`)
+            : (isRedo ? `Redo (${count})` : `Undo (${count})`);
         menu.appendChild(header);
 
         for (let i = 0; i < count; i++) {
@@ -288,8 +376,13 @@ class HistoryManager {
                 if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 this._closeHistoryMenu();
                 for (let s = 0; s < steps; s++) {
-                    if (isRedo) this.redo();
-                    else this.undo();
+                    if (isWt) {
+                        if (isRedo) this.redoWavetable();
+                        else this.undoWavetable();
+                    } else {
+                        if (isRedo) this.redo();
+                        else this.undo();
+                    }
                 }
             };
             menu.appendChild(item);
@@ -322,19 +415,22 @@ class HistoryManager {
         if (typeof document === 'undefined') return;
         const btnUndo = document.getElementById('btn-prog-undo');
         const btnRedo = document.getElementById('btn-prog-redo');
+        const isWt = this._isWavetableContext();
+        const uStack = isWt ? this.wtUndoStack : this.undoStack;
+        const rStack = isWt ? this.wtRedoStack : this.redoStack;
         if (btnUndo) {
-            btnUndo.disabled = this.undoStack.length === 0;
-            if (this.undoStack.length > 0) {
-                const label = this._getHistoryActionLabel(this.undoStack[this.undoStack.length - 1]);
+            btnUndo.disabled = uStack.length === 0;
+            if (uStack.length > 0) {
+                const label = this._getHistoryActionLabel(uStack[uStack.length - 1]);
                 btnUndo.title = `Undo: ${label} (Ctrl+Z)`;
             } else {
                 btnUndo.title = 'Undo change (Ctrl+Z)';
             }
         }
         if (btnRedo) {
-            btnRedo.disabled = this.redoStack.length === 0;
-            if (this.redoStack.length > 0) {
-                const label = this._getHistoryActionLabel(this.redoStack[this.redoStack.length - 1]);
+            btnRedo.disabled = rStack.length === 0;
+            if (rStack.length > 0) {
+                const label = this._getHistoryActionLabel(rStack[rStack.length - 1]);
                 btnRedo.title = `Redo: ${label} (Ctrl+Y)`;
             } else {
                 btnRedo.title = 'Redo change (Ctrl+Y)';

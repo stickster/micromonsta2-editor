@@ -421,12 +421,22 @@
                                     of the active key and scale.</span>
                             </div>
 
-                            <div class="setting-item">
-                                <label class="setting-label" for="settings-undo-levels">Levels of Undo</label>
-                                <div class="settings-inline-field">
-                                    <input type="number" id="settings-undo-levels"
-                                        class="control-input settings-control" min="1" max="100" value="20">
-                                    <span class="setting-desc">1 to 100 steps</span>
+                            <div class="settings-undo-row">
+                                <div class="setting-item">
+                                    <label class="setting-label" for="settings-undo-levels">Patch Undo</label>
+                                    <div class="settings-inline-field">
+                                        <input type="number" id="settings-undo-levels"
+                                            class="control-input settings-control" min="1" max="100" value="20">
+                                        <span class="setting-desc">1–100</span>
+                                    </div>
+                                </div>
+                                <div class="setting-item">
+                                    <label class="setting-label" for="settings-wt-undo-levels">Wavetable Undo</label>
+                                    <div class="settings-inline-field">
+                                        <input type="number" id="settings-wt-undo-levels"
+                                            class="control-input settings-control" min="1" max="100" value="20">
+                                        <span class="setting-desc">1–100</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
