@@ -3024,12 +3024,16 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             assert(globalThis.DOCS_CSS.includes('meta[name="color-scheme"][content="dark"]'), 'docs.css reflects explicit dark meta override');
             assert(globalThis.DOCS_CSS.includes('meta[name="color-scheme"][content="light"]'), 'docs.css reflects explicit light meta override');
             assert(globalThis.DOCS_CSS.includes('light-dark('), 'docs.css uses light-dark() design tokens');
+            assert(/\.docs-brand-title\s*\{[^}]*font-size:\s*24px/.test(globalThis.DOCS_CSS), 'docs.css matches app brand title size (24px)');
+            assert(/\.docs-brand-title span\s*\{[^}]*color:\s*var\(--accent-orange\)/.test(globalThis.DOCS_CSS), 'docs.css matches app brand accent color');
+            assert(/\.docs-nav a\s*\{[^}]*font-size:\s*13px/.test(globalThis.DOCS_CSS), 'docs.css matches app nav tab font size (13px)');
         }
         if (typeof globalThis !== 'undefined' && globalThis.DOCS_PAGES) {
             for (const [pageName, html] of Object.entries(globalThis.DOCS_PAGES)) {
                 assert(html.includes('<meta name="color-scheme" content="light dark">'), `${pageName} declares color-scheme light dark meta`);
                 assert(html.includes("localStorage.getItem('mm2_color_scheme')"), `${pageName} reads mm2_color_scheme preference`);
                 assert(html.includes("addEventListener('storage'"), `${pageName} listens for cross-tab storage theme changes`);
+                assert(html.includes('class="docs-brand-logo" src="favicon.svg"'), `${pageName} includes app brand logo in header`);
             }
         }
 

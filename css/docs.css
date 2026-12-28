@@ -71,10 +71,10 @@ summary:focus-visible,
 .docs-header {
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-color);
-    padding: 14px 20px;
+    padding: 12px 20px;
     position: sticky;
     top: 0;
-    z-index: 50;
+    z-index: 100;
 }
 
 .docs-header-inner {
@@ -88,39 +88,58 @@ summary:focus-visible,
 }
 
 .docs-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     text-decoration: none;
     color: var(--text-bright);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    line-height: 1.15;
 }
 
-.docs-brand span {
-    color: var(--accent-cyan);
+.docs-brand:hover {
+    color: var(--text-bright);
 }
 
-.docs-brand small {
+.docs-brand-logo {
     display: block;
-    font-size: 11px;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+}
+
+.docs-brand-title {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    line-height: 1;
+    color: var(--text-bright);
+}
+
+.docs-brand-title span {
+    color: var(--accent-orange);
+}
+
+.docs-brand-subtitle {
+    display: block;
+    font-size: 10px;
     font-weight: 500;
+    letter-spacing: 0.4px;
     color: var(--text-secondary);
-    letter-spacing: 0.3px;
+    margin-top: 2px;
 }
 
 .docs-nav {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
 }
 
 .docs-nav a {
     color: var(--text-secondary);
     text-decoration: none;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    padding: 6px 12px;
+    padding: 6px 14px;
     border-radius: 6px;
     border: 1px solid transparent;
     transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;

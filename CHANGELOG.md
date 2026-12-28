@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wavetables:** Prompt for confirmation before overwriting an existing library wavetable.
 
 ### Changed
+- **Docs:** Match documentation header logo, size, colors, and typography to app.
 - **UI:** Apply theme-aware accent colors to native range sliders and controls.
 - **UI:** Separate light-mode red from orange and unify mute dot red token.
 - **Wavetables:** Move WAV import into a native app dialog.
