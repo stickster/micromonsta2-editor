@@ -2084,7 +2084,7 @@ function createADSRVisualizer(envNumber, program, onChange = null) {
 const FILTER_FREQ_MIN = 20;
 const FILTER_FREQ_MAX = 20000;
 const FILTER_DB_MIN = -48;
-const FILTER_DB_MAX = 24;
+const FILTER_DB_MAX = 48;
 const FILTER_VIEW_W = 200;
 const FILTER_VIEW_H = 84;
 const FILTER_X0 = 6;
@@ -2093,6 +2093,11 @@ const FILTER_Y_TOP = 6;
 const FILTER_Y_BOT = 78;
 const FILTER_FLOOR_EPSILON = 0.5;
 const FILTER_RESO_DRAG_SPAN = 42;
+const FILTER_LP_BASE_Q = Math.SQRT1_2;
+const FILTER_LP1_MAX_DB = 16.0;
+const FILTER_LP2_MAX_DB = 30.0;
+const FILTER_LP3_MAX_DB = 38.0;
+const FILTER_LP4_MAX_DB = 46.0;
 
 const COMPLEX_ONE = [1, 0];
 const cmul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
@@ -2103,25 +2108,34 @@ const cdiv = (p, q) => {
     return [(p[0] * q[0] + p[1] * q[1]) / d, (p[1] * q[0] - p[0] * q[1]) / d];
 };
 const cabs = (p) => Math.hypot(p[0], p[1]);
-const cpow = (p, n) => {
-    let r = COMPLEX_ONE;
-    for (let i = 0; i < n; i++) r = cmul(r, p);
-    return r;
-};
 
 function computeFilterMagnitude(omega, algo, Q, normReso) {
     const s_ = [0, omega];
     const onePlusS = cadd(COMPLEX_ONE, s_);
-    const biquad = cadd(cadd(cmul(s_, s_), [0, omega / Q]), COMPLEX_ONE);
+    const sSquaredPlusOne = cadd(cmul(s_, s_), COMPLEX_ONE);
+    const biquad = cadd(sSquaredPlusOne, [0, omega / Q]);
+    const computeLpOrder = (order, maxDb) => {
+        const p = order / 2;
+        const qMax = Math.pow(10, (maxDb / 20) / p);
+        const q = FILTER_LP_BASE_Q * Math.pow(qMax / FILTER_LP_BASE_Q, normReso);
+        return Math.pow(cabs(cdiv(COMPLEX_ONE, cadd(sSquaredPlusOne, [0, omega / q]))), p);
+    };
 
     switch (algo) {
-        case 0: return cabs(cdiv(COMPLEX_ONE, onePlusS));
-        case 1: return cabs(cdiv(COMPLEX_ONE, biquad));
-        case 2: return cabs(cdiv(COMPLEX_ONE, cadd(cpow(onePlusS, 3), [normReso * 8, 0])));
-        case 3: return cabs(cdiv(COMPLEX_ONE, cadd(cpow(onePlusS, 4), [normReso * 4, 0])));
+        case 0: {
+            const base = cabs(cdiv(COMPLEX_ONE, onePlusS));
+            if (normReso <= 0 || omega <= 0) return base;
+            // Full resonance-compensated 1-pole: exact 0 dB DC, -6 dB/oct slope, mild swell at cutoff
+            const bp = 1 / Math.hypot(1, 11.0 * (omega - 1 / omega));
+            const targetMult = Math.SQRT2 * Math.pow(10, FILTER_LP1_MAX_DB / 20);
+            return base * (1 + (targetMult - 1) * normReso * bp);
+        }
+        case 1: return computeLpOrder(2, FILTER_LP2_MAX_DB);
+        case 2: return computeLpOrder(3, FILTER_LP3_MAX_DB);
+        case 3: return computeLpOrder(4, FILTER_LP4_MAX_DB);
         case 4: return cabs(cdiv(cmul(s_, s_), biquad));
         case 5: return cabs(cdiv([0, omega / Q], biquad));
-        case 6: return cabs(cdiv(cadd(cmul(s_, s_), COMPLEX_ONE), biquad));
+        case 6: return cabs(cdiv(sSquaredPlusOne, biquad));
         default: {
             const ap = cdiv([1, -omega], onePlusS);
             return cabs(cadd(COMPLEX_ONE, cmul(ap, ap))) / 2;
@@ -2235,16 +2249,21 @@ function attachFilterDrag(svg, cutoffPoint, getProg, onChange, updateVisual) {
  * Creates an interactive SVG Filter frequency response curve
  */
 function createFilterCurveVisualizer(program, onChange) {
+    const dbToY = (db) => FILTER_Y_BOT - ((Math.max(FILTER_DB_MIN, Math.min(FILTER_DB_MAX, db)) - FILTER_DB_MIN) / (FILTER_DB_MAX - FILTER_DB_MIN)) * (FILTER_Y_BOT - FILTER_Y_TOP);
+    const gridP24Y = dbToY(24);
+    const grid0Y = dbToY(0);
+    const gridM24Y = dbToY(-24);
     const { container, svg } = createVisualizerBox(
         'filter-visualizer',
-        'Filter Magnitude Response (20 Hz-20 kHz, log; +24 to -48 dB). Drag dot to adjust Cutoff and Resonance',
+        'Filter Magnitude Response (20 Hz-20 kHz, log; +48 to -48 dB). Drag dot to adjust Cutoff and Resonance',
         `0 0 ${FILTER_VIEW_W} ${FILTER_VIEW_H}`
     );
 
     svg.appendChild(createSvgGradient('filter-curve-grad', '0.20', '0.0'));
     svg.appendChild(createVisualizerGrid([
-        [FILTER_X0, 30, FILTER_X1, 30],
-        [FILTER_X0, 54, FILTER_X1, 54],
+        [FILTER_X0, gridP24Y, FILTER_X1, gridP24Y],
+        [FILTER_X0, grid0Y, FILTER_X1, grid0Y],
+        [FILTER_X0, gridM24Y, FILTER_X1, gridM24Y],
         [FILTER_X0, FILTER_Y_BOT, FILTER_X1, FILTER_Y_BOT],
         [53, FILTER_Y_TOP, 53, FILTER_Y_BOT],
         [100, FILTER_Y_TOP, 100, FILTER_Y_BOT],
@@ -2274,21 +2293,31 @@ function createFilterCurveVisualizer(program, onChange) {
         const normReso = reso / 127;
         const Q = 0.5 * Math.pow(40, normReso);
 
-        const dbToY = (db) => FILTER_Y_BOT - ((Math.max(FILTER_DB_MIN, Math.min(FILTER_DB_MAX, db)) - FILTER_DB_MIN) / (FILTER_DB_MAX - FILTER_DB_MIN)) * (FILTER_Y_BOT - FILTER_Y_TOP);
         const hzToX = (hz) => FILTER_X0 + (Math.log(hz / FILTER_FREQ_MIN) / Math.log(FILTER_FREQ_MAX / FILTER_FREQ_MIN)) * (FILTER_X1 - FILTER_X0);
 
-        const N = 120;
+        const N = 240;
         const pts = [];
+        const cutX = hzToX(cutoffHz);
+        const cutDb = 20 * Math.log10(Math.max(1e-6, computeFilterMagnitude(1, algo, Q, normReso)));
+        let cutInserted = false;
         for (let i = 0; i <= N; i++) {
             const x = FILTER_X0 + (i / N) * (FILTER_X1 - FILTER_X0);
+            if (!cutInserted && cutX <= x) {
+                if (x - cutX > 1e-4) {
+                    pts.push({ x: cutX, y: dbToY(cutDb), db: cutDb });
+                }
+                cutInserted = true;
+            }
             const hz = FILTER_FREQ_MIN * Math.pow(FILTER_FREQ_MAX / FILTER_FREQ_MIN, i / N);
             const db = 20 * Math.log10(Math.max(1e-6, computeFilterMagnitude(hz / cutoffHz, algo, Q, normReso)));
             pts.push({ x, y: dbToY(db), db });
         }
+        if (!cutInserted) {
+            pts.push({ x: cutX, y: dbToY(cutDb), db: cutDb });
+        }
 
         const { curvePath, floorPath } = splitPassStopPaths(pts);
-        const cutDb = 20 * Math.log10(Math.max(1e-6, computeFilterMagnitude(1, algo, Q, normReso)));
-        cutoffPoint.setAttribute('cx', hzToX(cutoffHz).toFixed(2));
+        cutoffPoint.setAttribute('cx', cutX.toFixed(2));
         cutoffPoint.setAttribute('cy', dbToY(cutDb).toFixed(2));
 
         const strokePath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(' ');

@@ -1784,6 +1784,62 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [66] Lowpass 1-4 Slope and Resonance Accuracy Tests ---', async () => {
+        const toDb = (w, algo, normReso) => {
+            const q = 0.5 * Math.pow(40, normReso);
+            return 20 * Math.log10(Math.max(1e-6, computeFilterMagnitude(w, algo, q, normReso)));
+        };
+
+        // 1. Asymptotic rolloff slopes at 0 resonance (4x -> 8x = 1 octave) and flat DC passband
+        const expectedSlopes = [6, 12, 18, 24];
+        const expectedZeroResoCut = [-3.01, -3.01, -4.52, -6.02];
+        expectedSlopes.forEach((slope, algo) => {
+            const drop = toDb(4, algo, 0) - toDb(8, algo, 0);
+            assert(Math.abs(drop - slope) < 0.6, `LP${algo + 1} slope approximates ${slope} dB/oct (got ${drop.toFixed(2)} dB)`);
+            const cutDb = toDb(1, algo, 0);
+            assert(Math.abs(cutDb - expectedZeroResoCut[algo]) < 0.1, `LP${algo + 1} cutoff sits at ${expectedZeroResoCut[algo]} dB with 0 resonance (got ${cutDb.toFixed(2)} dB)`);
+            const passPeak = Math.max(...Array.from({ length: 40 }, (_, i) => toDb(0.05 * Math.pow(20, i / 39), algo, 0)));
+            assert(passPeak <= 0.05, `LP${algo + 1} has no unintended passband bump at 0 resonance (got ${passPeak.toFixed(2)} dB)`);
+        });
+
+        // 2. All LP1-4 respond visibly to resonance with progressive peak height and sweep motion
+        const expectedMaxPeaks = [16.0, 30.0, 38.0, 46.0];
+        let prevMove = 0;
+        for (let algo = 0; algo <= 3; algo++) {
+            const dcDb = toDb(0.05, algo, 1);
+            const cut0 = toDb(1, algo, 0);
+            const cutMax = toDb(1, algo, 1);
+            assert(Math.abs(dcDb) < 0.4, `LP${algo + 1} keeps compensated ~0 dB passband at max resonance (got ${dcDb.toFixed(2)} dB)`);
+            assert(cutMax > cut0 + 18, `LP${algo + 1} responds visibly to resonance (delta=${(cutMax - cut0).toFixed(2)} dB)`);
+            assert(Math.abs(cutMax - expectedMaxPeaks[algo]) < 0.15, `LP${algo + 1} peaks near +${expectedMaxPeaks[algo]} dB at max resonance (got ${cutMax.toFixed(2)} dB)`);
+
+            const avgMove = Array.from({ length: 120 }, (_, i) => {
+                const w = 0.05 * Math.pow(60, i / 119);
+                const d0 = Math.max(-48, Math.min(48, toDb(w, algo, 0)));
+                const d1 = Math.max(-48, Math.min(48, toDb(w, algo, 1)));
+                return Math.abs(d1 - d0);
+            }).reduce((a, b) => a + b, 0) / 120;
+            assert(avgMove > prevMove, `LP${algo + 1} resonance sweep motion (${avgMove.toFixed(2)} dB avg) exceeds LP${algo} (${prevMove.toFixed(2)} dB avg)`);
+            prevMove = avgMove;
+        }
+
+        // LP4 peak remains wide enough to clearly read beyond the cutoff dot (not a 2px needle)
+        assert(toDb(0.75, 3, 1) > 12, `LP4 resonant peak retains rich shoulder at 0.75x (got ${toDb(0.75, 3, 1).toFixed(2)} dB)`);
+        assert(toDb(1.25, 3, 1) > 7, `LP4 resonant peak retains clear flank at 1.25x (got ${toDb(1.25, 3, 1).toFixed(2)} dB)`);
+
+        // 3. Rendered curve passes directly through the cutoff dot even at max resonance
+        const lpProg = new MM2Program();
+        lpProg.setValue('FILTER_FREQ', 131);
+        lpProg.setValue('FILTER_RESO', 127);
+        lpProg.setValue('FILTER_ALGO', 3);
+        const viz = createFilterCurveVisualizer(() => lpProg, () => { });
+        const svgEl = viz.children[0];
+        const passPath = svgEl.children.find(c => c.getAttribute('class') === 'filter-stroke');
+        const dot = svgEl.children.find(c => c.getAttribute('class') === 'filter-cutoff-point');
+        const dotCoord = `${dot.getAttribute('cx')} ${dot.getAttribute('cy')}`;
+        assert((passPath.getAttribute('d') || '').includes(dotCoord), `LP4 rendered passband path includes exact cutoff dot coordinate (${dotCoord})`);
+    });
+
     await runSection('\n--- [63] Sequencer Control Cleanups (Note/Mod Sections, A, Copy Targets) ---', async () => {
         const seqCleanProg = new MM2Program();
         const seqCleanEl = createArpSequencer(() => seqCleanProg, () => { });

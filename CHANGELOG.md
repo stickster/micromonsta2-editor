@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **UI:** Fix Lowpass 1-4 filter graph slopes and resonance peaks.
+
 ---
 
 ## [0.12.2] - 2026-12-29
