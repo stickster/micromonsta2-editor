@@ -1269,6 +1269,10 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             );
             const memGridMatch = globalThis.STYLE_CSS.match(/\.el-mem-grid\s*\{([^}]*)\}/);
             assert(memGridMatch && /grid-template-columns:\s*1fr\s*;/.test(memGridMatch[1]), 'Element memory dialog uses single-column slot list');
+            const memHoverMatch = globalThis.STYLE_CSS.match(/\.btn-memory-trigger:hover\s*\{([^}]*)\}/);
+            const memPopMatch = globalThis.STYLE_CSS.match(/\.btn-memory-trigger\.has-memories\s*\{([^}]*)\}/);
+            assert(memHoverMatch && memHoverMatch[1].includes('var(--accent-active)'), 'Clipboard icon hover uses active Part accent color');
+            assert(memPopMatch && memPopMatch[1].includes('var(--accent-active)'), 'Populated clipboard icon uses active Part accent color');
         }
 
         // Build full editor grid and verify every clipboard trigger exists & S1-S8 are gone

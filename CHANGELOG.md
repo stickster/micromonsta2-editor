@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add 12-slot element memories with shared dialog and clipboard icons.
 
 ### Changed
+- **Editor:** Highlight clipboard memory icons using the active Part color.
 - **Editor:** Display element memory slots in a single-column row layout.
 
 ### Fixed

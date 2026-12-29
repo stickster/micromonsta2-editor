@@ -3616,14 +3616,14 @@ footer.audition-footer {
 
 .btn-memory-trigger:hover {
     opacity: 1;
-    color: var(--accent-cyan);
-    border-color: color-mix(in srgb, var(--accent-cyan) 45%, transparent);
-    background: color-mix(in srgb, var(--accent-cyan) 10%, transparent);
+    color: var(--accent-active);
+    border-color: color-mix(in srgb, var(--accent-active) 45%, transparent);
+    background: color-mix(in srgb, var(--accent-active) 10%, transparent);
 }
 
 .btn-memory-trigger.has-memories {
     opacity: 1;
-    color: var(--accent-cyan);
+    color: var(--accent-active);
 }
 
 .sub-panel-header,
