@@ -1025,9 +1025,7 @@ class MemoryManager {
         const partLabel = this.app.activeSlot === 0 ? 'A' : 'B';
         if (titleEl) titleEl.textContent = `${def.label} Memory`;
         if (subtitleEl) {
-            subtitleEl.textContent = def.indexed
-                ? `Target: ${targetLabel} · Part ${partLabel} (shared across all ${def.label.toLowerCase()}s)`
-                : `Target: ${targetLabel} · Part ${partLabel}`;
+            subtitleEl.textContent = `Target: ${targetLabel} · Part ${partLabel}`;
         }
 
         this._renderElementMemorySlots(slotsEl, type, idx);

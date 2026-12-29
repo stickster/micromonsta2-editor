@@ -1431,6 +1431,11 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         document.registerMockElement('element-memory-close-btn', closeBtn);
         document.registerMockElement('element-memory-close-top', closeTopBtn);
 
+        assertEqual(memApp.openElementMemoryDialog('osc', 2), true, 'Opens memory dialog for Osc 2');
+        assertEqual(subtitleEl.textContent, 'Target: Osc 2 · Part A', 'Indexed memory subtitle names only the target element');
+        assert(!subtitleEl.textContent.includes('shared across'), 'Memory subtitle omits confusing shared-across phrasing');
+        memApp.closeElementMemoryDialog();
+
         memApp.timbreA.setValue('FILTER_FREQ', 140);
         memApp.timbreA.setValue('FILTER_RESO', 64);
         assertEqual(memApp.openElementMemoryDialog('flt', 1), true, 'Opens reusable memory dialog for Filter');

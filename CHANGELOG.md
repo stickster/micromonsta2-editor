@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add .mmate JSON memory backup save and load in Editor Preferences.
 - **Editor:** Add 12-slot element memories with shared dialog and clipboard icons.
 
+### Fixed
+- **Editor:** Clarify target subtitle in the element memory dialog.
+
 ### Removed
 - **Editor:** Remove legacy S1-S8 arpeggiator memory strip and tests.
 
