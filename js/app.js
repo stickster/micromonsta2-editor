@@ -100,6 +100,8 @@ function escapeHtml(value) {
 }
 
 class App {
+    static EDITOR_NAV_KEYS = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '`']);
+
     static get VERSION() {
         return typeof APP_VERSION !== 'undefined' ? APP_VERSION : '0.1.0';
     }
@@ -141,6 +143,9 @@ class App {
         // Sound Design Solo & Mute States & Active Tabs
         this.selectedOsc = 1; // Active oscillator tab (1, 2, or 3)
         this.selectedEnv = 1; // Active envelope tab (1, 2, or 3)
+        this.selectedLfo = 1; // Active LFO card for keyboard navigation (1, 2, or 3)
+        this.selectedMatrixSlot = 1; // Active Mod Matrix row for keyboard navigation (1..12)
+        this._lastNavKey = null;
         this._activeDragSection = null;
         this._activeDragMtxField = null;
         this.soloState = { osc1: false, osc2: false, osc3: false, noise: false };
@@ -668,9 +673,125 @@ class App {
                     document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
                 if (hasOpenModal || this._shortcutsDialogOpen) return;
                 this.wavetableUI.handleKeyDown(e);
+            } else if (!e.ctrlKey && !e.metaKey && !e.altKey && this.currentView === 'editor' &&
+                App.EDITOR_NAV_KEYS.has(e.key)) {
+                if (e.repeat || this._shortcutsDialogOpen) return;
+                const hasOpenModal = typeof document !== 'undefined' &&
+                    typeof document.querySelector === 'function' &&
+                    document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+                if (hasOpenModal) return;
+                if (e.preventDefault) e.preventDefault();
+                this.navigateToEditorSection(e.key);
             }
         };
         this._setGlobalShortcutsEnabled(true);
+    }
+
+    _clearEditorNavFocus() {
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        document.querySelectorAll('.editor-grid .is-nav-focused').forEach(el => {
+            if (el && el.classList) el.classList.remove('is-nav-focused');
+        });
+    }
+
+    _findEditorNavCard(navKey) {
+        if (typeof document === 'undefined') return null;
+        const grid = document.getElementById('editor-grid');
+        if (!grid) return null;
+        if (typeof grid.querySelector === 'function') {
+            const match = grid.querySelector(`[data-nav-key="${navKey}"]`);
+            if (match) return match;
+        }
+        const stack = [...(grid.children || [])];
+        while (stack.length > 0) {
+            const el = stack.shift();
+            if (!el) continue;
+            if (typeof el.getAttribute === 'function' && el.getAttribute('data-nav-key') === navKey) {
+                return el;
+            }
+            if (el.children && el.children.length > 0) {
+                stack.push(...el.children);
+            }
+        }
+        return null;
+    }
+
+    _findInCard(card, attr, val) {
+        if (!card) return null;
+        const targetVal = String(val);
+        const stack = [...(card.children || [])];
+        while (stack.length > 0) {
+            const el = stack.shift();
+            if (!el) continue;
+            if (typeof el.getAttribute === 'function' && String(el.getAttribute(attr)) === targetVal) {
+                return el;
+            }
+            if (el.children && el.children.length > 0) {
+                stack.push(...el.children);
+            }
+        }
+        return null;
+    }
+
+    navigateToEditorSection(navKey) {
+        const card = this._findEditorNavCard(navKey);
+        if (!card) return false;
+
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const isInCard = !!(activeEl && activeEl !== card && typeof card.contains === 'function' && card.contains(activeEl));
+        const isCardFocused = activeEl === card || isInCard;
+        const atNeutralFocus = !activeEl ||
+            (typeof document !== 'undefined' && (activeEl === document.body || activeEl === document.documentElement));
+        const shouldCycle = isCardFocused || (this._lastNavKey === navKey && atNeutralFocus);
+
+        this._clearEditorNavFocus();
+        let focusTarget = card;
+
+        if (navKey === '1') {
+            if (shouldCycle) {
+                this.selectedOsc = (this.selectedOsc % 3) + 1;
+                const tabBtn = this._findInCard(card, 'data-osc', this.selectedOsc);
+                if (tabBtn && typeof tabBtn.onclick === 'function') {
+                    tabBtn.onclick();
+                } else if (typeof card.refresh === 'function') {
+                    card.refresh();
+                }
+            }
+        } else if (navKey === '3') {
+            if (shouldCycle) {
+                this.selectedEnv = (this.selectedEnv % 3) + 1;
+                const tabBtn = this._findInCard(card, 'data-env', this.selectedEnv);
+                if (tabBtn && typeof tabBtn.onclick === 'function') {
+                    tabBtn.onclick();
+                } else if (typeof card.refresh === 'function') {
+                    card.refresh();
+                }
+            }
+        } else if (navKey === '4') {
+            if (shouldCycle) {
+                this.selectedLfo = (this.selectedLfo % 3) + 1;
+            }
+            focusTarget = this._findInCard(card, 'data-lfo', this.selectedLfo) || card;
+        } else if (navKey === '8') {
+            if (shouldCycle) {
+                this.selectedMatrixSlot = (this.selectedMatrixSlot % 12) + 1;
+            }
+            focusTarget = this._findInCard(card, 'data-slot', this.selectedMatrixSlot) || card;
+        }
+
+        this._lastNavKey = navKey;
+        if (focusTarget.classList) focusTarget.classList.add('is-nav-focused');
+        if (typeof focusTarget.focus === 'function') {
+            try {
+                focusTarget.focus({ preventScroll: true });
+            } catch (_) {
+                focusTarget.focus();
+            }
+        }
+        if (typeof focusTarget.scrollIntoView === 'function') {
+            focusTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+        return true;
     }
 
     /**
@@ -690,6 +811,17 @@ class App {
             if (btn && typeof btn.blur === 'function') {
                 btn.blur();
             }
+        }, true);
+
+        document.addEventListener('pointerdown', (e) => {
+            const target = e.target;
+            const navCard = target && typeof target.closest === 'function'
+                ? target.closest('[data-nav-key]')
+                : null;
+            this._clearEditorNavFocus();
+            this._lastNavKey = navCard && typeof navCard.getAttribute === 'function'
+                ? navCard.getAttribute('data-nav-key')
+                : null;
         }, true);
 
         document.addEventListener('change', (e) => {

@@ -3247,4 +3247,163 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [67] Keyboard Section Navigation Aids ---', async () => {
+        const prevGetEl67 = document.getElementById;
+        const prevQSA67 = document.querySelectorAll;
+        const prevQS67 = document.querySelector;
+        const prevActive67 = document.activeElement;
+        try {
+            const navGrid = document.createElement('div');
+            navGrid.id = 'editor-grid';
+            const navApp = new App();
+            navApp.currentView = 'editor';
+
+            document.getElementById = (id) => (id === 'editor-grid' ? navGrid : prevGetEl67(id));
+            document.querySelectorAll = (sel) => {
+                if (sel === '.editor-grid .is-nav-focused') {
+                    const out = [];
+                    const walk = (node) => {
+                        if (!node) return;
+                        if (node.classList && node.classList.contains('is-nav-focused')) out.push(node);
+                        if (node.children) node.children.forEach(walk);
+                    };
+                    walk(navGrid);
+                    return out;
+                }
+                return prevQSA67 ? prevQSA67(sel) : [];
+            };
+            document.querySelector = () => null;
+
+            navApp.buildEditorUI();
+            navApp.setupKeyboardShortcuts();
+
+            // Verify all 11 section cards have data-nav-key, tabindex="-1", and a keycap badge
+            const expectedKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '`'];
+            for (const key of expectedKeys) {
+                const card = navApp._findEditorNavCard(key);
+                assert(!!card, `Section card for key "${key}" has data-nav-key`);
+                assertEqual(card.getAttribute('tabindex'), '-1', `Section card for "${key}" is programmatically focusable`);
+                const badge = card.querySelector('.nav-key-badge');
+                assert(!!badge && badge.textContent === key, `Section card for "${key}" renders .nav-key-badge`);
+            }
+
+            // Track focus calls via mock focus()
+            let focusedEl = null;
+            const installFocus = (el) => {
+                if (!el) return;
+                el.focus = () => {
+                    focusedEl = el;
+                    document.activeElement = el;
+                };
+                if (el.children) el.children.forEach(installFocus);
+            };
+            installFocus(navGrid);
+
+            const dispatchKey = (key, extra = {}) => {
+                const ev = {
+                    key,
+                    ctrlKey: false,
+                    metaKey: false,
+                    altKey: false,
+                    shiftKey: false,
+                    repeat: false,
+                    preventDefaultCalled: false,
+                    preventDefault() { this.preventDefaultCalled = true; },
+                    ...extra
+                };
+                navApp._onGlobalShortcutKeyDown(ev);
+                return ev;
+            };
+
+            // 1: first press jumps to Oscillators without cycling; subsequent presses cycle 1 -> 2 -> 3 -> 1
+            assertEqual(navApp.selectedOsc, 1, 'Starts on Osc 1');
+            dispatchKey('1');
+            assertEqual(navApp.selectedOsc, 1, 'First "1" press stays on Osc 1');
+            assert(focusedEl === navApp._findEditorNavCard('1'), '"1" focuses Oscillators card');
+            assert(focusedEl.classList.contains('is-nav-focused'), 'Oscillators card gets .is-nav-focused');
+            dispatchKey('1');
+            assertEqual(navApp.selectedOsc, 2, 'Second "1" press cycles to Osc 2');
+            dispatchKey('1');
+            assertEqual(navApp.selectedOsc, 3, 'Third "1" press cycles to Osc 3');
+            dispatchKey('1');
+            assertEqual(navApp.selectedOsc, 1, 'Fourth "1" press wraps to Osc 1');
+
+            // 2: jumps to Filter
+            dispatchKey('2');
+            assert(focusedEl === navApp._findEditorNavCard('2'), '"2" focuses Filter card');
+
+            // 3: first press jumps to Envelopes without cycling; repeat presses cycle 1 -> 2 -> 3 -> 1
+            assertEqual(navApp.selectedEnv, 1, 'Starts on Env 1');
+            dispatchKey('3');
+            assertEqual(navApp.selectedEnv, 1, 'First "3" press stays on Env 1');
+            assert(focusedEl === navApp._findEditorNavCard('3'), '"3" focuses Envelopes card');
+            dispatchKey('3');
+            assertEqual(navApp.selectedEnv, 2, 'Second "3" press cycles to Env 2');
+            dispatchKey('3');
+            assertEqual(navApp.selectedEnv, 3, 'Third "3" press cycles to Env 3');
+            dispatchKey('3');
+            assertEqual(navApp.selectedEnv, 1, 'Fourth "3" press wraps to Env 1');
+
+            // 4: first press focuses LFO 1; repeat presses cycle LFO 1 -> 2 -> 3 -> 1
+            dispatchKey('4');
+            assertEqual(navApp.selectedLfo, 1, 'First "4" press focuses LFO 1');
+            assertEqual(focusedEl.getAttribute('data-lfo'), '1', 'Focused element is LFO 1 sub-card');
+            dispatchKey('4');
+            assertEqual(navApp.selectedLfo, 2, 'Second "4" press cycles to LFO 2');
+            assertEqual(focusedEl.getAttribute('data-lfo'), '2', 'Focused element is LFO 2 sub-card');
+            dispatchKey('4');
+            assertEqual(navApp.selectedLfo, 3, 'Third "4" press cycles to LFO 3');
+            dispatchKey('4');
+            assertEqual(navApp.selectedLfo, 1, 'Fourth "4" press wraps to LFO 1');
+
+            // 5, 6, 7, 9, 0, ` focus their respective cards
+            for (const key of ['5', '6', '7', '9', '0', '`']) {
+                dispatchKey(key);
+                assert(focusedEl === navApp._findEditorNavCard(key), `"${key}" focuses its section card`);
+                assert(focusedEl.classList.contains('is-nav-focused'), `"${key}" card gets .is-nav-focused`);
+            }
+
+            // 8: first press focuses Mod Matrix slot 1; repeat presses cycle 1..12 -> 1
+            dispatchKey('8');
+            assertEqual(navApp.selectedMatrixSlot, 1, 'First "8" press focuses Matrix slot 1');
+            assertEqual(focusedEl.getAttribute('data-slot'), '1', 'Focused element is Matrix row 1');
+            for (let slot = 2; slot <= 12; slot++) {
+                dispatchKey('8');
+                assertEqual(navApp.selectedMatrixSlot, slot, `"8" cycles to Matrix slot ${slot}`);
+                assertEqual(focusedEl.getAttribute('data-slot'), String(slot), `Focused element is Matrix row ${slot}`);
+            }
+            dispatchKey('8');
+            assertEqual(navApp.selectedMatrixSlot, 1, 'Thirteenth "8" press wraps to Matrix slot 1');
+
+            // Guards: ignored outside Editor view, with modifiers, or inside INPUT
+            navApp.currentView = 'librarian';
+            const prevFocus = focusedEl;
+            dispatchKey('2');
+            assert(focusedEl === prevFocus, 'Navigation keys ignored in Librarian view');
+            navApp.currentView = 'editor';
+
+            dispatchKey('2', { ctrlKey: true });
+            assert(focusedEl === prevFocus, 'Navigation keys ignored with Ctrl modifier');
+
+            document.activeElement = { tagName: 'INPUT' };
+            dispatchKey('2');
+            assert(focusedEl === prevFocus, 'Navigation keys ignored while typing in INPUT');
+
+            // Check index.html shortcuts dialog & CSS styling
+            if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
+                assert(globalThis.INDEX_HTML.includes('Section Navigation'), 'Shortcuts dialog documents Section Navigation');
+                assert(globalThis.INDEX_HTML.includes('<kbd class="shortcut-kbd">`</kbd>'), 'Shortcuts dialog lists backtick for Arp/Seq');
+            }
+            if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+                assert(globalThis.STYLE_CSS.includes('.nav-key-badge'), 'style.css defines .nav-key-badge');
+                assert(globalThis.STYLE_CSS.includes('.is-nav-focused'), 'style.css defines .is-nav-focused highlight');
+            }
+        } finally {
+            document.getElementById = prevGetEl67;
+            document.querySelectorAll = prevQSA67;
+            document.querySelector = prevQS67;
+            document.activeElement = prevActive67;
+        }
+    });
+
 });

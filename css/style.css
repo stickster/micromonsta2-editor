@@ -1547,6 +1547,55 @@ main.app-main:has(#view-editor.active) {
     gap: 6px;
 }
 
+.shortcuts-nav-group {
+    margin-top: 12px;
+}
+
+.shortcuts-nav-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 16px;
+}
+
+.nav-key-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 16px;
+    padding: 0 4px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-muted);
+    background: var(--surface-kbd);
+    border: 1px solid var(--border-kbd);
+    border-radius: 3px;
+    box-shadow: 0 1px 0 var(--border-color);
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.synth-card[data-nav-key]:focus,
+.lfo-sub-card:focus,
+.matrix-slot-row:focus {
+    outline: none;
+}
+
+.synth-card.is-nav-focused,
+.lfo-sub-card.is-nav-focused,
+.matrix-slot-row.is-nav-focused {
+    outline: 2px solid var(--accent-active);
+    outline-offset: -1px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-active) 22%, transparent);
+}
+
+.lfo-sub-card.is-nav-focused,
+.matrix-slot-row.is-nav-focused {
+    border-color: var(--accent-active);
+}
+
 .shortcuts-row {
     display: flex;
     align-items: center;

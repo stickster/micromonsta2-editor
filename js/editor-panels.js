@@ -44,6 +44,26 @@ class EditorPanelBuilder {
         return null;
     }
 
+    _attachNavKey(card, navKey) {
+        if (!card || !navKey) return card;
+        card.setAttribute('data-nav-key', navKey);
+        card.setAttribute('tabindex', '-1');
+        const titleGroup = card.querySelector ? card.querySelector('.card-title-group') : null;
+        if (titleGroup && typeof document !== 'undefined') {
+            const badge = document.createElement('kbd');
+            badge.className = 'nav-key-badge';
+            badge.textContent = navKey;
+            badge.setAttribute('aria-hidden', 'true');
+            badge.title = `Press ${navKey} to jump to this section`;
+            if (typeof titleGroup.insertBefore === 'function' && titleGroup.children && titleGroup.children.length > 0) {
+                titleGroup.insertBefore(badge, titleGroup.children[0]);
+            } else {
+                titleGroup.appendChild(badge);
+            }
+        }
+        return card;
+    }
+
     _makeSection(title, className = '', { customHeader = false, memoryType = null, memoryIndex = null, memoryLabel = '' } = {}) {
         const card = document.createElement('div');
         card.className = `synth-card ${className}`;
@@ -677,6 +697,7 @@ class EditorPanelBuilder {
             const subLfo = document.createElement('div');
             subLfo.className = 'lfo-sub-card';
             subLfo.setAttribute('data-lfo', l);
+            subLfo.setAttribute('tabindex', '-1');
 
             const subHeader = document.createElement('div');
             subHeader.className = 'lfo-sub-header';
@@ -845,6 +866,7 @@ class EditorPanelBuilder {
             const slotRow = document.createElement('div');
             slotRow.className = 'matrix-slot-row';
             slotRow.setAttribute('data-slot', m);
+            slotRow.setAttribute('tabindex', '-1');
 
             let actions = null;
             const updateSlotActiveState = () => {
@@ -1065,8 +1087,10 @@ class EditorPanelBuilder {
     _buildEffectsAndChordColumn(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
         const fxChordCol = document.createElement('div');
         fxChordCol.className = 'fx-chord-column';
-        fxChordCol.appendChild(this._buildEffectsCard(timbre, onChange));
-        fxChordCol.appendChild(this._buildChordCard(timbre, onChange, makeSection));
+        const fxCard = this._attachNavKey(this._buildEffectsCard(timbre, onChange), '9');
+        const chordCard = this._attachNavKey(this._buildChordCard(timbre, onChange, makeSection), '0');
+        fxChordCol.appendChild(fxCard);
+        fxChordCol.appendChild(chordCard);
         return fxChordCol;
     }
 
@@ -1138,31 +1162,31 @@ class EditorPanelBuilder {
 
         // Row 1: Oscillators, Filter, Envelopes
         const row1 = makeRow('rack-row-1');
-        row1.appendChild(this.createOscillatorPanel(timbre, onChange));
-        row1.appendChild(this._buildFilterCard(timbre, onChange));
-        row1.appendChild(this.createEnvelopePanel(timbre, onChange));
+        row1.appendChild(this._attachNavKey(this.createOscillatorPanel(timbre, onChange), '1'));
+        row1.appendChild(this._attachNavKey(this._buildFilterCard(timbre, onChange), '2'));
+        row1.appendChild(this._attachNavKey(this.createEnvelopePanel(timbre, onChange), '3'));
         grid.appendChild(row1);
 
         // Row 2: LFOs, Voice Performance, Math Operators
         const row2 = makeRow('rack-row-2');
-        row2.appendChild(this._buildLfoGroupCard(timbre, onChange));
-        row2.appendChild(this._buildVoiceCard(timbre, onChange, makeSection));
-        row2.appendChild(this._buildMathCard(timbre, onChange, makeSection));
+        row2.appendChild(this._attachNavKey(this._buildLfoGroupCard(timbre, onChange), '4'));
+        row2.appendChild(this._attachNavKey(this._buildVoiceCard(timbre, onChange, makeSection), '5'));
+        row2.appendChild(this._attachNavKey(this._buildMathCard(timbre, onChange, makeSection), '6'));
         grid.appendChild(row2);
 
         // Row 3: Knobs + Modulation Matrix | Effects & Chorder
         const row3 = makeRow('rack-row-3');
         const modRightCol = document.createElement('div');
         modRightCol.className = 'mod-right-column';
-        modRightCol.appendChild(this._buildKnobsAssignCard(timbre, onChange, makeSection));
-        modRightCol.appendChild(this._buildMatrixCard(timbre, onChange));
+        modRightCol.appendChild(this._attachNavKey(this._buildKnobsAssignCard(timbre, onChange, makeSection), '7'));
+        modRightCol.appendChild(this._attachNavKey(this._buildMatrixCard(timbre, onChange), '8'));
         row3.appendChild(modRightCol);
         row3.appendChild(this._buildEffectsAndChordColumn(timbre, onChange, makeSection));
         grid.appendChild(row3);
 
         // Row 4: Arpeggiator Engine
         const row4 = makeRow('rack-row-4');
-        row4.appendChild(this._buildArpCard(timbre, onChange));
+        row4.appendChild(this._attachNavKey(this._buildArpCard(timbre, onChange), '`'));
         grid.appendChild(row4);
 
         this.app.wireModSourceToDestinationDropTargets(grid, timbre, onChange);
