@@ -1,24 +1,362 @@
 /**
- * Memory Manager for Patch Memories (M1-M4) and Arpeggiator/Sequencer Memories (S1-S8).
- * Handles localStorage persistence, UI state updates, confirmation dialogs, and drag-and-drop wiring.
+ * Memory Manager for Patch Memories (M1-M4) and 12-slot Element Memories.
+ * Handles localStorage persistence, the reusable element memory dialog,
+ * confirmation prompts, and drag-and-drop wiring for patch memories.
  */
 class MemoryManager {
     constructor(app) {
         this.app = app;
         this.memories = [null, null, null, null];
         this._activeMemoryDrag = null;
-        this.arpMemories = new Array(8).fill(null);
-        this._activeArpMemoryDrag = null;
+        this.elementMemories = MemoryManager.createEmptyElementMemories();
+        this._elementDialogState = null;
     }
 
-    static get ARP_MEMORY_KEYS() {
-        return [
-            'ARP_OFF_ON', 'ARP_LATCH', 'ARP_TYPE', 'ARP_SPEED',
-            'ARP_OCTAVE', 'ARP_GATE', 'ARP_PTN_LENGTH',
-            'ARP_STEPSEQ_DEST', 'ARP_STEPSEQ_POLARITY',
-            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP${String(i + 1).padStart(2, '0')}`),
-            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP_MOD${String(i + 1).padStart(2, '0')}`)
+    static get ELEMENT_SLOT_COUNT() {
+        return 12;
+    }
+
+    static get ELEMENT_STORAGE_KEY() {
+        return 'mm2_element_memories';
+    }
+
+    static get ELEMENT_MEMORY_DEFS() {
+        if (MemoryManager._elementMemoryDefsCache) {
+            return MemoryManager._elementMemoryDefsCache;
+        }
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const seqStepKeys = [
+            'ARP_PTN_LENGTH',
+            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP${pad2(i + 1)}`),
+            ...Array.from({ length: 16 }, (_, i) => `ARP_PTN_STEP_MOD${pad2(i + 1)}`)
         ];
+        const arpAllKeys = [
+            'ARP_OFF_ON', 'ARP_LATCH', 'ARP_TYPE', 'ARP_SPEED',
+            'ARP_OCTAVE', 'ARP_GATE', 'ARP_STEPSEQ_DEST', 'ARP_STEPSEQ_POLARITY',
+            ...seqStepKeys
+        ];
+        const flatKeys = (keys) => Object.fromEntries(keys.map((k) => [k, k]));
+        const oscAllKeys = [
+            ...[1, 2, 3].flatMap((i) => [
+                `OSC${i}_ALGO`, `OSC${i}_SHAPE`, `OSC${i}_TUNE`, `OSC${i}_FINETUNE`, `MIX_OSC${i}`
+            ]),
+            'MIX_NOISE', 'OSC_PHASE_RESET'
+        ];
+        const envAllKeys = [
+            ...[1, 2, 3].flatMap((i) => [
+                `ENV${i}_ATK`, `ENV${i}_DCY`, `ENV${i}_SUS`, `ENV${i}_REL`, `ENV${i}_RESET`
+            ]),
+            'ENV1_VCA_VEL_SENS', 'ENV2_FLT_VEL_SENS'
+        ];
+        const lfoAllKeys = [1, 2, 3].flatMap((i) => [
+            `LFO${i}_WAVE`, `LFO${i}_MODE`, `LFO${i}_SPEED`
+        ]);
+        const mtxAllKeys = Array.from({ length: 12 }, (_, i) => i + 1).flatMap((i) => [
+            `MTX${i}_SRC`, `MTX${i}_DST`, `MTX${i}_AMT`
+        ]);
+
+        MemoryManager._elementMemoryDefsCache = {
+            osc: {
+                label: 'Oscillator',
+                noun: 'Osc',
+                indexed: true,
+                count: 3,
+                roles: ['algo', 'shape', 'tune', 'finetune', 'mix'],
+                getParams: (idx) => ({
+                    algo: `OSC${idx}_ALGO`,
+                    shape: `OSC${idx}_SHAPE`,
+                    tune: `OSC${idx}_TUNE`,
+                    finetune: `OSC${idx}_FINETUNE`,
+                    mix: `MIX_OSC${idx}`
+                })
+            },
+            osc_group: {
+                label: 'Oscillators',
+                noun: 'Oscillators',
+                indexed: false,
+                getParams: () => flatKeys(oscAllKeys)
+            },
+            flt: {
+                label: 'Filter',
+                noun: 'Filter',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'FILTER_ALGO', 'FILTER_CHARACTER', 'FILTER_FREQ', 'FILTER_RESO',
+                    'FILTER_TRACKING', 'FILTER_ENV2', 'FILTER_FM', 'DRIVE_VOICE'
+                ])
+            },
+            env: {
+                label: 'Envelope',
+                noun: 'Env',
+                indexed: true,
+                count: 3,
+                roles: ['atk', 'dcy', 'sus', 'rel', 'reset', 'vel'],
+                getParams: (idx) => {
+                    const p = {
+                        atk: `ENV${idx}_ATK`,
+                        dcy: `ENV${idx}_DCY`,
+                        sus: `ENV${idx}_SUS`,
+                        rel: `ENV${idx}_REL`,
+                        reset: `ENV${idx}_RESET`
+                    };
+                    if (idx === 1) p.vel = 'ENV1_VCA_VEL_SENS';
+                    if (idx === 2) p.vel = 'ENV2_FLT_VEL_SENS';
+                    return p;
+                }
+            },
+            env_group: {
+                label: 'Envelopes',
+                noun: 'Envelopes',
+                indexed: false,
+                getParams: () => flatKeys(envAllKeys)
+            },
+            lfo: {
+                label: 'LFO',
+                noun: 'LFO',
+                indexed: true,
+                count: 3,
+                roles: ['wave', 'mode', 'speed'],
+                getParams: (idx) => ({
+                    wave: `LFO${idx}_WAVE`,
+                    mode: `LFO${idx}_MODE`,
+                    speed: `LFO${idx}_SPEED`
+                })
+            },
+            lfo_group: {
+                label: 'LFOs',
+                noun: 'LFOs',
+                indexed: false,
+                getParams: () => flatKeys(lfoAllKeys)
+            },
+            voice: {
+                label: 'Voice',
+                noun: 'Voice',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'VCE_MODE', 'VCE_UNISON', 'VCE_DETUNE', 'VCE_DETUNE_OSC',
+                    'VCE_GLIDE', 'VCE_PBRANGE_DOWN', 'VCE_PBRANGE_UP'
+                ])
+            },
+            lag: {
+                label: 'Lag Generator',
+                noun: 'Lag Generator',
+                indexed: false,
+                getParams: () => flatKeys(['LAG_SRC1', 'LAG_AMT1'])
+            },
+            mult: {
+                label: 'Mult',
+                noun: 'Mult',
+                indexed: true,
+                count: 2,
+                roles: ['a', 'b'],
+                getParams: (idx) => ({
+                    a: `MULT_A${idx}`,
+                    b: `MULT_B${idx}`
+                })
+            },
+            math_group: {
+                label: 'Math Operators',
+                noun: 'Math Operators',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'LAG_SRC1', 'LAG_AMT1', 'MULT_A1', 'MULT_B1', 'MULT_A2', 'MULT_B2'
+                ])
+            },
+            knobs: {
+                label: 'Knobs',
+                noun: 'Knobs',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'LAY_POT1_ASSIGN', 'LAY_POT2_ASSIGN', 'LAY_POT3_ASSIGN',
+                    'LAY_ENC1_ASSIGN', 'LAY_ENC2_ASSIGN', 'LAY_ENC3_ASSIGN', 'LAY_ENC4_ASSIGN'
+                ])
+            },
+            mtx: {
+                label: 'Mod Matrix Slot',
+                noun: 'Matrix Slot',
+                indexed: true,
+                count: 12,
+                roles: ['src', 'dst', 'amt'],
+                getParams: (idx) => ({
+                    src: `MTX${idx}_SRC`,
+                    dst: `MTX${idx}_DST`,
+                    amt: `MTX${idx}_AMT`
+                })
+            },
+            mtx_group: {
+                label: 'Modulation Matrix',
+                noun: 'Modulation Matrix',
+                indexed: false,
+                getParams: () => flatKeys(mtxAllKeys)
+            },
+            delay: {
+                label: 'Delay',
+                noun: 'Delay',
+                indexed: false,
+                getParams: () => flatKeys(['DLY_TYPE', 'DLY_PARAM1', 'DLY_PARAM2', 'DLY_PARAM3'])
+            },
+            reverb: {
+                label: 'Reverb',
+                noun: 'Reverb',
+                indexed: false,
+                getParams: () => flatKeys(['REV_PARAM1', 'REV_PARAM2', 'REV_PARAM3'])
+            },
+            chord: {
+                label: 'Chord / Scale Engine',
+                noun: 'Chord / Scale Engine',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'KBD_MIDI_INPUT', 'KBD_CHORD_EXPAND', 'KBD_KEY', 'KBD_SCALE', 'KBD_OCTAVE',
+                    ...Array.from({ length: 7 }, (_, i) => `CHORD_TYPE${i + 1}`)
+                ])
+            },
+            sequencer: {
+                label: 'Sequencer',
+                noun: 'Sequencer',
+                indexed: false,
+                getParams: () => flatKeys(seqStepKeys)
+            },
+            arp_group: {
+                label: 'Arp / Sequencer',
+                noun: 'Arp / Sequencer',
+                indexed: false,
+                getParams: () => flatKeys(arpAllKeys)
+            }
+        };
+        return MemoryManager._elementMemoryDefsCache;
+    }
+
+    static createEmptyElementMemories() {
+        const map = {};
+        const count = MemoryManager.ELEMENT_SLOT_COUNT;
+        for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+            map[type] = new Array(count).fill(null);
+        }
+        return map;
+    }
+
+    static _lookupValueText(paramKey, val) {
+        if (val === undefined || val === null) return '';
+        const pDef = typeof PARAM_MAP !== 'undefined' ? PARAM_MAP.get(paramKey) : null;
+        if (!pDef) return String(val);
+        if (Array.isArray(pDef.values)) {
+            return pDef.values[val] !== undefined ? String(pDef.values[val]) : String(val);
+        }
+        if (pDef.displayOffset) return String(val + pDef.displayOffset);
+        if (pDef.offset && pDef.offset > 0) {
+            const n = val - pDef.offset;
+            return n > 0 ? `+${n}` : String(n);
+        }
+        return String(val);
+    }
+
+    static sanitizeElementSlot(type, rawEntry) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def || !rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) return null;
+        const sourceData = (rawEntry.data && typeof rawEntry.data === 'object' && !Array.isArray(rawEntry.data))
+            ? rawEntry.data
+            : rawEntry;
+        const allowedKeys = def.indexed ? def.roles : Object.keys(def.getParams(1));
+        const cleanData = {};
+        let hasValid = false;
+        for (const k of allowedKeys) {
+            const v = sourceData[k];
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                cleanData[k] = v;
+                hasValid = true;
+            }
+        }
+        if (!hasValid) return null;
+        const name = typeof rawEntry.name === 'string' ? rawEntry.name.trim().slice(0, 32) : '';
+        const savedAt = (typeof rawEntry.savedAt === 'number' && Number.isFinite(rawEntry.savedAt))
+            ? rawEntry.savedAt
+            : null;
+        const entry = { data: cleanData };
+        if (name) entry.name = name;
+        if (savedAt !== null) entry.savedAt = savedAt;
+        return entry;
+    }
+
+    static summarizeElementSlot(type, entry) {
+        if (!entry || !entry.data) return 'Empty slot';
+        const d = entry.data;
+        const valText = (key, val) => MemoryManager._lookupValueText(key, val);
+        switch (type) {
+            case 'osc': {
+                const algo = valText('OSC2_ALGO', d.algo);
+                const mix = d.mix !== undefined ? `Mix ${d.mix}` : '';
+                return [algo, mix].filter(Boolean).join(' · ');
+            }
+            case 'osc_group': {
+                const active = [1, 2, 3].filter((i) => (d[`MIX_OSC${i}`] || 0) > 0).length;
+                const noise = (d.MIX_NOISE || 0) > 0 ? ' + Noise' : '';
+                return `${active} osc active${noise}`;
+            }
+            case 'flt': {
+                const algo = valText('FILTER_ALGO', d.algo ?? d.FILTER_ALGO);
+                const parts = [algo];
+                if (d.FILTER_FREQ !== undefined) parts.push(`Cut ${d.FILTER_FREQ}`);
+                if (d.FILTER_RESO !== undefined) parts.push(`Res ${d.FILTER_RESO}`);
+                return parts.filter(Boolean).join(' · ');
+            }
+            case 'env':
+                return `A${d.atk ?? 0} D${d.dcy ?? 0} S${d.sus ?? 0} R${d.rel ?? 0}`;
+            case 'env_group':
+                return `E1 A${d.ENV1_ATK ?? 0}/R${d.ENV1_REL ?? 0} · E2 A${d.ENV2_ATK ?? 0}/R${d.ENV2_REL ?? 0}`;
+            case 'lfo':
+                return [valText('LFO1_WAVE', d.wave), valText('LFO1_MODE', d.mode), valText('LFO1_SPEED', d.speed)].filter(Boolean).join(' · ');
+            case 'lfo_group':
+                return [1, 2, 3].map((i) => `L${i}:${valText(`LFO${i}_WAVE`, d[`LFO${i}_WAVE`])}`).join(' · ');
+            case 'voice':
+                return [valText('VCE_MODE', d.VCE_MODE), `Uni ${valText('VCE_UNISON', d.VCE_UNISON)}`, `Glide ${d.VCE_GLIDE ?? 0}`].join(' · ');
+            case 'lag':
+                return `${valText('LAG_SRC1', d.LAG_SRC1)} · Time ${d.LAG_AMT1 ?? 0}`;
+            case 'mult':
+                return `${valText('MULT_A1', d.a)} × ${valText('MULT_B1', d.b)}`;
+            case 'math_group':
+                return `Lag ${valText('LAG_SRC1', d.LAG_SRC1)} · M1 ${valText('MULT_A1', d.MULT_A1)}×${valText('MULT_B1', d.MULT_B1)}`;
+            case 'knobs': {
+                const assigned = Object.values(d).filter((v) => v > 0).length;
+                return `${assigned} custom assignment${assigned === 1 ? '' : 's'}`;
+            }
+            case 'mtx':
+                return `${valText('MTX1_SRC', d.src)} → ${valText('MTX1_DST', d.dst)} (${valText('MTX1_AMT', d.amt)})`;
+            case 'mtx_group': {
+                let active = 0;
+                for (let i = 1; i <= 12; i++) {
+                    if ((d[`MTX${i}_SRC`] || 0) > 0 && (d[`MTX${i}_DST`] || 0) > 0 && (d[`MTX${i}_AMT`] ?? 128) !== 128) {
+                        active++;
+                    }
+                }
+                return `${active} active modulation slot${active === 1 ? '' : 's'}`;
+            }
+            case 'delay':
+                return `${valText('DLY_TYPE', d.DLY_TYPE)} · ${valText('DLY_PARAM1', d.DLY_PARAM1)} · Snd ${d.DLY_PARAM3 ?? 0}`;
+            case 'reverb':
+                return `Dec ${d.REV_PARAM1 ?? 0} · Mod ${d.REV_PARAM2 ?? 0} · Snd ${d.REV_PARAM3 ?? 0}`;
+            case 'chord': {
+                const key = valText('KBD_KEY', d.KBD_KEY);
+                const scale = valText('KBD_SCALE', d.KBD_SCALE);
+                const mode = d.KBD_CHORD_EXPAND ? 'Expanded' : 'Single';
+                return [key, scale, mode].filter(Boolean).join(' · ');
+            }
+            case 'sequencer': {
+                const len = (d.ARP_PTN_LENGTH ?? 15) + 1;
+                let active = 0;
+                for (let i = 1; i <= len; i++) {
+                    const key = `ARP_PTN_STEP${String(i).padStart(2, '0')}`;
+                    if ((d[key] ?? 0) !== 1) active++;
+                }
+                return `${len} step${len === 1 ? '' : 's'} · ${active} active`;
+            }
+            case 'arp_group': {
+                const on = d.ARP_OFF_ON ? 'On' : 'Off';
+                const len = (d.ARP_PTN_LENGTH ?? 15) + 1;
+                return [on, valText('ARP_TYPE', d.ARP_TYPE), valText('ARP_SPEED', d.ARP_SPEED), `${len} stp`].filter(Boolean).join(' · ');
+            }
+            default:
+                return `${Object.keys(d).length} params`;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -27,6 +365,14 @@ class MemoryManager {
 
     _confirmAction(title, description, confirmLabel, confirmClass) {
         return this.app._confirmDialog({ title, description, confirmLabel, confirmClass });
+    }
+
+    _clampTargetIndex(type, targetIndex) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def || !def.indexed) return 1;
+        const parsed = parseInt(targetIndex, 10);
+        if (!Number.isFinite(parsed)) return 1;
+        return Math.max(1, Math.min(def.count, parsed));
     }
 
     _wireClearDropButton(clearBtn, { onClick, getDrag, setDrag, dragKind, count, getSlots, clearTip, onClearSlot, clearHover }) {
@@ -336,263 +682,420 @@ class MemoryManager {
     }
 
     // -------------------------------------------------------------------------
-    // Arp/Sequencer Memories (S1-S8)
+    // Element Memories (19 element types × 12 slots)
     // -------------------------------------------------------------------------
 
-    loadArpMemories() {
-        const raw = this.app._readStorage('mm2_arp_memories');
+    loadElementMemories() {
+        this.elementMemories = MemoryManager.createEmptyElementMemories();
+        const raw = this.app._readStorage(MemoryManager.ELEMENT_STORAGE_KEY);
         if (!raw) return;
         try {
             const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return;
-            for (let i = 0; i < 8; i++) {
-                const entry = parsed[i];
-                if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-                    const clean = {};
-                    let hasValid = false;
-                    for (const key of MemoryManager.ARP_MEMORY_KEYS) {
-                        if (typeof entry[key] === 'number' && Number.isFinite(entry[key])) {
-                            clean[key] = entry[key];
-                            hasValid = true;
-                        }
-                    }
-                    if (hasValid) {
-                        this.arpMemories[i] = clean;
-                    }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+            const slotCount = MemoryManager.ELEMENT_SLOT_COUNT;
+            for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+                const list = parsed[type];
+                if (!Array.isArray(list)) continue;
+                for (let i = 0; i < slotCount; i++) {
+                    this.elementMemories[type][i] = MemoryManager.sanitizeElementSlot(type, list[i]);
                 }
             }
         } catch (e) { }
     }
 
-    saveArpMemories() {
-        this.app._writeStorage('mm2_arp_memories', JSON.stringify(this.arpMemories));
+    saveElementMemories() {
+        this.app._writeStorage(MemoryManager.ELEMENT_STORAGE_KEY, JSON.stringify(this.elementMemories));
     }
 
-    updateArpMemoryUI(memButtons = null, clearBtn = null) {
-        if (typeof document === 'undefined' && !memButtons) return;
-        for (let i = 0; i < 8; i++) {
-            const btn = (memButtons && memButtons[i]) || (typeof document !== 'undefined' ? document.getElementById(`btn-arp-mem-${i}`) : null);
-            if (!btn) continue;
-            const mem = this.arpMemories[i];
-            btn.classList.toggle('populated', !!mem);
-            btn.title = mem
-                ? `Arp Memory S${i + 1} (click to load, drag to copy or clear)`
-                : `Arp Memory S${i + 1} (Empty: drag Arpeggiator / Sequencer title or S1-S8 here)`;
-        }
-        const btnClear = clearBtn || (typeof document !== 'undefined' ? document.getElementById('btn-arp-mem-clear') : null);
-        if (btnClear) {
-            btnClear.disabled = !this.arpMemories.some(Boolean);
-        }
+    getElementSlots(type) {
+        return this.elementMemories[type] || null;
     }
 
-    clearArpMemories() {
-        const hadMemories = this.arpMemories.some(Boolean);
-        this.arpMemories = new Array(8).fill(null);
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        if (hadMemories) {
-            this.app.showNotification('Cleared all arp memories (S1-S8)', 'info');
-        }
+    getPopulatedCount(type) {
+        const slots = this.elementMemories[type];
+        return Array.isArray(slots) ? slots.filter(Boolean).length : 0;
     }
 
-    clearArpMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
-        this.arpMemories[memIdx] = null;
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.app.showNotification(`Cleared Arp Memory S${memIdx + 1}`, 'info');
+    getElementLabel(type, targetIndex = 1) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def) return type;
+        if (def.indexed) {
+            return `${def.noun} ${this._clampTargetIndex(type, targetIndex)}`;
+        }
+        return def.label;
+    }
+
+    captureElementData(type, targetIndex = 1, sourceTimbre = this.app.activeTimbre) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def || !sourceTimbre) return null;
+        const idx = this._clampTargetIndex(type, targetIndex);
+        const paramMap = def.getParams(idx);
+        const data = {};
+        for (const [role, paramKey] of Object.entries(paramMap)) {
+            data[role] = sourceTimbre.getValue(paramKey);
+        }
+        return data;
+    }
+
+    storeElementMemory(type, slotIdx, targetIndex = 1, opts = {}) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT) return false;
+        const sourceTimbre = opts.sourceTimbre || this.app.activeTimbre;
+        const data = this.captureElementData(type, targetIndex, sourceTimbre);
+        if (!data) return false;
+
+        const existing = slots[slotIdx];
+        const rawName = opts.name !== undefined ? opts.name : (existing && existing.name ? existing.name : '');
+        const name = typeof rawName === 'string' ? rawName.trim().slice(0, 32) : '';
+        const entry = { data, savedAt: Date.now() };
+        if (name) entry.name = name;
+        slots[slotIdx] = entry;
+
+        this.saveElementMemories();
+        this.updateElementMemoryIndicators();
+        const label = this.getElementLabel(type, targetIndex);
+        this.app.showNotification(`Saved ${label} to Slot ${slotIdx + 1}`, 'success');
         return true;
     }
 
-    async confirmClearArpMemory(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) return false;
+    async confirmStoreElementMemory(type, slotIdx, targetIndex = 1, opts = {}) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT) return false;
+        const existing = slots[slotIdx];
+        if (existing) {
+            const label = this.getElementLabel(type, targetIndex);
+            const slotLabel = existing.name ? `"${existing.name}"` : `Slot ${slotIdx + 1}`;
+            const confirmed = await this._confirmAction(
+                `Overwrite ${def.label} Slot ${slotIdx + 1}?`,
+                `Overwrite ${slotLabel} with current ${label} settings? This cannot be undone.`,
+                'Overwrite',
+                'btn-warning'
+            );
+            if (!confirmed) return false;
+        }
+        return this.storeElementMemory(type, slotIdx, targetIndex, opts);
+    }
+
+    renameElementMemory(type, slotIdx, name) {
+        const slots = this.elementMemories[type];
+        if (!slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT || !slots[slotIdx]) return '';
+        const cleaned = typeof name === 'string' ? name.trim().slice(0, 32) : '';
+        if (cleaned) {
+            slots[slotIdx].name = cleaned;
+        } else {
+            delete slots[slotIdx].name;
+        }
+        this.saveElementMemories();
+        return cleaned;
+    }
+
+    clearElementMemory(type, slotIdx) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT || !slots[slotIdx]) return false;
+        slots[slotIdx] = null;
+        this.saveElementMemories();
+        this.updateElementMemoryIndicators();
+        this.app.showNotification(`Cleared ${def.label} Slot ${slotIdx + 1}`, 'info');
+        return true;
+    }
+
+    async confirmClearElementMemory(type, slotIdx) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT || !slots[slotIdx]) return false;
+        const existing = slots[slotIdx];
+        const slotLabel = existing.name ? `"${existing.name}"` : `Slot ${slotIdx + 1}`;
         const confirmed = await this._confirmAction(
-            `Clear Arp Memory S${memIdx + 1}?`,
-            `Erase Arp Memory S${memIdx + 1}? This cannot be undone.`,
+            `Clear ${def.label} Slot ${slotIdx + 1}?`,
+            `Erase ${slotLabel} from ${def.label} memory? This cannot be undone.`,
             'Clear',
             'btn-danger'
         );
         if (!confirmed) return false;
-        return this.clearArpMemory(memIdx);
+        return this.clearElementMemory(type, slotIdx);
     }
 
-    async confirmStoreArpInMemory(memIdx, sourceTimbre = this.app.activeTimbre) {
-        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
-        if (this.arpMemories[memIdx]) {
-            const confirmed = await this._confirmAction(
-                `Overwrite Arp Memory S${memIdx + 1}?`,
-                `Overwrite Arp Memory S${memIdx + 1} with current Arpeggiator / Sequencer settings? This cannot be undone.`,
-                'Overwrite',
-                'btn-warning'
-            );
-            if (!confirmed) return false;
-        }
-        return this.storeArpInMemory(memIdx, sourceTimbre);
-    }
-
-    storeArpInMemory(memIdx, sourceTimbre = this.app.activeTimbre) {
-        if (memIdx < 0 || memIdx >= 8 || !sourceTimbre) return false;
-        const snapshot = {};
-        for (const key of MemoryManager.ARP_MEMORY_KEYS) {
-            snapshot[key] = sourceTimbre.getValue(key);
-        }
-        this.arpMemories[memIdx] = snapshot;
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.app.showNotification(`Stored Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`, 'success');
-        return true;
-    }
-
-    async confirmCopyArpMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
-        const srcMem = this.arpMemories[srcIdx];
-        if (!srcMem) return false;
-        if (this.arpMemories[dstIdx]) {
-            const confirmed = await this._confirmAction(
-                `Overwrite Arp Memory S${dstIdx + 1}?`,
-                `Overwrite Arp Memory S${dstIdx + 1} with Arp Memory S${srcIdx + 1}? This cannot be undone.`,
-                'Overwrite',
-                'btn-warning'
-            );
-            if (!confirmed) return false;
-        }
-        return this.copyArpMemory(srcIdx, dstIdx);
-    }
-
-    copyArpMemory(srcIdx, dstIdx) {
-        if (srcIdx === dstIdx || srcIdx < 0 || srcIdx >= 8 || dstIdx < 0 || dstIdx >= 8) return false;
-        const srcMem = this.arpMemories[srcIdx];
-        if (!srcMem) return false;
-        this.arpMemories[dstIdx] = { ...srcMem };
-        this.saveArpMemories();
-        this.updateArpMemoryUI();
-        this.app.showNotification(`Copied Arp Memory S${srcIdx + 1} to S${dstIdx + 1}`, 'success');
-        return true;
-    }
-
-    loadArpMemoryToActivePart(memIdx) {
-        if (memIdx < 0 || memIdx >= 8 || !this.arpMemories[memIdx]) {
-            this.app.showNotification(`Arp memory S${memIdx + 1} is empty. Drag the Arpeggiator / Sequencer title or S1-S8 onto S${memIdx + 1} to store.`, 'info');
+    loadElementMemory(type, slotIdx, targetIndex = 1) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT) return false;
+        const entry = slots[slotIdx];
+        if (!entry || !entry.data) {
+            this.app.showNotification(`${def.label} Slot ${slotIdx + 1} is empty.`, 'info');
             return false;
         }
-        const mem = this.arpMemories[memIdx];
+
+        const idx = this._clampTargetIndex(type, targetIndex);
+        const paramMap = def.getParams(idx);
+        const targetLabel = this.getElementLabel(type, idx);
         const partLabel = this.app.activeSlot === 0 ? 'A' : 'B';
         const onChange = this.app.createOnChange();
-        this.app.beginUndoGroup(`Load Arp S${memIdx + 1} into Part ${partLabel}`);
-        for (const key of MemoryManager.ARP_MEMORY_KEYS) {
-            if (mem[key] === undefined) continue;
-            const prevVal = this.app.activeTimbre.getValue(key);
-            const nextVal = mem[key];
+
+        if (type === 'mtx' && typeof this.app.clearMatrixSlotBypass === 'function') {
+            this.app.clearMatrixSlotBypass(idx);
+        } else if (type === 'mtx_group' && typeof this.app.resetMatrixBypass === 'function') {
+            this.app.resetMatrixBypass();
+        }
+
+        this.app.beginUndoGroup(`Load ${def.label} Slot ${slotIdx + 1} into ${targetLabel} (Part ${partLabel})`);
+        for (const [role, paramKey] of Object.entries(paramMap)) {
+            if (entry.data[role] === undefined) continue;
+            const prevVal = this.app.activeTimbre.getValue(paramKey);
+            let nextVal = entry.data[role];
+            if (typeof clampTargetSectionValue === 'function') {
+                nextVal = clampTargetSectionValue(type, role, idx, nextVal);
+            } else if (type === 'osc' && role === 'algo' && idx === 1 && nextVal > 15) {
+                nextVal = 15;
+            }
             if (prevVal !== nextVal) {
-                onChange(key, nextVal, { isFinal: true, prevVal });
+                onChange(paramKey, nextVal, { isFinal: true, prevVal });
             }
         }
         this.app.endUndoGroup();
         this.app.refreshEditorControls();
-        this.app.showNotification(`Loaded Arp Memory S${memIdx + 1} into Part ${partLabel}`, 'success');
+        this.app.showNotification(`Loaded ${def.label} Slot ${slotIdx + 1} into ${targetLabel}`, 'success');
         return true;
     }
 
-    wireArpMemoryDragDrop(els = {}) {
-        const memButtons = els.memButtons || Array.from({ length: 8 }, (_, i) => document.getElementById(`btn-arp-mem-${i}`)).filter(Boolean);
-        const clearBtn = els.clearButton !== undefined ? els.clearButton : document.getElementById('btn-arp-mem-clear');
-        const titleGroup = els.titleGroup || null;
-        const cardBody = els.cardBody || null;
+    updateElementMemoryIndicators(root = null) {
+        if (typeof document === 'undefined') return;
+        const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
+        scope.querySelectorAll('.btn-memory-trigger').forEach((btn) => {
+            const type = btn.getAttribute('data-memory-type');
+            if (!type || !MemoryManager.ELEMENT_MEMORY_DEFS[type]) return;
+            const count = this.getPopulatedCount(type);
+            btn.classList.toggle('has-memories', count > 0);
+            const baseTitle = btn.getAttribute('data-memory-base-title') || `${MemoryManager.ELEMENT_MEMORY_DEFS[type].label} memory slots`;
+            btn.title = count > 0 ? `${baseTitle} (${count}/${MemoryManager.ELEMENT_SLOT_COUNT} saved)` : baseTitle;
+            btn.setAttribute('aria-label', btn.title);
+        });
+    }
 
-        const clearHover = () => {
-            this.app._clearMemoryDragHover();
-            [...memButtons, clearBtn, cardBody].filter(Boolean).forEach(el => {
-                el.classList.remove('slot-drop-hover');
-                this.app._clearDropTip(el);
-            });
+    _renderElementMemorySlots(container, type, targetIndex) {
+        if (!container) return;
+        container.innerHTML = '';
+        const slots = this.elementMemories[type] || [];
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const countEl = typeof document !== 'undefined' ? document.getElementById('element-memory-count') : null;
+        if (countEl) {
+            const used = this.getPopulatedCount(type);
+            countEl.textContent = `${used} of ${MemoryManager.ELEMENT_SLOT_COUNT} slots saved`;
+        }
+
+        for (let i = 0; i < MemoryManager.ELEMENT_SLOT_COUNT; i++) {
+            const entry = slots[i];
+            const isPopulated = !!entry;
+            const summary = MemoryManager.summarizeElementSlot(type, entry);
+
+            const slotEl = document.createElement('div');
+            slotEl.className = `el-mem-slot${isPopulated ? ' populated' : ''}`;
+            slotEl.setAttribute('data-mem-slot', String(i));
+
+            const head = document.createElement('div');
+            head.className = 'el-mem-slot-head';
+
+            const badge = document.createElement('span');
+            badge.className = 'el-mem-badge';
+            badge.textContent = String(i + 1).padStart(2, '0');
+            head.appendChild(badge);
+
+            if (isPopulated) {
+                const nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.className = 'el-mem-name-input';
+                nameInput.maxLength = 32;
+                nameInput.value = entry.name || '';
+                nameInput.placeholder = summary;
+                nameInput.title = `Name for ${def.label} Slot ${i + 1}`;
+                nameInput.setAttribute('aria-label', `Name for ${def.label} Slot ${i + 1}`);
+                nameInput.addEventListener('change', () => {
+                    this.renameElementMemory(type, i, nameInput.value);
+                });
+                nameInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        nameInput.blur();
+                    }
+                });
+                head.appendChild(nameInput);
+            } else {
+                const emptyLabel = document.createElement('span');
+                emptyLabel.className = 'el-mem-empty-label';
+                emptyLabel.textContent = 'Empty slot';
+                head.appendChild(emptyLabel);
+            }
+
+            slotEl.appendChild(head);
+
+            if (isPopulated) {
+                const summaryEl = document.createElement('div');
+                summaryEl.className = 'el-mem-summary';
+                summaryEl.textContent = summary;
+                summaryEl.title = summary;
+                slotEl.appendChild(summaryEl);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'el-mem-actions';
+
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = `btn btn-sm ${isPopulated ? 'btn-subtle' : 'btn-secondary'}`;
+            saveBtn.textContent = 'Save';
+            saveBtn.setAttribute('data-slot-action', 'save');
+            saveBtn.title = isPopulated
+                ? `Overwrite Slot ${i + 1} with current ${this.getElementLabel(type, targetIndex)}`
+                : `Save current ${this.getElementLabel(type, targetIndex)} to Slot ${i + 1}`;
+            saveBtn.onclick = async () => {
+                const ok = await this.confirmStoreElementMemory(type, i, targetIndex);
+                if (ok && this._elementDialogState) {
+                    this._renderElementMemorySlots(container, type, targetIndex);
+                }
+            };
+            actions.appendChild(saveBtn);
+
+            const loadBtn = document.createElement('button');
+            loadBtn.type = 'button';
+            loadBtn.className = 'btn btn-sm btn-primary';
+            loadBtn.textContent = 'Load';
+            loadBtn.setAttribute('data-slot-action', 'load');
+            loadBtn.disabled = !isPopulated;
+            loadBtn.title = isPopulated
+                ? `Load Slot ${i + 1} into ${this.getElementLabel(type, targetIndex)}`
+                : `Slot ${i + 1} is empty`;
+            loadBtn.onclick = () => {
+                const ok = this.loadElementMemory(type, i, targetIndex);
+                if (ok) {
+                    this.closeElementMemoryDialog();
+                }
+            };
+            actions.appendChild(loadBtn);
+
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'btn-slot-icon btn-slot-clear';
+            clearBtn.textContent = '✕';
+            clearBtn.setAttribute('data-slot-action', 'clear');
+            clearBtn.disabled = !isPopulated;
+            clearBtn.title = isPopulated ? `Clear Slot ${i + 1}` : `Slot ${i + 1} is empty`;
+            clearBtn.setAttribute('aria-label', clearBtn.title);
+            clearBtn.onclick = async () => {
+                const ok = await this.confirmClearElementMemory(type, i);
+                if (ok && this._elementDialogState) {
+                    this._renderElementMemorySlots(container, type, targetIndex);
+                }
+            };
+            actions.appendChild(clearBtn);
+
+            slotEl.appendChild(actions);
+            container.appendChild(slotEl);
+        }
+    }
+
+    openElementMemoryDialog(type, targetIndex = 1) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def || typeof document === 'undefined') return false;
+        const dialog = document.getElementById('element-memory-dialog');
+        if (!dialog || dialog.open) return false;
+
+        const idx = this._clampTargetIndex(type, targetIndex);
+        const titleEl = document.getElementById('element-memory-title');
+        const subtitleEl = document.getElementById('element-memory-subtitle');
+        const slotsEl = document.getElementById('element-memory-slots');
+        const closeBtn = document.getElementById('element-memory-close-btn');
+        const closeTopBtn = document.getElementById('element-memory-close-top');
+
+        const targetLabel = this.getElementLabel(type, idx);
+        const partLabel = this.app.activeSlot === 0 ? 'A' : 'B';
+        if (titleEl) titleEl.textContent = `${def.label} Memory`;
+        if (subtitleEl) {
+            subtitleEl.textContent = def.indexed
+                ? `Target: ${targetLabel} · Part ${partLabel} (shared across all ${def.label.toLowerCase()}s)`
+                : `Target: ${targetLabel} · Part ${partLabel}`;
+        }
+
+        this._renderElementMemorySlots(slotsEl, type, idx);
+
+        const closeHandler = () => this.closeElementMemoryDialog();
+        const dialogCloseHandler = () => this._cleanupElementMemoryDialog();
+        const dialogClickHandler = (e) => {
+            if (e.target === dialog) {
+                this.closeElementMemoryDialog();
+            }
         };
 
-        if (titleGroup) {
-            titleGroup.setAttribute('draggable', 'true');
-            titleGroup.addEventListener('dragstart', (e) => {
-                const payload = { kind: 'arp_source' };
-                this._activeArpMemoryDrag = payload;
-                if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'copy';
-                    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
-                }
-                titleGroup.classList.add('is-dragging');
-            });
-            titleGroup.addEventListener('dragend', () => {
-                this._activeArpMemoryDrag = null;
-                titleGroup.classList.remove('is-dragging');
-                clearHover();
-            });
+        this._elementDialogState = {
+            type,
+            targetIndex: idx,
+            dialog,
+            closeBtn,
+            closeTopBtn,
+            closeHandler,
+            dialogCloseHandler,
+            dialogClickHandler
+        };
+
+        if (closeBtn) closeBtn.onclick = closeHandler;
+        if (closeTopBtn) closeTopBtn.onclick = closeHandler;
+        if (typeof dialog.addEventListener === 'function') {
+            dialog.addEventListener('close', dialogCloseHandler);
+            dialog.addEventListener('click', dialogClickHandler);
         }
 
-        if (clearBtn) {
-            this._wireClearDropButton(clearBtn, {
-                onClick: () => this.clearArpMemories(),
-                getDrag: () => this._activeArpMemoryDrag,
-                setDrag: (v) => { this._activeArpMemoryDrag = v; },
-                dragKind: 'arp_memory',
-                count: 8,
-                getSlots: () => this.arpMemories,
-                clearTip: (idx) => `Drop to clear Arp Memory S${idx + 1}`,
-                onClearSlot: (idx) => this.confirmClearArpMemory(idx),
-                clearHover
-            });
+        if (typeof this.app._setGlobalShortcutsEnabled === 'function') {
+            this.app._setGlobalShortcutsEnabled(false);
+        }
+        if (this.app.auditionKeyboard && typeof this.app.auditionKeyboard.setQwertyEnabled === 'function') {
+            this.app.auditionKeyboard.setQwertyEnabled(false);
         }
 
-        if (cardBody) {
-            this.app._bindDragTarget(cardBody, {
-                stopLeavePropagation: true,
-                onDragOver: (e) => {
-                    const active = this._activeArpMemoryDrag;
-                    if (!active || active.kind !== 'arp_memory' || !this.arpMemories[active.index]) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                    cardBody.classList.add('slot-drop-hover');
-                    const partLabel = this.app.activeSlot === 0 ? 'A' : 'B';
-                    this.app._setDropTip(cardBody, `Drop to load Arp Memory S${active.index + 1} into Part ${partLabel}`);
-                },
-                onDrop: (e) => {
-                    const data = this.app._parseDragPayload(e, this._activeArpMemoryDrag);
-                    if (!data || data.kind !== 'arp_memory') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this._activeArpMemoryDrag = null;
-                    clearHover();
-                    this.loadArpMemoryToActivePart(data.index);
-                }
-            });
+        try {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.open = true;
+            }
+        } catch (err) {
+            this._cleanupElementMemoryDialog();
+            return false;
+        }
+        return true;
+    }
+
+    closeElementMemoryDialog() {
+        const state = this._elementDialogState;
+        if (!state || !state.dialog) return;
+        const dialog = state.dialog;
+        if (typeof dialog.close === 'function' && dialog.open) {
+            dialog.close();
+        } else {
+            dialog.open = false;
+            this._cleanupElementMemoryDialog();
+        }
+    }
+
+    _cleanupElementMemoryDialog() {
+        const state = this._elementDialogState;
+        if (!state) return;
+        this._elementDialogState = null;
+
+        if (state.closeBtn) state.closeBtn.onclick = null;
+        if (state.closeTopBtn) state.closeTopBtn.onclick = null;
+        if (state.dialog && typeof state.dialog.removeEventListener === 'function') {
+            state.dialog.removeEventListener('close', state.dialogCloseHandler);
+            state.dialog.removeEventListener('click', state.dialogClickHandler);
         }
 
-        this._wireMemorySlotButtons(memButtons, {
-            getIndex: (btn, idx) => {
-                const attrVal = typeof btn.getAttribute === 'function' ? btn.getAttribute('data-arp-mem') : undefined;
-                const rawIdx = attrVal !== null && attrVal !== undefined ? attrVal : (btn.dataset && btn.dataset.arpMem);
-                return rawIdx !== undefined && rawIdx !== null ? parseInt(rawIdx, 10) : idx;
-            },
-            getSlots: () => this.arpMemories,
-            getDrag: () => this._activeArpMemoryDrag,
-            setDrag: (v) => { this._activeArpMemoryDrag = v; },
-            dragKind: 'arp_memory',
-            onClickSlot: (memIdx) => this.loadArpMemoryToActivePart(memIdx),
-            getHoverTip: (active, memIdx) => {
-                if (active.kind === 'arp_memory' && active.index !== memIdx && this.arpMemories[active.index]) {
-                    return `Drop to copy Arp Memory S${active.index + 1} to S${memIdx + 1}`;
-                }
-                if (active.kind === 'arp_source') {
-                    return `Drop to store Arpeggiator / Sequencer in Arp Memory S${memIdx + 1}`;
-                }
-                return null;
-            },
-            onDropData: async (data, memIdx) => {
-                if (data.kind === 'arp_memory' && data.index !== memIdx) {
-                    await this.confirmCopyArpMemory(data.index, memIdx);
-                } else if (data.kind === 'arp_source') {
-                    await this.confirmStoreArpInMemory(memIdx);
-                }
-            },
-            clearHover
-        });
+        if (typeof this.app._setGlobalShortcutsEnabled === 'function') {
+            this.app._setGlobalShortcutsEnabled(true);
+        }
+        if (this.app.auditionKeyboard && typeof this.app.auditionKeyboard.setQwertyEnabled === 'function') {
+            this.app.auditionKeyboard.setQwertyEnabled(this.app.currentView !== 'wavetables');
+        }
     }
 }
 

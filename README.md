@@ -106,7 +106,7 @@ js/
   midi-manager.js     Web MIDI I/O
   ui-controls.js      Reusable UI controls (knobs, visualizers, etc.)
   ui-keyboard.js      Audition keyboard, QWERTY input, and chorder engine
-  memory-manager.js   Patch (M1-M4) and arp/seq (S1-S8) memory slots
+  memory-manager.js   Patch (M1-M4) and 12-slot element memories
   history-manager.js  Undo/redo history stacks and A/B compare
   librarian-ui.js     Librarian view, bank tabs, drag-and-drop, and duplicates
   wavetable-ui.js     Wavetable creator, slice editor, and local library UI

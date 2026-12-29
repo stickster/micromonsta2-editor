@@ -3601,17 +3601,171 @@ footer.audition-footer {
     border-left: 1px solid var(--border-color);
 }
 
-.arp-memory-group {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    text-transform: none;
-    letter-spacing: normal;
+.btn-memory-trigger {
+    flex-shrink: 0;
+    opacity: 0.72;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
 }
 
-.arp-memory-btn {
-    min-width: 28px;
-    padding: 2px 6px;
+.btn-memory-trigger:hover {
+    opacity: 1;
+    color: var(--accent-cyan);
+    border-color: color-mix(in srgb, var(--accent-cyan) 45%, transparent);
+    background: color-mix(in srgb, var(--accent-cyan) 10%, transparent);
+}
+
+.btn-memory-trigger.has-memories {
+    opacity: 1;
+    color: var(--accent-cyan);
+}
+
+.sub-panel-header,
+.slot-label-group,
+.adsr-graph-header,
+.sequencer-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.sub-panel-header {
+    justify-content: flex-start;
+}
+
+.adsr-graph-header {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.element-memory-dialog {
+    max-width: 680px;
+    width: min(94vw, 680px);
+    border-color: var(--border-highlight);
+}
+
+.element-memory-dialog .dialog-title {
+    color: var(--accent-cyan);
+}
+
+.el-mem-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.el-mem-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 640px) {
+    .el-mem-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.el-mem-slot {
+    background: var(--bg-card-inner);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.el-mem-slot.populated {
+    border-color: color-mix(in srgb, var(--accent-cyan) 45%, var(--border-color));
+}
+
+.el-mem-slot-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.el-mem-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 2px 5px;
+    flex-shrink: 0;
+}
+
+.el-mem-slot.populated .el-mem-badge {
+    color: var(--accent-cyan);
+    border-color: color-mix(in srgb, var(--accent-cyan) 45%, transparent);
+}
+
+.el-mem-name-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 5px;
+}
+
+.el-mem-name-input::placeholder {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.el-mem-name-input:hover {
+    border-color: var(--border-color);
+}
+
+.el-mem-name-input:focus {
+    outline: none;
+    border-color: var(--accent-cyan);
+    background: var(--bg-card);
+}
+
+.el-mem-empty-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.el-mem-summary {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.el-mem-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.el-mem-actions .btn-slot-clear {
+    margin-left: auto;
+}
+
+.el-mem-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-color);
 }
 
 .memory-btn {
@@ -3641,9 +3795,6 @@ footer.audition-footer {
 
 .memory-btn.slot-drop-hover,
 #btn-mem-clear.slot-drop-hover,
-.arp-memory-btn.slot-drop-hover,
-#btn-arp-mem-clear.slot-drop-hover,
-#arp-seq-card-body.slot-drop-hover,
 .part-btn.slot-drop-hover,
 .app-main.slot-drop-hover,
 #editor-grid.slot-drop-hover,

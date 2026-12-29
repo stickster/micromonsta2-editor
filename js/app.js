@@ -135,7 +135,7 @@ class App {
         this.librarianUI = new LibrarianUI(this);
         this.panelBuilder = new EditorPanelBuilder(this);
         this.loadMemories();
-        this.loadArpMemories();
+        this.loadElementMemories();
 
         // Sound Design Solo & Mute States & Active Tabs
         this.selectedOsc = 1; // Active oscillator tab (1, 2, or 3)
@@ -1786,12 +1786,8 @@ class App {
     set memories(val) { this.memoryManager.memories = val; }
     get _activeMemoryDrag() { return this.memoryManager._activeMemoryDrag; }
     set _activeMemoryDrag(val) { this.memoryManager._activeMemoryDrag = val; }
-    get arpMemories() { return this.memoryManager.arpMemories; }
-    set arpMemories(val) { this.memoryManager.arpMemories = val; }
-    get _activeArpMemoryDrag() { return this.memoryManager._activeArpMemoryDrag; }
-    set _activeArpMemoryDrag(val) { this.memoryManager._activeArpMemoryDrag = val; }
-
-    static get ARP_MEMORY_KEYS() { return MemoryManager.ARP_MEMORY_KEYS; }
+    get elementMemories() { return this.memoryManager.elementMemories; }
+    set elementMemories(val) { this.memoryManager.elementMemories = val; }
 
     loadMemories() { return this.memoryManager.loadMemories(); }
     saveMemories() { return this.memoryManager.saveMemories(); }
@@ -1806,18 +1802,17 @@ class App {
     copyMemory(srcIdx, dstIdx) { return this.memoryManager.copyMemory(srcIdx, dstIdx); }
     addMemoryToCurrentBank(memIdx) { return this.memoryManager.addMemoryToCurrentBank(memIdx); }
 
-    loadArpMemories() { return this.memoryManager.loadArpMemories(); }
-    saveArpMemories() { return this.memoryManager.saveArpMemories(); }
-    updateArpMemoryUI(memButtons = null, clearBtn = null) { return this.memoryManager.updateArpMemoryUI(memButtons, clearBtn); }
-    clearArpMemories() { return this.memoryManager.clearArpMemories(); }
-    clearArpMemory(memIdx) { return this.memoryManager.clearArpMemory(memIdx); }
-    confirmClearArpMemory(memIdx) { return this.memoryManager.confirmClearArpMemory(memIdx); }
-    confirmStoreArpInMemory(memIdx, sourceTimbre = this.activeTimbre) { return this.memoryManager.confirmStoreArpInMemory(memIdx, sourceTimbre); }
-    storeArpInMemory(memIdx, sourceTimbre = this.activeTimbre) { return this.memoryManager.storeArpInMemory(memIdx, sourceTimbre); }
-    confirmCopyArpMemory(srcIdx, dstIdx) { return this.memoryManager.confirmCopyArpMemory(srcIdx, dstIdx); }
-    copyArpMemory(srcIdx, dstIdx) { return this.memoryManager.copyArpMemory(srcIdx, dstIdx); }
-    loadArpMemoryToActivePart(memIdx) { return this.memoryManager.loadArpMemoryToActivePart(memIdx); }
-    wireArpMemoryDragDrop(els = {}) { return this.memoryManager.wireArpMemoryDragDrop(els); }
+    loadElementMemories() { return this.memoryManager.loadElementMemories(); }
+    saveElementMemories() { return this.memoryManager.saveElementMemories(); }
+    storeElementMemory(type, slotIdx, targetIndex = 1, opts = {}) { return this.memoryManager.storeElementMemory(type, slotIdx, targetIndex, opts); }
+    confirmStoreElementMemory(type, slotIdx, targetIndex = 1, opts = {}) { return this.memoryManager.confirmStoreElementMemory(type, slotIdx, targetIndex, opts); }
+    renameElementMemory(type, slotIdx, name) { return this.memoryManager.renameElementMemory(type, slotIdx, name); }
+    clearElementMemory(type, slotIdx) { return this.memoryManager.clearElementMemory(type, slotIdx); }
+    confirmClearElementMemory(type, slotIdx) { return this.memoryManager.confirmClearElementMemory(type, slotIdx); }
+    loadElementMemory(type, slotIdx, targetIndex = 1) { return this.memoryManager.loadElementMemory(type, slotIdx, targetIndex); }
+    updateElementMemoryIndicators(root = null) { return this.memoryManager.updateElementMemoryIndicators(root); }
+    openElementMemoryDialog(type, targetIndex = 1) { return this.memoryManager.openElementMemoryDialog(type, targetIndex); }
+    closeElementMemoryDialog() { return this.memoryManager.closeElementMemoryDialog(); }
 
     _setDropTip(el, text) {
         if (typeof setAppDropTip === 'function') {
@@ -1841,7 +1836,7 @@ class App {
 
     _clearMemoryDragHover() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
-        document.querySelectorAll('.memory-btn.slot-drop-hover, #btn-mem-clear.slot-drop-hover, .arp-memory-btn.slot-drop-hover, #btn-arp-mem-clear.slot-drop-hover, #arp-seq-card-body.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
+        document.querySelectorAll('.memory-btn.slot-drop-hover, #btn-mem-clear.slot-drop-hover, .part-btn.slot-drop-hover, .app-main.slot-drop-hover, #editor-grid.slot-drop-hover, .prog-row.slot-drop-hover, .bank-tab.slot-drop-hover, #btn-add-bank.slot-drop-hover').forEach(el => {
             el.classList.remove('slot-drop-hover');
             this._clearDropTip(el);
         });

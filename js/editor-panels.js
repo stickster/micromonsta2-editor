@@ -26,12 +26,44 @@ class EditorPanelBuilder {
         this.app = app;
     }
 
-    _makeSection(title, className = '', { customHeader = false } = {}) {
+    _makeMemoryBtn(type, getIndex = null, label = '', title = '') {
+        const opts = {
+            type,
+            getIndex,
+            label,
+            title,
+            onClick: (t, idx) => {
+                if (this.app && typeof this.app.openElementMemoryDialog === 'function') {
+                    this.app.openElementMemoryDialog(t, idx);
+                }
+            }
+        };
+        if (typeof createMemoryIconButton === 'function') {
+            return createMemoryIconButton(opts);
+        }
+        return null;
+    }
+
+    _makeSection(title, className = '', { customHeader = false, memoryType = null, memoryIndex = null, memoryLabel = '' } = {}) {
         const card = document.createElement('div');
         card.className = `synth-card ${className}`;
         const head = document.createElement('div');
         head.className = 'synth-card-header';
-        if (!customHeader) head.textContent = title;
+        if (!customHeader) {
+            if (memoryType) {
+                const titleGroup = document.createElement('div');
+                titleGroup.className = 'card-title-group static';
+                const titleText = document.createElement('span');
+                titleText.className = 'card-title-text';
+                titleText.textContent = title;
+                titleGroup.appendChild(titleText);
+                const memBtn = this._makeMemoryBtn(memoryType, memoryIndex, memoryLabel || title);
+                if (memBtn) titleGroup.appendChild(memBtn);
+                head.appendChild(titleGroup);
+            } else {
+                head.textContent = title;
+            }
+        }
         card.appendChild(head);
         const body = document.createElement('div');
         body.className = 'synth-card-body';
@@ -39,13 +71,22 @@ class EditorPanelBuilder {
         return { card, head, body };
     }
 
-    _createSubPanel(className, title, rowClass, controls) {
+    _createSubPanel(className, title, rowClass, controls, { memoryType = null, memoryIndex = null, memoryLabel = '' } = {}) {
         const box = document.createElement('div');
         box.className = className;
-        const heading = document.createElement('div');
-        heading.className = 'fx-sub-title';
-        heading.textContent = title;
-        box.appendChild(heading);
+        const headingWrap = document.createElement('div');
+        headingWrap.className = memoryType ? 'sub-panel-header' : 'fx-sub-title';
+        if (memoryType) {
+            const heading = document.createElement('span');
+            heading.className = 'fx-sub-title';
+            heading.textContent = title;
+            headingWrap.appendChild(heading);
+            const memBtn = this._makeMemoryBtn(memoryType, memoryIndex, memoryLabel || title);
+            if (memBtn) headingWrap.appendChild(memBtn);
+        } else {
+            headingWrap.textContent = title;
+        }
+        box.appendChild(headingWrap);
 
         const strip = document.createElement('div');
         strip.className = rowClass;
@@ -56,9 +97,14 @@ class EditorPanelBuilder {
         return box;
     }
 
-    _createSlotActions({ randomTitle, clearTitle, bypassTitle, onBypass, onRandomize, onReset }) {
+    _createSlotActions({ randomTitle, clearTitle, bypassTitle, memoryType, memoryIndex, memoryLabel, onBypass, onRandomize, onReset }) {
         const actions = document.createElement('div');
         actions.className = 'matrix-slot-actions';
+
+        if (memoryType) {
+            const memBtn = this._makeMemoryBtn(memoryType, memoryIndex ?? null, memoryLabel || memoryType);
+            if (memBtn) actions.appendChild(memBtn);
+        }
 
         let btnBypass = null;
         if (onBypass) {
@@ -128,6 +174,7 @@ class EditorPanelBuilder {
         noun,
         buttonTitle,
         dragNoun,
+        groupMemoryType = null,
         getSelected,
         setSelected,
         onSelect,
@@ -149,6 +196,10 @@ class EditorPanelBuilder {
         titleText.className = 'card-title-text';
         titleText.textContent = title;
         titleGroup.appendChild(titleText);
+        if (groupMemoryType) {
+            const memBtn = this._makeMemoryBtn(groupMemoryType, null, title);
+            if (memBtn) titleGroup.appendChild(memBtn);
+        }
         head.appendChild(titleGroup);
 
         const tabGroup = document.createElement('div');
@@ -242,6 +293,8 @@ class EditorPanelBuilder {
         soloMuteGroup.appendChild(muteBtn);
         soloMuteGroup.appendChild(soloBtn);
         algoRow.appendChild(soloMuteGroup);
+        const oscMemBtn = this._makeMemoryBtn('osc', i, `Osc ${i}`, `Osc ${i} memory slots`);
+        if (oscMemBtn) algoRow.appendChild(oscMemBtn);
         pane.appendChild(algoRow);
 
         muteBtns[i] = muteBtn;
@@ -326,6 +379,7 @@ class EditorPanelBuilder {
             noun: 'Oscillator',
             buttonTitle: 'Oscillator Actions (Copy, Paste, Reset, Randomize)',
             dragNoun: 'oscillator',
+            groupMemoryType: 'osc_group',
             getSelected: () => this.app.selectedOsc,
             setSelected: (i) => { this.app.selectedOsc = i; },
             onSelect: () => updateOscSelection(),
@@ -452,11 +506,16 @@ class EditorPanelBuilder {
             gCard.title = `Click to edit ${envLabels[i - 1]} • Drag to copy to another envelope`;
             this._wireSlotCopy(gCard, gCard, 'env', i, timbre, onChange, () => card.refresh(), 'Env');
 
+            const gHeader = document.createElement('div');
+            gHeader.className = 'adsr-graph-header';
             const gLabel = document.createElement('div');
             gLabel.className = 'adsr-graph-label';
             gLabel.textContent = envLabels[i - 1];
+            gHeader.appendChild(gLabel);
+            const envMemBtn = this._makeMemoryBtn('env', i, `Env ${i}`, `Env ${i} memory slots`);
+            if (envMemBtn) gHeader.appendChild(envMemBtn);
 
-            gCard.appendChild(gLabel);
+            gCard.appendChild(gHeader);
             gCard.appendChild(createADSRVisualizer(i, timbre, onChange));
 
             gCard.addEventListener('dragstart', (e) => {
@@ -518,6 +577,7 @@ class EditorPanelBuilder {
             noun: 'Envelope',
             buttonTitle: 'Envelope Actions (Copy, Paste, Reset, Randomize)',
             dragNoun: 'envelope',
+            groupMemoryType: 'env_group',
             getSelected: () => this.app.selectedEnv,
             setSelected: (i) => { this.app.selectedEnv = i; },
             onSelect: () => updateEnvSelection(),
@@ -574,7 +634,7 @@ class EditorPanelBuilder {
     }
 
     _buildFilterCard(timbre, onChange) {
-        const flt = createSectionCard('Filter', 'flt', 1, timbre, onChange);
+        const flt = createSectionCard('Filter', 'flt', 1, timbre, onChange, { memoryType: 'flt' });
 
         const fltHeroRow = document.createElement('div');
         fltHeroRow.className = 'flt-hero-row';
@@ -606,7 +666,10 @@ class EditorPanelBuilder {
     }
 
     _buildLfoGroupCard(timbre, onChange) {
-        const lfoGroupCard = createSectionCard('Low Frequency Oscillators', 'lfo_group', 1, timbre, onChange);
+        const lfoGroupCard = createSectionCard('Low Frequency Oscillators', 'lfo_group', 1, timbre, onChange, {
+            memoryType: 'lfo_group',
+            memoryLabel: 'LFOs'
+        });
         const lfoGrid = document.createElement('div');
         lfoGrid.className = 'lfo-multi-grid';
 
@@ -646,7 +709,13 @@ class EditorPanelBuilder {
                 }
             });
 
-            subHeader.appendChild(badge);
+            const badgeGroup = document.createElement('div');
+            badgeGroup.className = 'slot-label-group';
+            badgeGroup.appendChild(badge);
+            const lfoMemBtn = this._makeMemoryBtn('lfo', l, `LFO ${l}`, `LFO ${l} memory slots`);
+            if (lfoMemBtn) badgeGroup.appendChild(lfoMemBtn);
+
+            subHeader.appendChild(badgeGroup);
             subHeader.appendChild(actions);
             subLfo.appendChild(subHeader);
 
@@ -665,8 +734,8 @@ class EditorPanelBuilder {
         return lfoGroupCard.card;
     }
 
-    _buildVoiceCard(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
-        const vceCard = makeSection('Voice Performance');
+    _buildVoiceCard(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
+        const vceCard = makeSection('Voice Performance', '', { memoryType: 'voice', memoryLabel: 'Voice' });
         const vceSelects = document.createElement('div');
         vceSelects.className = 'select-row';
         vceSelects.appendChild(createSelect('VCE_MODE', timbre, onChange));
@@ -688,8 +757,8 @@ class EditorPanelBuilder {
         return vceCard.card;
     }
 
-    _buildMathCard(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
-        const mathSec = makeSection('Math Operators');
+    _buildMathCard(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
+        const mathSec = makeSection('Math Operators', '', { memoryType: 'math_group', memoryLabel: 'Math Operators' });
         const mathGrid = document.createElement('div');
         mathGrid.className = 'math-operators-grid';
 
@@ -697,7 +766,8 @@ class EditorPanelBuilder {
             'math-sub-panel',
             'Lag Generator (Glide)',
             'lag-controls-row',
-            [createSelect('LAG_SRC1', timbre, onChange), createKnob('LAG_AMT1', timbre, onChange)]
+            [createSelect('LAG_SRC1', timbre, onChange), createKnob('LAG_AMT1', timbre, onChange)],
+            { memoryType: 'lag', memoryLabel: 'Lag Generator' }
         ));
 
         const multStack = document.createElement('div');
@@ -725,7 +795,13 @@ class EditorPanelBuilder {
                 }
             });
 
-            multHeader.appendChild(multBadge);
+            const multLabelGroup = document.createElement('div');
+            multLabelGroup.className = 'slot-label-group';
+            multLabelGroup.appendChild(multBadge);
+            const multMemBtn = this._makeMemoryBtn('mult', m, `Mult ${m}`, `Mult ${m} memory slots`);
+            if (multMemBtn) multLabelGroup.appendChild(multMemBtn);
+
+            multHeader.appendChild(multLabelGroup);
             multHeader.appendChild(multActions);
             multBox.appendChild(multHeader);
 
@@ -744,8 +820,8 @@ class EditorPanelBuilder {
         return mathSec.card;
     }
 
-    _buildKnobsAssignCard(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
-        const knobsSec = makeSection('Knobs');
+    _buildKnobsAssignCard(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
+        const knobsSec = makeSection('Knobs', '', { memoryType: 'knobs', memoryLabel: 'Knobs' });
         const knobsGrid = document.createElement('div');
         knobsGrid.className = 'knobs-assign-grid';
         for (const key of [
@@ -759,7 +835,10 @@ class EditorPanelBuilder {
     }
 
     _buildMatrixCard(timbre, onChange) {
-        const mtxSec = createSectionCard('Modulation Matrix', 'mtx_group', 1, timbre, onChange);
+        const mtxSec = createSectionCard('Modulation Matrix', 'mtx_group', 1, timbre, onChange, {
+            memoryType: 'mtx_group',
+            memoryLabel: 'Modulation Matrix'
+        });
         const mtxList = document.createElement('div');
         mtxList.className = 'matrix-slots-list';
 
@@ -817,6 +896,9 @@ class EditorPanelBuilder {
             const amtSlider = createBipolarSlider(`MTX${m}_AMT`, timbre, slotOnChange, { label: 'Amt' });
 
             actions = this._createSlotActions({
+                memoryType: 'mtx',
+                memoryIndex: m,
+                memoryLabel: `Matrix Slot ${m}`,
                 bypassTitle: `Bypass Slot ${m} (temporarily mute amount)`,
                 randomTitle: `Smart randomize Slot ${m}`,
                 clearTitle: `Clear Slot ${m}`,
@@ -871,7 +953,8 @@ class EditorPanelBuilder {
                 createKnob('DLY_PARAM1', timbre, onChange),
                 createKnob('DLY_PARAM2', timbre, onChange),
                 createKnob('DLY_PARAM3', timbre, onChange)
-            ]
+            ],
+            { memoryType: 'delay', memoryLabel: 'Delay' }
         ));
         fxRowTop.appendChild(this._createSubPanel(
             'fx-sub-panel fx-sub-reverb',
@@ -881,7 +964,8 @@ class EditorPanelBuilder {
                 createKnob('REV_PARAM1', timbre, onChange),
                 createKnob('REV_PARAM2', timbre, onChange),
                 createKnob('REV_PARAM3', timbre, onChange)
-            ]
+            ],
+            { memoryType: 'reverb', memoryLabel: 'Reverb' }
         ));
         fxLayout.appendChild(fxRowTop);
 
@@ -912,8 +996,8 @@ class EditorPanelBuilder {
         return fxSec.card;
     }
 
-    _buildChordCard(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
-        const chordSec = makeSection('Chord / Scale Engine');
+    _buildChordCard(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
+        const chordSec = makeSection('Chord / Scale Engine', '', { memoryType: 'chord', memoryLabel: 'Chord / Scale Engine' });
         chordSec.card.classList.add('chord-scaler-card');
 
         const expandedChordControls = [];
@@ -976,7 +1060,7 @@ class EditorPanelBuilder {
         return chordSec.card;
     }
 
-    _buildEffectsAndChordColumn(timbre, onChange, makeSection = (t, c) => this._makeSection(t, c)) {
+    _buildEffectsAndChordColumn(timbre, onChange, makeSection = (t, c, o) => this._makeSection(t, c, o)) {
         const fxChordCol = document.createElement('div');
         fxChordCol.className = 'fx-chord-column';
         fxChordCol.appendChild(this._buildEffectsCard(timbre, onChange));
@@ -989,42 +1073,14 @@ class EditorPanelBuilder {
         const head = arpSec.head;
 
         const titleGroup = document.createElement('div');
-        titleGroup.className = 'card-title-group';
-        titleGroup.title = 'Arpeggiator / Sequencer • Drag to S1-S8 to store';
+        titleGroup.className = 'card-title-group static';
         const titleText = document.createElement('span');
         titleText.className = 'card-title-text';
         titleText.textContent = 'Arpeggiator / Sequencer';
         titleGroup.appendChild(titleText);
-
-        const memGroup = document.createElement('div');
-        memGroup.className = 'arp-memory-group';
-        memGroup.id = 'arp-memory-group';
-        memGroup.title = 'Arp/Seq Memories (S1-S8)';
-
-        const memButtons = [];
-        for (let i = 0; i < 8; i++) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'btn btn-sm btn-subtle memory-btn arp-memory-btn';
-            btn.id = `btn-arp-mem-${i}`;
-            btn.setAttribute('data-arp-mem', String(i));
-            btn.draggable = true;
-            btn.textContent = `S${i + 1}`;
-            memButtons.push(btn);
-            memGroup.appendChild(btn);
-        }
-
-        const clearBtn = document.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.className = 'btn btn-sm btn-subtle';
-        clearBtn.id = 'btn-arp-mem-clear';
-        clearBtn.title = 'Clear all arp memories (S1-S8) or drop S1-S8 here to clear one';
-        clearBtn.textContent = 'Clear';
-        clearBtn.disabled = !this.app.arpMemories.some(Boolean);
-        memGroup.appendChild(clearBtn);
-
+        const arpMemBtn = this._makeMemoryBtn('arp_group', null, 'Arp / Sequencer', 'Arp / Sequencer memory slots');
+        if (arpMemBtn) titleGroup.appendChild(arpMemBtn);
         head.appendChild(titleGroup);
-        head.appendChild(memGroup);
 
         arpSec.body.id = 'arp-seq-card-body';
 
@@ -1055,13 +1111,9 @@ class EditorPanelBuilder {
         arpLayout.appendChild(arpSeq);
         arpSec.body.appendChild(arpLayout);
 
-        this.app.wireArpMemoryDragDrop({
-            titleGroup,
-            memButtons,
-            clearButton: clearBtn,
-            cardBody: arpSec.body
-        });
-        this.app.updateArpMemoryUI(memButtons, clearBtn);
+        if (this.app && typeof this.app.updateElementMemoryIndicators === 'function') {
+            this.app.updateElementMemoryIndicators(arpSec.card);
+        }
 
         return arpSec.card;
     }
@@ -1074,7 +1126,7 @@ class EditorPanelBuilder {
 
         const timbre = () => this.app.activeTimbre;
         const onChange = this.app.createOnChange();
-        const makeSection = (title, className = '') => this._makeSection(title, className);
+        const makeSection = (title, className = '', opts = {}) => this._makeSection(title, className, opts);
 
         const makeRow = (rowClass = '') => {
             const row = document.createElement('div');
@@ -1124,6 +1176,9 @@ class EditorPanelBuilder {
             tempoContainer.querySelectorAll('[data-param]').forEach(el => {
                 this.app._paramControlMap.set(el.getAttribute('data-param'), el);
             });
+        }
+        if (this.app && typeof this.app.updateElementMemoryIndicators === 'function') {
+            this.app.updateElementMemoryIndicators(grid);
         }
     }
 }

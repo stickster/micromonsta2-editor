@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Editor:** Add 12-slot element memories with shared dialog and clipboard icons.
+
+### Removed
+- **Editor:** Remove legacy S1-S8 arpeggiator memory strip and tests.
+
 ---
 
 ## [0.12.0] - 2026-12-28

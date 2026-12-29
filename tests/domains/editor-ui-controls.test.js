@@ -1707,7 +1707,8 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             mtxRows.forEach((row, idx) => {
                 const actionsEl = row.querySelector('.matrix-slot-actions');
                 const btns = actionsEl ? actionsEl.querySelectorAll('.btn-slot-icon') : [];
-                assertEqual(btns.length, 3, `Matrix Slot ${idx + 1} has only Bypass, Randomize, and Clear buttons (no Copy/Paste)`);
+                assertEqual(btns.length, 4, `Matrix Slot ${idx + 1} has Memory, Bypass, Randomize, and Clear buttons (no Copy/Paste)`);
+                assert(btns[0] && btns[0].classList.contains('btn-memory-trigger'), `Matrix Slot ${idx + 1} includes memory icon button`);
                 assert(btns.every(b => !/copy|paste/i.test(b.title || '')), `Matrix Slot ${idx + 1} has no Copy/Paste button`);
             });
         } catch (e) {

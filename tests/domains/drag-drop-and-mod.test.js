@@ -1244,237 +1244,228 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         }
     });
 
-    await runSection('\n--- [74] Arp/Seq 8-Memory Storage (S1-S8) Tests ---', async () => {
-        window.localStorage.removeItem('mm2_arp_memories');
-        const arpApp = new App();
-        arpApp.timbreA.setValue('OSC1_SHAPE', 42);
-        arpApp.timbreA.setValue('ARP_OFF_ON', 1);
-        arpApp.timbreA.setValue('ARP_TYPE', 3);
-        arpApp.timbreA.setValue('ARP_PTN_LENGTH', 7);
-        arpApp.timbreA.setValue('ARP_PTN_STEP01', 6);
-        arpApp.timbreA.setValue('ARP_PTN_STEP_MOD05', 2);
+    await runSection('\n--- [74] 12-Slot Element Memory System & Dialog Tests ---', async () => {
+        window.localStorage.removeItem('mm2_element_memories');
 
-        const makeSection = (title, className = '') => {
-            const card = document.createElement('div');
-            card.className = `synth-card ${className}`;
-            const head = document.createElement('div');
-            head.className = 'synth-card-header';
-            head.textContent = title;
-            card.appendChild(head);
-            const body = document.createElement('div');
-            body.className = 'synth-card-body';
-            card.appendChild(body);
-            return { card, body };
-        };
-
-        const card = arpApp._buildArpCard(() => arpApp.activeTimbre, arpApp.createOnChange(), makeSection);
-        const sBtns = Array.from({ length: 8 }, (_, i) => card.querySelector(`#btn-arp-mem-${i}`));
-        const sClear = card.querySelector('#btn-arp-mem-clear');
-        const titleGroup = card.querySelector('.card-title-group');
-        const cardBody = card.querySelector('#arp-seq-card-body');
-
-        sBtns.forEach((b, i) => document.registerMockElement(`btn-arp-mem-${i}`, b));
-        document.registerMockElement('btn-arp-mem-clear', sClear);
-
-        try {
-            if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
-                const cardHeaderRules = [...globalThis.STYLE_CSS.matchAll(/\.synth-card-header\s*\{([^}]*)\}/g)];
-                assert(cardHeaderRules.length > 0, 'STYLE_CSS defines .synth-card-header');
-                assert(
-                    cardHeaderRules.every((m) => !/border-bottom\s*:/.test(m[1])),
-                    'Panel headers omit bottom divider border'
-                );
-            }
-            assertEqual(sBtns.filter(Boolean).length, 8, 'Renders 8 arp memory buttons (S1-S8)');
-            assertEqual(sBtns[0].textContent, 'S1', 'First arp memory button labeled S1');
-            assertEqual(sBtns[7].textContent, 'S8', 'Eighth arp memory button labeled S8');
-            assertEqual(sClear.disabled, true, 'Arp Clear button is disabled when all S1-S8 are empty');
-
-            const makeEvt = (type, extras = {}) => {
-                const store = extras._store || {};
-                return {
-                    type,
-                    preventDefault: () => {},
-                    stopPropagation: () => {},
-                    dataTransfer: {
-                        effectAllowed: 'all',
-                        dropEffect: 'none',
-                        setData: (k, v) => { store[k] = v; },
-                        getData: (k) => store[k] || ''
-                    },
-                    ...extras
-                };
-            };
-
-            // Store via dragging title onto S1
-            const storeEvt = {};
-            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: storeEvt }));
-            sBtns[0].dispatchEvent(makeEvt('dragover', { _store: storeEvt }));
-            assert(sBtns[0].classList.contains('slot-drop-hover'), 'Arp title dragover highlights S1');
-            sBtns[0].dispatchEvent(makeEvt('drop', { _store: storeEvt }));
-            assert(!sBtns[0].classList.contains('slot-drop-hover'), 'Drop clears slot-drop-hover on S1');
-            assert(arpApp.arpMemories[0] !== null, 'S1 is populated after title drop');
-            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 6, 'S1 stores ARP_PTN_STEP01');
-            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP_MOD05, 2, 'S1 stores ARP_PTN_STEP_MOD05');
-            assertEqual(sBtns[0].classList.contains('populated'), true, 'S1 button gains populated class');
-            assertEqual(sClear.disabled, false, 'Arp Clear button enables when S1 is populated');
-
-            // Copy S1 -> S3 via drag-and-drop
-            const copyEvt = {};
-            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: copyEvt }));
-            sBtns[2].dispatchEvent(makeEvt('dragover', { _store: copyEvt }));
-            assert(sBtns[2].classList.contains('slot-drop-hover'), 'S1 dragover highlights S3');
-            sBtns[2].dispatchEvent(makeEvt('drop', { _store: copyEvt }));
-            assertEqual(arpApp.arpMemories[2].ARP_PTN_STEP01, 6, 'S1 -> S3 copy preserves ARP_PTN_STEP01');
-            assertEqual(arpApp.arpMemories[2].ARP_PTN_STEP_MOD05, 2, 'S1 -> S3 copy preserves ARP_PTN_STEP_MOD05');
-
-            // Modify arp and non-arp params, then click S1 to load as 1 atomic undo step
-            arpApp.timbreA.setValue('OSC1_SHAPE', 99);
-            arpApp.timbreA.setValue('ARP_OFF_ON', 0);
-            arpApp.timbreA.setValue('ARP_PTN_STEP01', 1);
-            arpApp.undoStack = [];
-            arpApp.redoStack = [];
-            sBtns[0].click();
-            assertEqual(arpApp.timbreA.getValue('ARP_OFF_ON'), 1, 'Clicking S1 restores ARP_OFF_ON');
-            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Clicking S1 restores ARP_PTN_STEP01');
-            assertEqual(arpApp.timbreA.getValue('OSC1_SHAPE'), 99, 'Clicking S1 preserves non-arp parameter OSC1_SHAPE');
-            assertEqual(arpApp.undoStack.length, 1, 'Clicking S1 creates 1 atomic undo step');
-            arpApp.undo();
-            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 1, 'Single undo reverts S1 load');
-            arpApp.redo();
-            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Single redo reapplies S1 load');
-
-            // Drag S1 onto cardBody loads S1
-            arpApp.timbreA.setValue('ARP_PTN_STEP01', 1);
-            const bodyDropEvt = {};
-            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: bodyDropEvt }));
-            cardBody.dispatchEvent(makeEvt('dragover', { _store: bodyDropEvt }));
-            assert(cardBody.classList.contains('slot-drop-hover'), 'S1 dragover highlights arp card body');
-            cardBody.dispatchEvent(makeEvt('drop', { _store: bodyDropEvt }));
-            assertEqual(arpApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Dropping S1 on arp card body loads S1');
-
-            // Single-memory clear by dragging S3 onto Clear (cancel then confirm)
-            let confirmCalls = 0;
-            let nextConfirm = false;
-            const origConfirm = arpApp._confirmDialog;
-            arpApp._confirmDialog = async () => {
-                confirmCalls++;
-                return nextConfirm;
-            };
-            const clearOneCancel = {};
-            sBtns[2].dispatchEvent(makeEvt('dragstart', { _store: clearOneCancel }));
-            sClear.dispatchEvent(makeEvt('dragover', { _store: clearOneCancel }));
-            assert(sClear.classList.contains('slot-drop-hover'), 'S3 dragover highlights arp Clear button');
-            await sClear.dispatchEvent(makeEvt('drop', { _store: clearOneCancel }));
-            assertEqual(confirmCalls, 1, 'Dropping S3 on Clear prompts confirmation dialog');
-            assert(arpApp.arpMemories[2] !== null, 'Canceling confirmation keeps S3');
-
-            nextConfirm = true;
-            const clearOneOk = {};
-            sBtns[2].dispatchEvent(makeEvt('dragstart', { _store: clearOneOk }));
-            await sClear.dispatchEvent(makeEvt('drop', { _store: clearOneOk }));
-            assertEqual(arpApp.arpMemories[2], null, 'Confirmed drop erases S3');
-            assert(arpApp.arpMemories[0] !== null, 'Confirmed drop preserves S1');
-            arpApp._confirmDialog = origConfirm;
-
-            // Overwriting non-empty S1 / S3 prompts confirmation dialog
-            let arpOverwriteCount = 0;
-            let arpOverwriteNext = false;
-            let lastArpOverwriteOpts = null;
-            arpApp._confirmDialog = async (opts) => {
-                arpOverwriteCount++;
-                lastArpOverwriteOpts = opts;
-                return arpOverwriteNext;
-            };
-
-            // Storing onto non-empty S1
-            arpApp.timbreA.setValue('ARP_PTN_STEP01', 9);
-            const arpOverwriteStore = {};
-            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: arpOverwriteStore }));
-            await sBtns[0].dispatchEvent(makeEvt('drop', { _store: arpOverwriteStore }));
-            assertEqual(arpOverwriteCount, 1, 'Storing onto non-empty S1 prompts confirmation dialog');
-            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.title.includes('S1'), 'Arp overwrite dialog identifies S1');
-            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.description.includes('cannot be undone'), 'Arp overwrite dialog warns that action cannot be undone');
-            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 6, 'Canceling arp overwrite preserves existing S1');
-
-            arpOverwriteNext = true;
-            const arpConfirmStore = {};
-            titleGroup.dispatchEvent(makeEvt('dragstart', { _store: arpConfirmStore }));
-            await sBtns[0].dispatchEvent(makeEvt('drop', { _store: arpConfirmStore }));
-            assertEqual(arpOverwriteCount, 2, 'Confirmed arp store prompts confirmation dialog');
-            assertEqual(arpApp.arpMemories[0].ARP_PTN_STEP01, 9, 'Confirmed arp store overwrites S1');
-
-            // Copying S1 onto non-empty S2
-            arpApp.arpMemories[1] = { ...arpApp.arpMemories[0], ARP_PTN_STEP01: 3 };
-            arpOverwriteNext = false;
-            const arpCopyOverwrite = {};
-            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: arpCopyOverwrite }));
-            await sBtns[1].dispatchEvent(makeEvt('drop', { _store: arpCopyOverwrite }));
-            assertEqual(arpOverwriteCount, 3, 'Copying S1 onto non-empty S2 prompts confirmation dialog');
-            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.title.includes('S2'), 'Arp copy overwrite dialog identifies S2');
-            assert(lastArpOverwriteOpts && lastArpOverwriteOpts.description.includes('cannot be undone'), 'Arp copy overwrite dialog warns that action cannot be undone');
-            assertEqual(arpApp.arpMemories[1].ARP_PTN_STEP01, 3, 'Canceling arp copy overwrite preserves existing S2');
-
-            arpOverwriteNext = true;
-            const arpCopyConfirm = {};
-            sBtns[0].dispatchEvent(makeEvt('dragstart', { _store: arpCopyConfirm }));
-            await sBtns[1].dispatchEvent(makeEvt('drop', { _store: arpCopyConfirm }));
-            assertEqual(arpOverwriteCount, 4, 'Confirmed arp copy prompts confirmation dialog');
-            assertEqual(arpApp.arpMemories[1].ARP_PTN_STEP01, 9, 'Confirmed arp copy overwrites S2');
-
-            arpApp._confirmDialog = origConfirm;
-
-            // Persistence across App instances
-            const reloadedApp = new App();
-            assert(reloadedApp.arpMemories[0] !== null, 'Saved arp memories persist across App instances');
-            assertEqual(reloadedApp.arpMemories[0].ARP_PTN_STEP01, 9, 'Persisted S1 retains ARP_PTN_STEP01');
-            assertEqual(reloadedApp.arpMemories[2], null, 'Cleared S3 remains null after reload');
-
-            // Clicking Clear erases all S1-S8
-            sClear.click();
-            assert(arpApp.arpMemories.every(m => m === null), 'Clicking Clear resets all S1-S8 arp memories to null');
-            assertEqual(sClear.disabled, true, 'Arp Clear button disables after clearing all');
-
-            // _buildArpCard applies populated state and tooltips at load time before card is attached to DOM
-            for (let i = 0; i < 8; i++) document.registerMockElement(`btn-arp-mem-${i}`, null);
-            document.registerMockElement('btn-arp-mem-clear', null);
-            const builtArpCard = reloadedApp._buildArpCard(
-                () => reloadedApp.activeTimbre,
-                () => {},
-                (title, className = '') => {
-                    const card = document.createElement('div');
-                    card.className = `synth-card ${className}`;
-                    const head = document.createElement('div');
-                    head.className = 'synth-card-header';
-                    head.textContent = title;
-                    card.appendChild(head);
-                    const body = document.createElement('div');
-                    body.className = 'synth-card-body';
-                    card.appendChild(body);
-                    return { card, body };
-                }
-            );
-            const findById = (node, id) => {
-                if (!node) return null;
-                if (node.id === id) return node;
-                for (const child of (node.children || [])) {
-                    const found = findById(child, id);
-                    if (found) return found;
-                }
-                return null;
-            };
-            const builtS1 = findById(builtArpCard, 'btn-arp-mem-0');
-            const builtS3 = findById(builtArpCard, 'btn-arp-mem-2');
-            const builtClear = findById(builtArpCard, 'btn-arp-mem-clear');
-            assert(builtS1 && builtS1.classList.contains('populated'), 'S1 button has populated class at load time');
-            assert(builtS1 && builtS1.title.includes('click to load'), 'S1 button has populated tooltip at load time');
-            assert(builtS3 && !builtS3.classList.contains('populated'), 'Empty S3 button does not have populated class at load time');
-            assert(builtClear && builtClear.disabled === false, 'Arp Clear button is enabled at load time when memories exist');
-        } finally {
-            for (let i = 0; i < 8; i++) document.registerMockElement(`btn-arp-mem-${i}`, null);
-            document.registerMockElement('btn-arp-mem-clear', null);
-            window.localStorage.removeItem('mm2_arp_memories');
+        const expectedTypes = [
+            'osc', 'osc_group', 'flt', 'env', 'env_group',
+            'lfo', 'lfo_group', 'voice', 'lag', 'mult',
+            'math_group', 'knobs', 'mtx', 'mtx_group',
+            'delay', 'reverb', 'chord', 'sequencer', 'arp_group'
+        ];
+        const defs = MemoryManager.ELEMENT_MEMORY_DEFS;
+        assertEqual(Object.keys(defs).length, 19, 'Defines all 19 element memory types');
+        for (const t of expectedTypes) {
+            assert(!!defs[t], `Defines element memory type: ${t}`);
         }
+
+        if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+            const cardHeaderRules = [...globalThis.STYLE_CSS.matchAll(/\.synth-card-header\s*\{([^}]*)\}/g)];
+            assert(cardHeaderRules.length > 0, 'STYLE_CSS defines .synth-card-header');
+            assert(
+                cardHeaderRules.every((m) => !/border-bottom\s*:/.test(m[1])),
+                'Panel headers omit bottom divider border'
+            );
+        }
+
+        // Build full editor grid and verify every clipboard trigger exists & S1-S8 are gone
+        const memApp = new App();
+        const grid = document.createElement('div');
+        grid.id = 'editor-grid';
+        document.registerMockElement('editor-grid', grid);
+        memApp.buildEditorUI();
+
+        const triggers = grid.querySelectorAll('.btn-memory-trigger');
+        const countsByType = {};
+        for (const btn of triggers) {
+            const t = btn.getAttribute('data-memory-type');
+            countsByType[t] = (countsByType[t] || 0) + 1;
+        }
+        assertEqual(countsByType.osc, 3, 'Renders 3 single oscillator memory icons');
+        assertEqual(countsByType.env, 3, 'Renders 3 single envelope memory icons');
+        assertEqual(countsByType.lfo, 3, 'Renders 3 single LFO memory icons');
+        assertEqual(countsByType.mult, 2, 'Renders 2 single Mult memory icons');
+        assertEqual(countsByType.mtx, 12, 'Renders 12 single Mod Matrix memory icons');
+        for (const t of [
+            'osc_group', 'flt', 'env_group', 'lfo_group', 'voice',
+            'lag', 'math_group', 'knobs', 'mtx_group', 'delay',
+            'reverb', 'chord', 'sequencer', 'arp_group'
+        ]) {
+            assertEqual(countsByType[t], 1, `Renders 1 ${t} memory icon`);
+        }
+        assertEqual(grid.querySelector('#btn-arp-mem-0'), null, 'Removed legacy S1 arp memory button');
+        assertEqual(grid.querySelector('#arp-memory-group'), null, 'Removed legacy S1-S8 arp memory group');
+        assertEqual(memApp.arpMemories, undefined, 'Removed legacy arpMemories property on App');
+
+        // 12 empty slots initialized for every type
+        for (const t of expectedTypes) {
+            assertEqual(memApp.elementMemories[t].length, 12, `${t} has 12 memory slots`);
+            assert(memApp.elementMemories[t].every((s) => s === null), `${t} slots start empty`);
+        }
+
+        // Cross-index oscillator save (Osc 2 wavetable algo 30 -> load into Osc 1 clamps to 15)
+        memApp.timbreA.setValue('OSC2_ALGO', 30);
+        memApp.timbreA.setValue('OSC2_SHAPE', 77);
+        memApp.timbreA.setValue('OSC2_TUNE', 76);
+        memApp.timbreA.setValue('MIX_OSC2', 100);
+        assertEqual(memApp.storeElementMemory('osc', 0, 2, { name: 'WT Lead' }), true, 'Stores Osc 2 in slot 1');
+        assertEqual(memApp.elementMemories.osc[0].name, 'WT Lead', 'Preserves custom memory name');
+
+        memApp.timbreA.setValue('OSC1_ALGO', 6);
+        memApp.timbreA.setValue('OSC1_SHAPE', 0);
+        memApp.timbreA.setValue('MIX_OSC1', 20);
+        memApp.undoStack = [];
+        memApp.redoStack = [];
+        assertEqual(memApp.loadElementMemory('osc', 0, 1), true, 'Loads Osc slot 1 into Osc 1');
+        assertEqual(memApp.timbreA.getValue('OSC1_ALGO'), 15, 'Clamps OSC1_ALGO to max 15 when loading Osc 2+ wavetable algo');
+        assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 77, 'Loads shape into Osc 1');
+        assertEqual(memApp.timbreA.getValue('MIX_OSC1'), 100, 'Loads mix into Osc 1');
+        assertEqual(memApp.undoStack.length, 1, 'Loading element memory creates 1 atomic undo step');
+        memApp.undo();
+        assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 0, 'Single undo reverts element memory load');
+        memApp.redo();
+        assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 77, 'Single redo reapplies element memory load');
+
+        // Single envelope save (Env 1 with vel -> load into Env 2)
+        memApp.timbreA.setValue('ENV1_ATK', 55);
+        memApp.timbreA.setValue('ENV1_VCA_VEL_SENS', 91);
+        memApp.storeElementMemory('env', 3, 1);
+        memApp.timbreA.setValue('ENV2_ATK', 0);
+        memApp.timbreA.setValue('ENV2_FLT_VEL_SENS', 0);
+        memApp.loadElementMemory('env', 3, 2);
+        assertEqual(memApp.timbreA.getValue('ENV2_ATK'), 55, 'Loads Env 1 attack into Env 2');
+        assertEqual(memApp.timbreA.getValue('ENV2_FLT_VEL_SENS'), 91, 'Maps Env 1 velocity sensitivity to Env 2');
+
+        // Mod Matrix single slot load clears bypass
+        memApp.timbreA.setValue('MTX1_SRC', 14);
+        memApp.timbreA.setValue('MTX1_DST', 13);
+        memApp.timbreA.setValue('MTX1_AMT', 170);
+        memApp.storeElementMemory('mtx', 0, 1);
+        memApp.mtxBypassSavedAmounts = { 2: 150 };
+        memApp.loadElementMemory('mtx', 0, 2);
+        assertEqual(memApp.timbreA.getValue('MTX2_SRC'), 14, 'Loads matrix slot 1 into slot 2');
+        assertEqual(memApp.timbreA.getValue('MTX2_AMT'), 170, 'Loads matrix slot 1 amount into slot 2');
+        assertEqual(memApp.mtxBypassSavedAmounts[2], undefined, 'Loading matrix slot clears bypass state');
+
+        // Sequencer only vs Arp/Seq full section
+        memApp.timbreA.setValue('ARP_OFF_ON', 1);
+        memApp.timbreA.setValue('ARP_TYPE', 4);
+        memApp.timbreA.setValue('ARP_PTN_LENGTH', 7);
+        memApp.timbreA.setValue('ARP_PTN_STEP01', 6);
+        memApp.timbreA.setValue('ARP_PTN_STEP_MOD02', 3);
+        memApp.storeElementMemory('sequencer', 0);
+        memApp.storeElementMemory('arp_group', 0);
+        memApp.timbreA.setValue('ARP_OFF_ON', 0);
+        memApp.timbreA.setValue('ARP_TYPE', 0);
+        memApp.timbreA.setValue('ARP_PTN_LENGTH', 15);
+        memApp.timbreA.setValue('ARP_PTN_STEP01', 1);
+        memApp.timbreA.setValue('ARP_PTN_STEP_MOD02', 0);
+
+        memApp.loadElementMemory('sequencer', 0);
+        assertEqual(memApp.timbreA.getValue('ARP_PTN_LENGTH'), 7, 'Sequencer memory restores ARP_PTN_LENGTH');
+        assertEqual(memApp.timbreA.getValue('ARP_PTN_STEP01'), 6, 'Sequencer memory restores note step');
+        assertEqual(memApp.timbreA.getValue('ARP_PTN_STEP_MOD02'), 3, 'Sequencer memory restores mod step');
+        assertEqual(memApp.timbreA.getValue('ARP_OFF_ON'), 0, 'Sequencer-only memory preserves ARP_OFF_ON');
+        assertEqual(memApp.timbreA.getValue('ARP_TYPE'), 0, 'Sequencer-only memory preserves ARP_TYPE');
+
+        memApp.loadElementMemory('arp_group', 0);
+        assertEqual(memApp.timbreA.getValue('ARP_OFF_ON'), 1, 'Arp/Seq memory restores ARP_OFF_ON');
+        assertEqual(memApp.timbreA.getValue('ARP_TYPE'), 4, 'Arp/Seq memory restores ARP_TYPE');
+
+        // Overwrite and clear confirmation guards
+        let confirmCalls = 0;
+        let nextConfirm = false;
+        let lastOpts = null;
+        const origConfirm = memApp._confirmDialog;
+        memApp._confirmDialog = async (opts) => {
+            confirmCalls++;
+            lastOpts = opts;
+            return nextConfirm;
+        };
+        memApp.timbreA.setValue('OSC2_SHAPE', 12);
+        assertEqual(await memApp.confirmStoreElementMemory('osc', 0, 2), false, 'Canceling overwrite returns false');
+        assertEqual(confirmCalls, 1, 'Overwrite prompts confirmation dialog');
+        assert(lastOpts && lastOpts.title.includes('Oscillator'), 'Overwrite dialog names element type');
+        assertEqual(memApp.elementMemories.osc[0].data.shape, 77, 'Canceling overwrite preserves saved slot');
+
+        nextConfirm = true;
+        assertEqual(await memApp.confirmStoreElementMemory('osc', 0, 2), true, 'Confirmed overwrite returns true');
+        assertEqual(memApp.elementMemories.osc[0].data.shape, 12, 'Confirmed overwrite updates saved slot');
+        assertEqual(memApp.elementMemories.osc[0].name, 'WT Lead', 'Overwrite preserves existing custom slot name');
+
+        nextConfirm = false;
+        assertEqual(await memApp.confirmClearElementMemory('osc', 0), false, 'Canceling clear preserves slot');
+        assert(memApp.elementMemories.osc[0] !== null, 'Slot remains after canceled clear');
+        nextConfirm = true;
+        assertEqual(await memApp.confirmClearElementMemory('osc', 0), true, 'Confirmed clear empties slot');
+        assertEqual(memApp.elementMemories.osc[0], null, 'Slot is null after confirmed clear');
+        memApp._confirmDialog = origConfirm;
+
+        // Reusable dialog opens with dynamic title, subtitle, and 12 slot cards
+        const dialog = document.createElement('dialog');
+        dialog.id = 'element-memory-dialog';
+        dialog.open = false;
+        dialog.showModal = () => { dialog.open = true; };
+        dialog.close = () => {
+            dialog.open = false;
+            dialog.dispatchEvent({ type: 'close' });
+        };
+        const titleEl = document.createElement('h3');
+        titleEl.id = 'element-memory-title';
+        const subtitleEl = document.createElement('p');
+        subtitleEl.id = 'element-memory-subtitle';
+        const slotsEl = document.createElement('div');
+        slotsEl.id = 'element-memory-slots';
+        const countEl = document.createElement('span');
+        countEl.id = 'element-memory-count';
+        const closeBtn = document.createElement('button');
+        closeBtn.id = 'element-memory-close-btn';
+        const closeTopBtn = document.createElement('button');
+        closeTopBtn.id = 'element-memory-close-top';
+
+        document.registerMockElement('element-memory-dialog', dialog);
+        document.registerMockElement('element-memory-title', titleEl);
+        document.registerMockElement('element-memory-subtitle', subtitleEl);
+        document.registerMockElement('element-memory-slots', slotsEl);
+        document.registerMockElement('element-memory-count', countEl);
+        document.registerMockElement('element-memory-close-btn', closeBtn);
+        document.registerMockElement('element-memory-close-top', closeTopBtn);
+
+        memApp.timbreA.setValue('FILTER_FREQ', 140);
+        memApp.timbreA.setValue('FILTER_RESO', 64);
+        assertEqual(memApp.openElementMemoryDialog('flt', 1), true, 'Opens reusable memory dialog for Filter');
+        assertEqual(dialog.open, true, 'Memory dialog is open');
+        assertEqual(titleEl.textContent, 'Filter Memory', 'Dialog title reflects Filter');
+        assertEqual(slotsEl.children.length, 12, 'Dialog renders 12 slot cards');
+        assertEqual(countEl.textContent, '0 of 12 slots saved', 'Dialog footer shows 0 of 12 initially');
+
+        // Save via Slot 1 button inside dialog
+        const slot0Save = slotsEl.children[0].querySelectorAll('.btn').find((b) => b.getAttribute('data-slot-action') === 'save');
+        await slot0Save.onclick();
+        assert(memApp.elementMemories.flt[0] !== null, 'Dialog Save stores Filter slot 1');
+        assertEqual(memApp.elementMemories.flt[0].data.FILTER_FREQ, 140, 'Stored Filter cutoff matches');
+        assertEqual(countEl.textContent, '1 of 12 slots saved', 'Dialog footer updates to 1 of 12');
+
+        // Rename via name input
+        const nameInput = slotsEl.children[0].querySelector('.el-mem-name-input');
+        nameInput.value = 'Acid LP';
+        nameInput.dispatchEvent({ type: 'change' });
+        assertEqual(memApp.elementMemories.flt[0].name, 'Acid LP', 'Renaming slot updates persisted name');
+
+        // Load via Slot 1 button closes dialog and restores value
+        memApp.timbreA.setValue('FILTER_FREQ', 20);
+        const slot0Load = slotsEl.children[0].querySelectorAll('.btn').find((b) => b.getAttribute('data-slot-action') === 'load');
+        slot0Load.onclick();
+        assertEqual(dialog.open, false, 'Loading from dialog closes dialog');
+        assertEqual(memApp.timbreA.getValue('FILTER_FREQ'), 140, 'Loading from dialog restores Filter cutoff');
+
+        // Verify persistence across App reload
+        const reloadedApp = new App();
+        assertEqual(reloadedApp.elementMemories.flt[0].name, 'Acid LP', 'Element memory name persists across reload');
+        assertEqual(reloadedApp.elementMemories.flt[0].data.FILTER_FREQ, 140, 'Element memory values persist across reload');
+        assertEqual(reloadedApp.elementMemories.arp_group[0].data.ARP_TYPE, 4, 'Arp/Seq memory persists across reload');
+
+        window.localStorage.removeItem('mm2_element_memories');
     });
 
 });

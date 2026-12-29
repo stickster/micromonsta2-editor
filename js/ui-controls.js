@@ -35,8 +35,40 @@ function svgIcon(inner) {
 
 const ICON_COPY_SVG = svgIcon('<rect x="5" y="5" width="9" height="9" rx="1.5"></rect><path d="M11 2.5H3.5A1.5 1.5 0 0 0 2 4v7.5"></path>');
 const ICON_PASTE_SVG = svgIcon('<path d="M5.5 3H4a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 12 3h-1.5"></path><rect x="5.5" y="1" width="5" height="3" rx="1"></rect><path d="M8 7v5M5.5 9.5 8 12l2.5-2.5"></path>');
+const ICON_MEMORY_SVG = svgIcon('<path d="M5.5 3H4a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 12 3h-1.5"></path><rect x="5.5" y="1" width="5" height="3" rx="1"></rect>');
 const ICON_RANDOM_SVG = svgIcon('<path d="M2 13h3.5l5-10H14M11.5 3H14v2.5M2 3h3.5l1.5 3M9 10l1.5 3H14M11.5 13H14v-2.5"></path>');
 const ICON_RESET_SVG = svgIcon('<path d="M2.5 7.5A5.5 5.5 0 1 1 4 11.5"></path><path d="M2.5 3.5v4h4"></path>');
+
+/**
+ * Creates a clipboard icon button that opens the reusable 12-slot element memory dialog.
+ */
+function createMemoryIconButton({ type, getIndex = null, label = '', title = '', onClick = null }) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-slot-icon btn-memory-trigger';
+    btn.setAttribute('data-memory-type', type);
+    const resolveIdx = () => (typeof getIndex === 'function' ? getIndex() : (getIndex ?? 1));
+    const initIdx = resolveIdx();
+    if (getIndex !== null) {
+        btn.setAttribute('data-memory-index', String(initIdx));
+    }
+    const baseTitle = title || `${label || type} memory slots`;
+    btn.setAttribute('data-memory-base-title', baseTitle);
+    btn.title = baseTitle;
+    btn.setAttribute('aria-label', baseTitle);
+    btn.innerHTML = ICON_MEMORY_SVG;
+    btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = resolveIdx();
+        if (onClick) {
+            onClick(type, idx);
+        } else if (typeof window !== 'undefined' && window.app && typeof window.app.openElementMemoryDialog === 'function') {
+            window.app.openElementMemoryDialog(type, idx);
+        }
+    });
+    return btn;
+}
 
 /**
  * Resolves a program reference which can be either an MM2Program instance or a dynamic provider function
@@ -2897,6 +2929,14 @@ function createSectionCard(title, sectionType, sectionIndex, program, onChangeCa
     titleText.className = 'card-title-text';
     titleText.textContent = title;
     titleGroup.appendChild(titleText);
+    if (opts.memoryType) {
+        titleGroup.appendChild(createMemoryIconButton({
+            type: opts.memoryType,
+            getIndex: opts.memoryIndex ?? null,
+            label: opts.memoryLabel || title,
+            onClick: opts.onOpenMemory || null
+        }));
+    }
     head.appendChild(titleGroup);
 
     const menuWrap = createSectionActionMenu({
@@ -2981,10 +3021,18 @@ function createArpToolbar({ container, getProg, onChangeCallback, getActiveStepD
     const header = document.createElement('div');
     header.className = 'sequencer-header';
 
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'sequencer-title-group';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'sequencer-title';
     titleSpan.textContent = 'SEQUENCER';
-    header.appendChild(titleSpan);
+    titleGroup.appendChild(titleSpan);
+    titleGroup.appendChild(createMemoryIconButton({
+        type: 'sequencer',
+        label: 'Sequencer',
+        title: 'Sequencer memory slots'
+    }));
+    header.appendChild(titleGroup);
 
     const toolsDiv = document.createElement('div');
     toolsDiv.className = 'sequencer-tools';
@@ -3345,8 +3393,10 @@ function createArpSequencer(program, onChangeCallback) {
 if (typeof globalThis !== 'undefined') {
     globalThis.ICON_COPY_SVG = ICON_COPY_SVG;
     globalThis.ICON_PASTE_SVG = ICON_PASTE_SVG;
+    globalThis.ICON_MEMORY_SVG = ICON_MEMORY_SVG;
     globalThis.ICON_RANDOM_SVG = ICON_RANDOM_SVG;
     globalThis.ICON_RESET_SVG = ICON_RESET_SVG;
+    globalThis.createMemoryIconButton = createMemoryIconButton;
     globalThis.createSectionActionMenu = createSectionActionMenu;
     globalThis.createOscAlgoSelect = createOscAlgoSelect;
     globalThis.readCssToken = readCssToken;
