@@ -1794,6 +1794,7 @@ class App {
     saveMemories() { return this.memoryManager.saveMemories(); }
     updateMemoryUI() { return this.memoryManager.updateMemoryUI(); }
     clearMemories() { return this.memoryManager.clearMemories(); }
+    confirmClearMemories() { return this.memoryManager.confirmClearMemories(); }
     clearMemory(memIdx) { return this.memoryManager.clearMemory(memIdx); }
     confirmClearMemory(memIdx) { return this.memoryManager.confirmClearMemory(memIdx); }
     loadMemoryToActivePart(memIdx) { return this.memoryManager.loadMemoryToActivePart(memIdx); }

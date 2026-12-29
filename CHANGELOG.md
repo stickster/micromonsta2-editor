@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Editor:** Add confirmation dialog to patch memory M1-4 Clear button.
 - **Editor:** Add Reset All button under Memory Backups to clear stored memories.
 
 ---

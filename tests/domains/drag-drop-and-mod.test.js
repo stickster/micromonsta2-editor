@@ -600,9 +600,42 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         assertEqual(memApp.memories[0], null, 'Confirmed Init patch drag to M1 clears M1');
         memApp._confirmDialog = origOverwriteConfirm;
 
+        // Clicking Clear prompts confirmation dialog before resetting M1-M4
+        let clearAllConfirmCount = 0;
+        let clearAllConfirmNext = false;
+        let lastClearAllOpts = null;
+        memApp._confirmDialog = async (opts) => {
+            clearAllConfirmCount++;
+            lastClearAllOpts = opts;
+            return clearAllConfirmNext;
+        };
+
         clearBtn.click();
-        assert(memApp.memories.every(m => m === null), 'Clicking Clear resets all M1-M4 memories to null');
+        await Promise.resolve();
+        await Promise.resolve();
+        assertEqual(clearAllConfirmCount, 1, 'Clicking Clear prompts confirmation dialog');
+        assert(lastClearAllOpts && lastClearAllOpts.title === 'Clear All Patch Memories?', 'Clear All dialog has expected title');
+        assert(lastClearAllOpts && lastClearAllOpts.description.includes('1 patch memory'), 'Clear All dialog uses singular wording for 1 memory');
+        assert(lastClearAllOpts && lastClearAllOpts.description.includes('cannot be undone'), 'Clear All dialog warns action cannot be undone');
+        assertEqual(lastClearAllOpts && lastClearAllOpts.confirmLabel, 'Clear All', 'Clear All dialog uses Clear All button label');
+        assertEqual(lastClearAllOpts && lastClearAllOpts.confirmClass, 'btn-danger', 'Clear All dialog uses danger button style');
+        assert(memApp.memories[1] !== null, 'Canceling Clear All preserves populated memories');
+        assertEqual(clearBtn.disabled, false, 'Memory Clear button stays enabled after canceling');
+
+        memApp.memories[2] = new MM2Program();
+        memApp.memories[2].name = 'THIRD_M3';
+        clearAllConfirmNext = true;
+        clearBtn.click();
+        await Promise.resolve();
+        await Promise.resolve();
+        assertEqual(clearAllConfirmCount, 2, 'Confirmed Clear All prompts confirmation dialog');
+        assert(lastClearAllOpts && lastClearAllOpts.description.includes('2 patch memories'), 'Clear All dialog uses plural wording for multiple memories');
+        assert(memApp.memories.every(m => m === null), 'Confirmed Clear All resets all M1-M4 memories to null');
         assertEqual(clearBtn.disabled, true, 'Memory Clear button disables after clearing all memories');
+
+        assertEqual(await memApp.confirmClearMemories(), false, 'confirmClearMemories returns false when already empty');
+        assertEqual(clearAllConfirmCount, 2, 'confirmClearMemories skips dialog when all slots are empty');
+        memApp._confirmDialog = origOverwriteConfirm;
 
         // Dragging a single memory (M1-M4) onto Clear prompts confirmation and erases only that slot
         memApp.memories[0] = new MM2Program();

@@ -569,6 +569,20 @@ class MemoryManager {
         }
     }
 
+    async confirmClearMemories() {
+        const count = this.memories.filter(Boolean).length;
+        if (count === 0) return false;
+        const confirmed = await this._confirmAction(
+            'Clear All Patch Memories?',
+            `Erase ${count} patch memor${count === 1 ? 'y' : 'ies'} (M1-M4)? This cannot be undone.`,
+            'Clear All',
+            'btn-danger'
+        );
+        if (!confirmed) return false;
+        this.clearMemories();
+        return true;
+    }
+
     clearMemory(memIdx) {
         if (memIdx < 0 || memIdx >= 4 || !this.memories[memIdx]) return false;
         const name = this.memories[memIdx].name;
@@ -684,7 +698,7 @@ class MemoryManager {
 
     wirePatchMemoryClearButton(clearBtn, clearHover) {
         this._wireClearDropButton(clearBtn, {
-            onClick: () => this.clearMemories(),
+            onClick: () => this.confirmClearMemories(),
             getDrag: () => this._activeMemoryDrag,
             setDrag: (v) => { this._activeMemoryDrag = v; },
             dragKind: 'memory',
