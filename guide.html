@@ -87,9 +87,20 @@
             </header>
 
             <section class="docs-section">
+                <div class="docs-callout">
+                    <p><strong>MonstaMate</strong> is, and will always be, <strong>free in EVERY sense</strong> &mdash;
+                        free as in "free beer" (no advertisement, privacy invasion, or fees to use) and free as in
+                        <strong>freedom:</strong> available for you to inspect, modify, run where you like, and share.
+                    </p>
+                </div>
+            </section>
+
+            <section class="docs-section">
                 <h2>1. Connect Your Synth</h2>
                 <ol>
-                    <li>Plug your MicroMonsta 2 (firmware v3.1+) into your computer with a USB cable.</li>
+                    <li>Plug your MicroMonsta 2 into your computer with a USB cable. Make sure you're running the latest
+                        firmware &mdash; visit the <a href="https://www.audiothingies.com/">AudioThingies website</a> to
+                        update if necessary.</li>
                     <li>Open <a href="./">MonstaMate</a> in Chrome, Edge, or Opera and allow MIDI and SysEx access when
                         prompted.</li>
                     <li>Wait for the green connected status in the top-right corner. If you want hardware knob turns to
@@ -97,7 +108,8 @@
                             SysEx</strong>.</li>
                     <li>MonstaMate's theme follows your system appearance by default. To change it, open
                         <strong>Settings</strong> and pick <strong>System</strong>, <strong>Light</strong>, or
-                        <strong>Dark</strong> under <strong>Editor Preferences</strong>.</li>
+                        <strong>Dark</strong> under <strong>Editor Preferences</strong>.
+                    </li>
                 </ol>
             </section>
 
@@ -107,7 +119,8 @@
                     <li>Open the <strong>Librarian</strong> tab and click <strong>+ New Bank</strong>.</li>
                     <li>Click <strong>Hardware EEPROM</strong>, choose <strong>Read Programs</strong>, set the range
                         (for example, Bank <code>0</code>, Slot <code>0</code>, Count <code>100</code>), and click
-                        <strong>Start Transfer</strong>.</li>
+                        <strong>Start Transfer</strong>.
+                    </li>
                     <li>Click <strong>Export Bank .syx</strong> to save a copy to disk.</li>
                 </ol>
                 <div class="docs-callout">
@@ -121,7 +134,8 @@
                 <h2>3. Pull a Patch and Shape It</h2>
                 <ul>
                     <li>Click <strong>Fetch from MM2</strong> to pull the active patch into the editor, or turn on
-                        <strong>Live Sync</strong> so every move plays on the synth right away.</li>
+                        <strong>Live Sync</strong> so every change is reflected on the synth right away.
+                    </li>
                     <li>Click <strong>Init</strong> for a blank patch, <strong>Randomize</strong> for a fresh starting
                         point, or <strong>Mutate</strong> to nudge the current sound without breaking it.</li>
                     <li>Click <strong>Solo</strong> or <strong>Mute</strong> on Oscillator 1, 2, 3, or Noise to isolate
@@ -147,7 +161,19 @@
             </section>
 
             <section class="docs-section">
-                <h2>5. Play Notes Without an External Keyboard</h2>
+                <h2>5. Create Building Blocks for Sound Design</h2>
+                <ul>
+                    <li>Most elements have a clipboard icon, such as oscillators, LFOs, envelopes, and more.</li>
+                    <li>Click the clipboard to save elements to the local library for future use. This lets you build a
+                        library of your favorite building blocks for sound design.</li>
+                    <li>Many sections have a clipboard as well, so for example you can save individual oscillators as
+                        building blocks, or the entire oscillator section.</li>
+                    <li>Building blocks are saved in local storage, but you can also backup and restore to files.</li>
+                </ul>
+            </section>
+
+            <section class="docs-section">
+                <h2>6. Play Notes Without an External Keyboard</h2>
                 <p>
                     Use the keyboard bar along the bottom to test sounds on the desk. Play keys
                     <code>A</code>–<code>K</code> on your computer keyboard, press <code>Z</code> or <code>X</code> to
@@ -157,7 +183,7 @@
             </section>
 
             <section class="docs-section">
-                <h2>6. Organize Banks in the Librarian</h2>
+                <h2>7. Organize Banks in the Librarian</h2>
                 <ul>
                     <li>Drag patches between banks, or select multiple patches to move them together.</li>
                     <li>Use the category menu and search box to narrow down large banks.</li>
@@ -167,13 +193,14 @@
             </section>
 
             <section class="docs-section">
-                <h2>7. Build and Flash Wavetables</h2>
+                <h2>8. Build and Flash Wavetables</h2>
                 <ul>
                     <li>Draw slices directly on the canvas, or click <strong>Import WAV</strong> in the <strong>Local
                             Library</strong> panel (keyframes start unmarked).</li>
                     <li>Toggle <strong>Waveform</strong> / <strong>Harmonics</strong> to draw raw wave shapes or edit 64
                         harmonics. In Harmonics mode, <strong>Mag</strong> sets each harmonic's amplitude and
-                        <strong>Phase</strong> shifts its timing from −π to +π.</li>
+                        <strong>Phase</strong> shifts its timing from −π to +π.
+                    </li>
                     <li>Hold the canvas or press <code>Space</code> to audition the active wavetable as you edit.</li>
                     <li>Press <code>Up</code>/<code>Down</code> or <code>Home</code>/<code>End</code> to move between
                         slices, <code>A</code> for Select All, <code>K</code> to toggle keyframes, <code>N</code> to
@@ -183,7 +210,8 @@
                         library row to download a local backup.</li>
                     <li>Click <strong>Send to MM2</strong> to flash directly to slots
                         <code>WT01</code>–<code>WT48</code> over USB-MIDI. Flashing pauses audio for about 11 seconds,
-                        so keep the synth powered on until verification finishes.</li>
+                        so keep the synth powered on until verification finishes.
+                    </li>
                 </ul>
             </section>
         </article>
@@ -191,7 +219,8 @@
 
     <footer class="docs-footer">
         <div class="docs-footer-inner">
-            <span>MonstaMate is free, open-source software (MIT License) running locally in your browser.</span>
+            <span>MonstaMate is <a href="https://mit-license.org/">free, open-source software</a> (MIT License) running
+                locally in your browser.</span>
             <div class="docs-footer-links">
                 <a href="./">Open MonstaMate</a>
                 <a href="compare.html">Comparison</a>
