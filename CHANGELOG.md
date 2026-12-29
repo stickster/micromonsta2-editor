@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.12.1] - 2026-12-28
+
 ### Added
 - **MIDI:** Add persistent auto Live Sync checkbox to connect dialog and Editor Preferences.
 - **Editor:** Add whole-FX section memory covering Delay, Reverb, Chorus, EQ, Morph, and Pan.
