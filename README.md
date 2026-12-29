@@ -54,7 +54,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a summary of changes.
    - Use **Live Sync** mode which streams changes directly to hardware over 7-bit/14-bit NRPN (great for testing modulations).
    - **Four (4) patch memories** for quick comparisons of entire patches.
 - **Full Multi-step Undo / Redo:** Uses `Cmd/Ctrl+Z`, `Cmd/Ctrl+Y`, and a click-and-hold history popup on the Undo/Redo buttons to rewind or replay changes.
-- **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic (`Esc`), pitch/mod wheels, and per-part voice/chord highlighting.
+- **Built-In Keyboard and Chorder Preview**: 3-octave keyboard with scale-degree and chromatic QWERTY input, interactive Keymap overlay toggle, octave and latch controls, MIDI Panic (`!`), pitch/mod wheels, and per-part voice/chord highlighting.
 - **Patch Librarian and Duplicate Manager**: Organize and duplicate banks locally, drag-and-drop to reorder, copy, or move patches (including multi-select) across banks with Undo/Redo, search and filter by category, import/export `.syx` files, read/write hardware EEPROM programs and COMBIs, and detect or condense redundant duplicate patches.
 - **Wavetable Creator and Local Library**: Design, import, edit (freehand or 64-partial harmonics), hold-to-sound audition with Note and Volume knobs, save 33 x 512 mono wavetables locally, flash directly to hardware slots over USB-MIDI, and export WAV files for sharing and backup.
 - **Privacy Respecting and Zero Setup**: Runs **100% LOCALLY** in your browser with zero dependencies, no account, and no data leaving your machine. 

@@ -539,7 +539,7 @@ function wireQwertyPlayback({ container, voiceCtrl, octDown, octUp, latchBtn, pa
         } else if (e.code === 'Space' || e.code === 'KeyL') {
             if (e.preventDefault) e.preventDefault();
             if (!e.repeat && latchBtn) latchBtn.click();
-        } else if (e.code === 'Escape' || e.key === 'Escape') {
+        } else if (e.key === '!') {
             if (e.defaultPrevented) return;
             const hasOpenModal = typeof document !== 'undefined' &&
                 typeof document.querySelector === 'function' &&
@@ -656,7 +656,7 @@ function createKeyboard(midiManager, getActiveProgram, getVoiceLimit = () => 12,
                 <input type="range" class="wheel-slider" id="mod-wheel" min="0" max="127" value="0">
             </div>
         </div>
-        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic: All Notes Off (CC 123, Esc key)">Panic</button>
+        <button class="btn btn-sm btn-panic" id="kbd-panic" title="MIDI Panic: All Notes Off (CC 123, ! key)">Panic</button>
     `;
 
     const kbdWrapper = document.createElement('div');
