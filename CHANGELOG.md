@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.12.3] - 2026-12-29
+
 ### Added
 - **Editor:** Add keyboard section navigation shortcuts (`1`-`0`, `` ` ``) with cycling.
 - **Editor:** Add `Esc` shortcut to defocus active controls.
