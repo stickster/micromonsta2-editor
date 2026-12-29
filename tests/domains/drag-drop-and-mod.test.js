@@ -1468,4 +1468,82 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         window.localStorage.removeItem('mm2_element_memories');
     });
 
+    await runSection('\n--- [75] Memory Backup (.mmate) Export and Import Tests ---', async () => {
+        window.localStorage.removeItem('mm2_memories');
+        window.localStorage.removeItem('mm2_element_memories');
+
+        assert(globalThis.INDEX_HTML.includes('id="btn-memories-save"'), 'Editor Preferences renders Save to Disk button');
+        assert(globalThis.INDEX_HTML.includes('id="btn-memories-load"'), 'Editor Preferences renders Load from Disk button');
+        assert(globalThis.INDEX_HTML.includes('accept=".mmate,application/json"'), 'Backup file input accepts .mmate files');
+
+        const backupApp = new App();
+        backupApp.timbreA.name = 'BackupPd';
+        backupApp.timbreA.setValue('FILTER_FREQ', 165);
+        backupApp.storePartInMemory(0, 1);
+        backupApp.storeElementMemory('flt', 2, 1, { name: 'Lush LP' });
+        backupApp.storeElementMemory('osc', 0, 2, { name: 'Bright Saw' });
+
+        const exported = backupApp.exportMemoriesBackup();
+        assertEqual(exported.format, 'monstamate-memories', 'Backup includes format identifier');
+        assertEqual(exported.schemaVersion, 1, 'Backup includes schemaVersion 1');
+        assertEqual(exported.appVersion, App.VERSION, 'Backup includes current appVersion');
+        assertEqual(exported.firmwareTarget, '3.1', 'Backup includes firmwareTarget 3.1');
+        assert(typeof exported.exportedAt === 'string' && exported.exportedAt.length > 10, 'Backup includes ISO exportedAt timestamp');
+        assertEqual(exported.patchMemories.length, 4, 'Backup includes 4 patch memory slots');
+        assertEqual(exported.elementMemories.flt.length, 12, 'Backup includes 12 slots for element type');
+
+        const json = JSON.stringify(exported);
+        const parsed = backupApp.parseMemoriesBackup(json);
+        assertEqual(parsed.patchCount, 1, 'Parsed backup reports 1 patch memory');
+        assertEqual(parsed.elementCount, 2, 'Parsed backup reports 2 element memories');
+
+        // Reject invalid inputs
+        let badJsonErr = null;
+        try { backupApp.parseMemoriesBackup('{broken'); } catch (e) { badJsonErr = e; }
+        assert(badJsonErr !== null, 'Rejects malformed JSON backup');
+
+        let badFmtErr = null;
+        try { backupApp.parseMemoriesBackup(JSON.stringify({ format: 'wrong', schemaVersion: 1 })); } catch (e) { badFmtErr = e; }
+        assert(badFmtErr !== null, 'Rejects backup with wrong format identifier');
+
+        let futureVerErr = null;
+        try {
+            backupApp.parseMemoriesBackup(JSON.stringify({ format: 'monstamate-memories', schemaVersion: 99 }));
+        } catch (e) {
+            futureVerErr = e;
+        }
+        assert(futureVerErr !== null && futureVerErr.message.includes('newer'), 'Rejects unsupported future schemaVersion');
+
+        // Apply backup into clean app instance & verify roundtrip + persistence
+        const targetApp = new App();
+        targetApp.clearMemories();
+        targetApp.elementMemories = MemoryManager.createEmptyElementMemories();
+        targetApp.saveElementMemories();
+
+        // Import cancel preserves empty state
+        const origConfirm = targetApp._confirmDialog;
+        targetApp._confirmDialog = async () => false;
+        const mockFile = { name: 'studio.mmate', text: async () => json };
+        assertEqual(await targetApp.importMemoriesBackupFile(mockFile), false, 'Canceling backup load returns false');
+        assertEqual(targetApp.elementMemories.flt[2], null, 'Canceling backup load preserves existing memories');
+
+        // Import confirm restores everything
+        targetApp._confirmDialog = async () => true;
+        assertEqual(await targetApp.importMemoriesBackupFile(mockFile), true, 'Confirmed backup load returns true');
+        targetApp._confirmDialog = origConfirm;
+
+        assertEqual(targetApp.memories[1].name, 'BackupPd', 'Restores patch memory M2 name');
+        assertEqual(targetApp.elementMemories.flt[2].name, 'Lush LP', 'Restores Filter memory name');
+        assertEqual(targetApp.elementMemories.flt[2].data.FILTER_FREQ, 165, 'Restores Filter memory value');
+        assertEqual(targetApp.elementMemories.osc[0].name, 'Bright Saw', 'Restores Oscillator memory name');
+
+        // Reload confirms persistence to localStorage
+        const reloaded = new App();
+        assertEqual(reloaded.memories[1].name, 'BackupPd', 'Restored patch memory persists');
+        assertEqual(reloaded.elementMemories.flt[2].name, 'Lush LP', 'Restored element memory persists');
+
+        window.localStorage.removeItem('mm2_memories');
+        window.localStorage.removeItem('mm2_element_memories');
+    });
+
 });

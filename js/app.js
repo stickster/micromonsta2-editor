@@ -1813,6 +1813,11 @@ class App {
     updateElementMemoryIndicators(root = null) { return this.memoryManager.updateElementMemoryIndicators(root); }
     openElementMemoryDialog(type, targetIndex = 1) { return this.memoryManager.openElementMemoryDialog(type, targetIndex); }
     closeElementMemoryDialog() { return this.memoryManager.closeElementMemoryDialog(); }
+    exportMemoriesBackup() { return this.memoryManager.exportMemoriesBackup(); }
+    downloadMemoriesBackup() { return this.memoryManager.downloadMemoriesBackup(); }
+    parseMemoriesBackup(jsonText) { return this.memoryManager.parseMemoriesBackup(jsonText); }
+    applyMemoriesBackup(parsed) { return this.memoryManager.applyMemoriesBackup(parsed); }
+    importMemoriesBackupFile(file) { return this.memoryManager.importMemoriesBackupFile(file); }
 
     _setDropTip(el, text) {
         if (typeof setAppDropTip === 'function') {
@@ -4019,6 +4024,24 @@ class App {
         if (selColorScheme) {
             this.updateColorSchemeUI();
             selColorScheme.onchange = () => this.setColorScheme(selColorScheme.value);
+        }
+
+        const btnMemSave = document.getElementById('btn-memories-save');
+        if (btnMemSave) {
+            btnMemSave.onclick = () => this.downloadMemoriesBackup();
+        }
+        const btnMemLoad = document.getElementById('btn-memories-load');
+        const inputMemLoad = document.getElementById('input-memories-load');
+        if (btnMemLoad && inputMemLoad) {
+            btnMemLoad.onclick = () => inputMemLoad.click();
+            inputMemLoad.onchange = async () => {
+                const file = inputMemLoad.files && inputMemLoad.files[0];
+                try {
+                    if (file) await this.importMemoriesBackupFile(file);
+                } finally {
+                    inputMemLoad.value = '';
+                }
+            };
         }
 
         const settingsVer = document.getElementById('settings-app-version');

@@ -20,6 +20,18 @@ class MemoryManager {
         return 'mm2_element_memories';
     }
 
+    static get BACKUP_FORMAT() {
+        return 'monstamate-memories';
+    }
+
+    static get BACKUP_VERSION() {
+        return 1;
+    }
+
+    static get BACKUP_EXTENSION() {
+        return '.mmate';
+    }
+
     static get ELEMENT_MEMORY_DEFS() {
         if (MemoryManager._elementMemoryDefsCache) {
             return MemoryManager._elementMemoryDefsCache;
@@ -1096,6 +1108,165 @@ class MemoryManager {
         if (this.app.auditionKeyboard && typeof this.app.auditionKeyboard.setQwertyEnabled === 'function') {
             this.app.auditionKeyboard.setQwertyEnabled(this.app.currentView !== 'wavetables');
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Local Backup Export / Import (.mmate JSON)
+    // -------------------------------------------------------------------------
+
+    exportMemoriesBackup() {
+        const appVersion = typeof APP_VERSION !== 'undefined'
+            ? APP_VERSION
+            : (this.app && this.app.constructor && this.app.constructor.VERSION ? this.app.constructor.VERSION : '0.0.0');
+        return {
+            format: MemoryManager.BACKUP_FORMAT,
+            schemaVersion: MemoryManager.BACKUP_VERSION,
+            appVersion,
+            firmwareTarget: '3.1',
+            exportedAt: new Date().toISOString(),
+            patchMemories: this.memories.map((m) => (m ? Array.from(m.rawData) : null)),
+            elementMemories: JSON.parse(JSON.stringify(this.elementMemories))
+        };
+    }
+
+    downloadMemoriesBackup() {
+        if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
+            return null;
+        }
+        const payload = this.exportMemoriesBackup();
+        const json = JSON.stringify(payload, null, 2);
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        const filename = `monstamate-memories-${dateStamp}${MemoryManager.BACKUP_EXTENSION}`;
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }, 100);
+        this.app.showNotification(`Saved memory backup to ${filename}`, 'success');
+        return filename;
+    }
+
+    parseMemoriesBackup(jsonText) {
+        let raw;
+        try {
+            raw = JSON.parse(jsonText);
+        } catch (err) {
+            throw new Error('Selected file is not valid JSON.');
+        }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error('Invalid memory backup format.');
+        }
+        if (raw.format !== MemoryManager.BACKUP_FORMAT) {
+            throw new Error('File is not a MonstaMate memory backup (.mmate).');
+        }
+        const schemaVersion = raw.schemaVersion;
+        if (!Number.isInteger(schemaVersion) || schemaVersion < 1) {
+            throw new Error('Memory backup is missing a valid schemaVersion.');
+        }
+        if (schemaVersion > MemoryManager.BACKUP_VERSION) {
+            throw new Error(`Backup schema v${schemaVersion} is newer than this app supports (v${MemoryManager.BACKUP_VERSION}).`);
+        }
+
+        const patchMemories = [null, null, null, null];
+        let patchCount = 0;
+        if (Array.isArray(raw.patchMemories)) {
+            for (let i = 0; i < 4; i++) {
+                const entry = raw.patchMemories[i];
+                if (Array.isArray(entry) && entry.length === 216 && entry.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) {
+                    patchMemories[i] = new MM2Program(new Uint8Array(entry));
+                    patchCount++;
+                }
+            }
+        }
+
+        const elementMemories = MemoryManager.createEmptyElementMemories();
+        let elementCount = 0;
+        if (raw.elementMemories && typeof raw.elementMemories === 'object' && !Array.isArray(raw.elementMemories)) {
+            const slotCount = MemoryManager.ELEMENT_SLOT_COUNT;
+            for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+                const list = raw.elementMemories[type];
+                if (!Array.isArray(list)) continue;
+                for (let i = 0; i < slotCount; i++) {
+                    const sanitized = MemoryManager.sanitizeElementSlot(type, list[i]);
+                    if (sanitized) {
+                        elementMemories[type][i] = sanitized;
+                        elementCount++;
+                    }
+                }
+            }
+        }
+
+        return {
+            schemaVersion,
+            appVersion: typeof raw.appVersion === 'string' ? raw.appVersion : 'unknown',
+            firmwareTarget: typeof raw.firmwareTarget === 'string' ? raw.firmwareTarget : '3.1',
+            exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : null,
+            patchMemories,
+            elementMemories,
+            patchCount,
+            elementCount
+        };
+    }
+
+    applyMemoriesBackup(parsed) {
+        if (!parsed) return { patchCount: 0, elementCount: 0 };
+        this.memories = parsed.patchMemories.map((m) => (m ? new MM2Program(new Uint8Array(m.rawData)) : null));
+        this.elementMemories = MemoryManager.createEmptyElementMemories();
+        for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+            const srcList = parsed.elementMemories[type] || [];
+            for (let i = 0; i < MemoryManager.ELEMENT_SLOT_COUNT; i++) {
+                this.elementMemories[type][i] = MemoryManager.sanitizeElementSlot(type, srcList[i]);
+            }
+        }
+        this.saveMemories();
+        this.saveElementMemories();
+        this.updateMemoryUI();
+        this.updateElementMemoryIndicators();
+        return {
+            patchCount: this.memories.filter(Boolean).length,
+            elementCount: Object.values(this.elementMemories).reduce((sum, list) => sum + list.filter(Boolean).length, 0)
+        };
+    }
+
+    async importMemoriesBackupFile(file) {
+        if (!file) return false;
+        let parsed;
+        try {
+            const text = await file.text();
+            parsed = this.parseMemoriesBackup(text);
+        } catch (err) {
+            if (typeof this.app._alertDialog === 'function') {
+                await this.app._alertDialog({
+                    title: 'Invalid Memory Backup',
+                    description: err.message
+                });
+            } else {
+                this.app.showNotification(err.message, 'error');
+            }
+            return false;
+        }
+
+        const fileName = file.name || 'backup.mmate';
+        const confirmed = await this._confirmAction(
+            'Load Memory Backup?',
+            `Restore ${parsed.elementCount} element memor${parsed.elementCount === 1 ? 'y' : 'ies'} and ${parsed.patchCount} patch memor${parsed.patchCount === 1 ? 'y' : 'ies'} from "${fileName}" (saved with v${parsed.appVersion})? This will replace your current saved memories.`,
+            'Load Backup',
+            'btn-warning'
+        );
+        if (!confirmed) return false;
+
+        const counts = this.applyMemoriesBackup(parsed);
+        this.app.showNotification(
+            `Loaded ${counts.elementCount} element and ${counts.patchCount} patch memories from ${fileName}`,
+            'success'
+        );
+        return true;
     }
 }
 

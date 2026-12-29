@@ -3253,6 +3253,13 @@ footer.audition-footer {
     width: 72px;
 }
 
+.settings-backup-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
 .license-decl {
     color: var(--text-secondary);
     text-decoration: underline;
