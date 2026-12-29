@@ -1477,6 +1477,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         assert(memApp.elementMemories.flt[0] !== null, 'Dialog Save stores Filter slot 1');
         assertEqual(memApp.elementMemories.flt[0].data.FILTER_FREQ, 140, 'Stored Filter cutoff matches');
         assertEqual(countEl.textContent, '1 of 12 slots saved', 'Dialog footer updates to 1 of 12');
+        assertEqual(slotsEl.children[0].querySelector('.el-mem-summary'), null, 'Populated slot omits summary sub-label below name');
 
         // Rename via name input
         const nameInput = slotsEl.children[0].querySelector('.el-mem-name-input');

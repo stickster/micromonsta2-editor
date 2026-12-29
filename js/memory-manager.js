@@ -1004,14 +1004,6 @@ class MemoryManager {
 
             slotEl.appendChild(head);
 
-            if (isPopulated) {
-                const summaryEl = document.createElement('div');
-                summaryEl.className = 'el-mem-summary';
-                summaryEl.textContent = summary;
-                summaryEl.title = summary;
-                slotEl.appendChild(summaryEl);
-            }
-
             const actions = document.createElement('div');
             actions.className = 'el-mem-actions';
 
