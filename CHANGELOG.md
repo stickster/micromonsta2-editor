@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add confirmation dialog to patch memory M1-4 Clear button.
 - **Editor:** Add Reset All button under Memory Backups to clear stored memories.
 
+### Changed
+- **Editor:** Hide on-screen keyboard footer outside the Editor view.
+
 ---
 
 ## [0.12.1] - 2026-12-28

@@ -430,7 +430,11 @@ main.app-main {
     max-width: var(--max-app-width);
     min-width: var(--min-app-width);
     margin: 0 auto;
-    padding: 16px 20px 100px 20px;
+    padding: 16px 20px 24px 20px;
+}
+
+main.app-main:has(#view-editor.active) {
+    padding-bottom: 100px;
 }
 
 .tab-content {
@@ -2738,6 +2742,10 @@ footer.audition-footer {
     padding: 8px 20px;
     z-index: 90;
     box-shadow: 0 -4px 16px var(--shadow-color);
+}
+
+body:not(:has(#view-editor.active)) footer.audition-footer {
+    display: none;
 }
 
 .audition-bar {

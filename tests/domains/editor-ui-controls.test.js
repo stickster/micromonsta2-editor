@@ -3173,4 +3173,22 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
         }
     });
 
+    await runSection('\n--- [65] On-Screen Keyboard Footer Visibility ---', async () => {
+        if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
+            const css = globalThis.STYLE_CSS;
+            assert(
+                /body:not\(:has\(#view-editor\.active\)\)\s+footer\.audition-footer\s*\{[^}]*display:\s*none\s*;?/.test(css),
+                'style.css hides footer.audition-footer outside Editor view'
+            );
+            assert(
+                /main\.app-main\s*\{[^}]*padding:\s*16px\s+20px\s+24px\s+20px/.test(css),
+                'main.app-main uses compact bottom padding outside Editor view'
+            );
+            assert(
+                /main\.app-main:has\(#view-editor\.active\)\s*\{[^}]*padding-bottom:\s*100px/.test(css),
+                'main.app-main reserves bottom padding for keyboard footer in Editor view'
+            );
+        }
+    });
+
 });
