@@ -1809,6 +1809,7 @@ class App {
     renameElementMemory(type, slotIdx, name) { return this.memoryManager.renameElementMemory(type, slotIdx, name); }
     clearElementMemory(type, slotIdx) { return this.memoryManager.clearElementMemory(type, slotIdx); }
     confirmClearElementMemory(type, slotIdx) { return this.memoryManager.confirmClearElementMemory(type, slotIdx); }
+    confirmLoadElementMemory(type, slotIdx, targetIndex = 1) { return this.memoryManager.confirmLoadElementMemory(type, slotIdx, targetIndex); }
     loadElementMemory(type, slotIdx, targetIndex = 1) { return this.memoryManager.loadElementMemory(type, slotIdx, targetIndex); }
     updateElementMemoryIndicators(root = null) { return this.memoryManager.updateElementMemoryIndicators(root); }
     openElementMemoryDialog(type, targetIndex = 1) { return this.memoryManager.openElementMemoryDialog(type, targetIndex); }

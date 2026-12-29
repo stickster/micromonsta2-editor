@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Editor:** Warn when loading incompatible oscillator algorithm memories across Osc 1 and Osc 2/3.
 - **Editor:** Add .mmate JSON memory backup save and load in Editor Preferences.
 - **Editor:** Add 12-slot element memories with shared dialog and clipboard icons.
 

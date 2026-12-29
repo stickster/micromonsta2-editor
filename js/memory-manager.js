@@ -286,7 +286,38 @@ class MemoryManager {
         const entry = { data: cleanData };
         if (name) entry.name = name;
         if (savedAt !== null) entry.savedAt = savedAt;
+        if (def.indexed && Number.isInteger(rawEntry.sourceIndex) && rawEntry.sourceIndex >= 1 && rawEntry.sourceIndex <= def.count) {
+            entry.sourceIndex = rawEntry.sourceIndex;
+        }
         return entry;
+    }
+
+    /**
+     * Checks whether a saved single-oscillator memory uses an algorithm
+     * incompatible with the target oscillator (wavetable -> Osc 1 or FM -> Osc 2/3).
+     */
+    static getOscAlgorithmMismatch(entry, targetIndex) {
+        if (!entry || !entry.data || typeof entry.data.algo !== 'number') return null;
+        const algo = entry.data.algo;
+        if (algo < 12) return null;
+        const srcIdx = entry.sourceIndex;
+        if (targetIndex === 1 && (srcIdx >= 2 || algo > 15)) {
+            return {
+                kind: 'wavetable-to-osc1',
+                title: 'Incompatible Oscillator Algorithm',
+                message: 'This memory uses a wavetable algorithm from Osc 2/3, which Osc 1 does not support. Load the remaining parameters and keep Osc 1\'s current algorithm?',
+                toast: 'Osc 1 does not support wavetables; skipped algorithm and loaded other parameters.'
+            };
+        }
+        if (targetIndex >= 2 && srcIdx === 1) {
+            return {
+                kind: 'fm-to-osc23',
+                title: 'Incompatible Oscillator Algorithm',
+                message: `This memory uses an FM algorithm from Osc 1, which Osc ${targetIndex} does not support. Load the remaining parameters and keep Osc ${targetIndex}'s current algorithm?`,
+                toast: `Osc ${targetIndex} does not support FM algorithms; skipped algorithm and loaded other parameters.`
+            };
+        }
+        return null;
     }
 
     static summarizeElementSlot(type, entry) {
@@ -761,6 +792,7 @@ class MemoryManager {
         const rawName = opts.name !== undefined ? opts.name : (existing && existing.name ? existing.name : '');
         const name = typeof rawName === 'string' ? rawName.trim().slice(0, 32) : '';
         const entry = { data, savedAt: Date.now() };
+        if (def.indexed) entry.sourceIndex = this._clampTargetIndex(type, targetIndex);
         if (name) entry.name = name;
         slots[slotIdx] = entry;
 
@@ -830,6 +862,29 @@ class MemoryManager {
         return this.clearElementMemory(type, slotIdx);
     }
 
+    async confirmLoadElementMemory(type, slotIdx, targetIndex = 1) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        const slots = this.elementMemories[type];
+        if (!def || !slots || slotIdx < 0 || slotIdx >= MemoryManager.ELEMENT_SLOT_COUNT) return false;
+        const entry = slots[slotIdx];
+        if (!entry || !entry.data) {
+            this.app.showNotification(`${def.label} Slot ${slotIdx + 1} is empty.`, 'info');
+            return false;
+        }
+        const idx = this._clampTargetIndex(type, targetIndex);
+        const mismatch = type === 'osc' ? MemoryManager.getOscAlgorithmMismatch(entry, idx) : null;
+        if (mismatch) {
+            const confirmed = await this._confirmAction(
+                mismatch.title,
+                mismatch.message,
+                'Load Anyway',
+                'btn-warning'
+            );
+            if (!confirmed) return false;
+        }
+        return this.loadElementMemory(type, slotIdx, idx);
+    }
+
     loadElementMemory(type, slotIdx, targetIndex = 1) {
         const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
         const slots = this.elementMemories[type];
@@ -845,6 +900,7 @@ class MemoryManager {
         const targetLabel = this.getElementLabel(type, idx);
         const partLabel = this.app.activeSlot === 0 ? 'A' : 'B';
         const onChange = this.app.createOnChange();
+        const mismatch = type === 'osc' ? MemoryManager.getOscAlgorithmMismatch(entry, idx) : null;
 
         if (type === 'mtx' && typeof this.app.clearMatrixSlotBypass === 'function') {
             this.app.clearMatrixSlotBypass(idx);
@@ -855,6 +911,7 @@ class MemoryManager {
         this.app.beginUndoGroup(`Load ${def.label} Slot ${slotIdx + 1} into ${targetLabel} (Part ${partLabel})`);
         for (const [role, paramKey] of Object.entries(paramMap)) {
             if (entry.data[role] === undefined) continue;
+            if (mismatch && role === 'algo') continue;
             const prevVal = this.app.activeTimbre.getValue(paramKey);
             let nextVal = entry.data[role];
             if (typeof clampTargetSectionValue === 'function') {
@@ -868,7 +925,11 @@ class MemoryManager {
         }
         this.app.endUndoGroup();
         this.app.refreshEditorControls();
-        this.app.showNotification(`Loaded ${def.label} Slot ${slotIdx + 1} into ${targetLabel}`, 'success');
+        if (mismatch) {
+            this.app.showNotification(mismatch.toast, 'warning');
+        } else {
+            this.app.showNotification(`Loaded ${def.label} Slot ${slotIdx + 1} into ${targetLabel}`, 'success');
+        }
         return true;
     }
 
@@ -979,8 +1040,8 @@ class MemoryManager {
             loadBtn.title = isPopulated
                 ? `Load Slot ${i + 1} into ${this.getElementLabel(type, targetIndex)}`
                 : `Slot ${i + 1} is empty`;
-            loadBtn.onclick = () => {
-                const ok = this.loadElementMemory(type, i, targetIndex);
+            loadBtn.onclick = async () => {
+                const ok = await this.confirmLoadElementMemory(type, i, targetIndex);
                 if (ok) {
                     this.closeElementMemoryDialog();
                 }

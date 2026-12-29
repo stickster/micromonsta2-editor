@@ -1303,13 +1303,18 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             assert(memApp.elementMemories[t].every((s) => s === null), `${t} slots start empty`);
         }
 
-        // Cross-index oscillator save (Osc 2 wavetable algo 30 -> load into Osc 1 clamps to 15)
+        // Cross-index oscillator save (Osc 2 wavetable algo 30 -> load into Osc 1 warns and skips algo)
         memApp.timbreA.setValue('OSC2_ALGO', 30);
         memApp.timbreA.setValue('OSC2_SHAPE', 77);
         memApp.timbreA.setValue('OSC2_TUNE', 76);
         memApp.timbreA.setValue('MIX_OSC2', 100);
         assertEqual(memApp.storeElementMemory('osc', 0, 2, { name: 'WT Lead' }), true, 'Stores Osc 2 in slot 1');
         assertEqual(memApp.elementMemories.osc[0].name, 'WT Lead', 'Preserves custom memory name');
+        assertEqual(memApp.elementMemories.osc[0].sourceIndex, 2, 'Records sourceIndex for indexed oscillator memory');
+
+        const lastNotes = [];
+        const origNotify = memApp.showNotification;
+        memApp.showNotification = (msg, kind) => { lastNotes.push({ msg, kind }); };
 
         memApp.timbreA.setValue('OSC1_ALGO', 6);
         memApp.timbreA.setValue('OSC1_SHAPE', 0);
@@ -1317,14 +1322,36 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         memApp.undoStack = [];
         memApp.redoStack = [];
         assertEqual(memApp.loadElementMemory('osc', 0, 1), true, 'Loads Osc slot 1 into Osc 1');
-        assertEqual(memApp.timbreA.getValue('OSC1_ALGO'), 15, 'Clamps OSC1_ALGO to max 15 when loading Osc 2+ wavetable algo');
+        assertEqual(memApp.timbreA.getValue('OSC1_ALGO'), 6, 'Keeps OSC1_ALGO unchanged when loading Osc 2+ wavetable algo');
         assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 77, 'Loads shape into Osc 1');
         assertEqual(memApp.timbreA.getValue('MIX_OSC1'), 100, 'Loads mix into Osc 1');
+        assert(lastNotes.some((n) => n.kind === 'warning' && n.msg.includes('wavetable')), 'Emits warning toast on wavetable -> Osc 1 mismatch');
         assertEqual(memApp.undoStack.length, 1, 'Loading element memory creates 1 atomic undo step');
         memApp.undo();
         assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 0, 'Single undo reverts element memory load');
         memApp.redo();
         assertEqual(memApp.timbreA.getValue('OSC1_SHAPE'), 77, 'Single redo reapplies element memory load');
+
+        // Reverse mismatch: Osc 1 FM algo (12..15) -> Osc 2 warns and skips algo
+        memApp.timbreA.setValue('OSC1_ALGO', 13);
+        memApp.timbreA.setValue('OSC1_SHAPE', 45);
+        memApp.storeElementMemory('osc', 1, 1);
+        memApp.timbreA.setValue('OSC2_ALGO', 6);
+        memApp.timbreA.setValue('OSC2_SHAPE', 10);
+        const origConfirmMismatch = memApp._confirmDialog;
+        let mismatchPrompt = null;
+        memApp._confirmDialog = async (opts) => { mismatchPrompt = opts; return false; };
+        assertEqual(await memApp.confirmLoadElementMemory('osc', 1, 2), false, 'Canceling FM -> Osc 2 mismatch warning aborts load');
+        assert(mismatchPrompt && mismatchPrompt.description.includes('FM'), 'Mismatch dialog warns about incompatible FM algorithm');
+        assertEqual(memApp.timbreA.getValue('OSC2_SHAPE'), 10, 'Canceled mismatch load leaves Osc 2 unchanged');
+        memApp._confirmDialog = async () => true;
+        lastNotes.length = 0;
+        assertEqual(await memApp.confirmLoadElementMemory('osc', 1, 2), true, 'Confirming FM -> Osc 2 mismatch loads compatible params');
+        assertEqual(memApp.timbreA.getValue('OSC2_ALGO'), 6, 'Keeps OSC2_ALGO unchanged on FM -> Osc 2 mismatch');
+        assertEqual(memApp.timbreA.getValue('OSC2_SHAPE'), 45, 'Applies compatible Osc 1 shape to Osc 2');
+        assert(lastNotes.some((n) => n.kind === 'warning' && n.msg.includes('FM')), 'Emits warning toast on FM -> Osc 2 mismatch');
+        memApp._confirmDialog = origConfirmMismatch;
+        memApp.showNotification = origNotify;
 
         // Single envelope save (Env 1 with vel -> load into Env 2)
         memApp.timbreA.setValue('ENV1_ATK', 55);
@@ -1460,7 +1487,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         // Load via Slot 1 button closes dialog and restores value
         memApp.timbreA.setValue('FILTER_FREQ', 20);
         const slot0Load = slotsEl.children[0].querySelectorAll('.btn').find((b) => b.getAttribute('data-slot-action') === 'load');
-        slot0Load.onclick();
+        await slot0Load.onclick();
         assertEqual(dialog.open, false, 'Loading from dialog closes dialog');
         assertEqual(memApp.timbreA.getValue('FILTER_FREQ'), 140, 'Loading from dialog restores Filter cutoff');
 
