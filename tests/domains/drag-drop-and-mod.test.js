@@ -1266,6 +1266,8 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
                 cardHeaderRules.every((m) => !/border-bottom\s*:/.test(m[1])),
                 'Panel headers omit bottom divider border'
             );
+            const memGridMatch = globalThis.STYLE_CSS.match(/\.el-mem-grid\s*\{([^}]*)\}/);
+            assert(memGridMatch && /grid-template-columns:\s*1fr\s*;/.test(memGridMatch[1]), 'Element memory dialog uses single-column slot list');
         }
 
         // Build full editor grid and verify every clipboard trigger exists & S1-S8 are gone
