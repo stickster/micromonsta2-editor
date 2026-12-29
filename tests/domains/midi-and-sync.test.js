@@ -3466,4 +3466,127 @@ MM2TestRunner.register('MIDI, Hardware Sync & Connection Lifecycle', async ({ as
         }
     });
 
+    await runSection('\n--- [78] Connect Dialog Auto Live Sync Checkbox & Preference Tests ---', async () => {
+        window.localStorage.removeItem('mm2_auto_live_sync_on_connect');
+        assert(globalThis.INDEX_HTML.includes('id="sync-action-live-sync-chk"'), 'Connect dialog includes auto Live Sync checkbox');
+        assert(globalThis.INDEX_HTML.includes('id="settings-auto-live-sync"'), 'Editor Preferences includes auto Live Sync checkbox');
+
+        const dialog = document.createElement('dialog');
+        dialog.id = 'sync-action-dialog';
+        dialog.open = false;
+        dialog.returnValue = '';
+        let nextChoice = 'ignore';
+        dialog.showModal = () => {
+            dialog.open = true;
+            setTimeout(() => {
+                dialog.open = false;
+                dialog.returnValue = nextChoice;
+                dialog.dispatchEvent({ type: 'close' });
+            }, 0);
+        };
+        const rowEl = document.createElement('label');
+        rowEl.id = 'sync-action-live-sync-row';
+        rowEl.style = { display: 'none' };
+        const dialogChk = document.createElement('input');
+        dialogChk.id = 'sync-action-live-sync-chk';
+        dialogChk.type = 'checkbox';
+        dialogChk.checked = false;
+        const settingsChk = document.createElement('input');
+        settingsChk.id = 'settings-auto-live-sync';
+        settingsChk.type = 'checkbox';
+        settingsChk.checked = false;
+
+        document.registerMockElement('sync-action-dialog', dialog);
+        document.registerMockElement('sync-action-live-sync-row', rowEl);
+        document.registerMockElement('sync-action-live-sync-chk', dialogChk);
+        document.registerMockElement('settings-auto-live-sync', settingsChk);
+
+        try {
+            const app = new App();
+            app.midi.inPort = { id: 'mm2-in', name: 'MicroMonsta 2' };
+            app.midi.outPort = { id: 'mm2-out', name: 'MicroMonsta 2', send: () => { } };
+            app.midi.hardwareResponsive = true;
+            app.midi.probeHardware = () => true;
+            app.buildSettingsUI();
+
+            assertEqual(app.autoLiveSyncOnConnect, false, 'autoLiveSyncOnConnect defaults to false');
+            assertEqual(settingsChk.checked, false, 'Editor Preferences checkbox defaults unchecked');
+
+            // Toggling Editor Preferences persists and syncs dialog checkbox
+            settingsChk.checked = true;
+            settingsChk.onchange();
+            assertEqual(app.autoLiveSyncOnConnect, true, 'Preferences toggle sets autoLiveSyncOnConnect true');
+            assertEqual(dialogChk.checked, true, 'Preferences toggle syncs dialog checkbox');
+            assertEqual(window.localStorage.getItem('mm2_auto_live_sync_on_connect'), 'true', 'Persists setting in localStorage');
+
+            // Reloaded App picks up persisted value
+            const reloaded = new App();
+            assertEqual(reloaded.autoLiveSyncOnConnect, true, 'Persisted autoLiveSyncOnConnect loads across App instances');
+
+            // promptSyncAction without showLiveSyncOption hides checkbox row
+            nextChoice = 'ignore';
+            await app.promptSyncAction({ title: 'Enable?', description: 'd', fetchDetail: 'f', pushDetail: 'p' });
+            assertEqual(rowEl.style.display, 'none', 'Hides auto Live Sync checkbox when showLiveSyncOption is false');
+
+            // promptReconnectSync shows checkbox row and passes flag on fetch
+            let rowSeenVisible = false;
+            const origShow = dialog.showModal;
+            dialog.showModal = () => {
+                rowSeenVisible = rowEl.style.display === '';
+                origShow();
+            };
+            let fetchCalled = 0;
+            let liveOnFetchFlag = null;
+            app.fetchActiveProgram = () => {
+                fetchCalled++;
+                liveOnFetchFlag = app._enableLiveSyncOnFetch;
+            };
+            nextChoice = 'fetch';
+            await app.promptReconnectSync({ isReconnect: false, portName: 'MicroMonsta 2' });
+            assertEqual(rowSeenVisible, true, 'promptReconnectSync shows auto Live Sync checkbox row');
+            assertEqual(fetchCalled, 1, 'Connect fetch triggers fetchActiveProgram');
+            assertEqual(liveOnFetchFlag, true, 'Connect fetch arms _enableLiveSyncOnFetch when option is enabled');
+
+            // Toggle OFF via dialog helper and verify push does NOT enable Live Sync
+            app.setAutoLiveSyncOnConnect(false);
+            assertEqual(settingsChk.checked, false, 'setAutoLiveSyncOnConnect(false) syncs Preferences checkbox');
+            let pushedOpts = null;
+            app.pushAllPartsToHardware = (opts) => { pushedOpts = opts; };
+            app._isPromptingSync = false;
+            nextChoice = 'push';
+            await app.promptReconnectSync({ isReconnect: false, portName: 'MicroMonsta 2' });
+            assertEqual(pushedOpts && pushedOpts.enableLiveSync, false, 'Connect push passes enableLiveSync: false when unchecked');
+
+            // Toggle ON and verify push passes enableLiveSync: true
+            app.setAutoLiveSyncOnConnect(true);
+            app._isPromptingSync = false;
+            nextChoice = 'push';
+            await app.promptReconnectSync({ isReconnect: false, portName: 'MicroMonsta 2' });
+            assertEqual(pushedOpts && pushedOpts.enableLiveSync, true, 'Connect push passes enableLiveSync: true when checked');
+
+            // Verify real pushAllPartsToHardware enables Live Sync on v3.1 success and keeps it off on failure
+            const pushApp = new App();
+            pushApp.midi.inPort = { id: 'mm2-in', name: 'MicroMonsta 2' };
+            pushApp.midi.outPort = { id: 'mm2-out', name: 'MicroMonsta 2', send: () => { } };
+            pushApp.midi.hardwareResponsive = true;
+            pushApp.synthTimbralMode = 'monotimbral';
+            pushApp._canUseV31SysEx = () => true;
+            pushApp.midi.sendAddressedProgram = async () => ({ ok: false, name: 'BUSY' });
+            pushApp.pushAllPartsToHardware({ enableLiveSync: true });
+            await new Promise((r) => setTimeout(r, 10));
+            assertEqual(pushApp.midi.liveSync, false, 'Push failure keeps Live Sync disabled');
+
+            pushApp.midi.sendAddressedProgram = async () => ({ ok: true });
+            pushApp.pushAllPartsToHardware({ enableLiveSync: true });
+            await new Promise((r) => setTimeout(r, 10));
+            assertEqual(pushApp.midi.liveSync, true, 'Successful push with enableLiveSync enables Live Sync');
+        } finally {
+            document.registerMockElement('sync-action-dialog', null);
+            document.registerMockElement('sync-action-live-sync-row', null);
+            document.registerMockElement('sync-action-live-sync-chk', null);
+            document.registerMockElement('settings-auto-live-sync', null);
+            window.localStorage.removeItem('mm2_auto_live_sync_on_connect');
+        }
+    });
+
 });

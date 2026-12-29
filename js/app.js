@@ -124,6 +124,7 @@ class App {
         };
         this.keyboardScaleDegreeMode = this._readStorage('mm2_kbd_scale_degree') !== 'false';
         this.keyboardKeymapVisible = this._readStorage('mm2_kbd_keymap') === 'true';
+        this.autoLiveSyncOnConnect = this._readStorage('mm2_auto_live_sync_on_connect') === 'true';
         this.colorScheme = this._readStoredColorScheme();
 
         // Live Editing, History & Compare State
@@ -3559,12 +3560,29 @@ class App {
         }
     }
 
-    promptSyncAction({ title, description, fetchDetail, pushDetail, ignoreLabel = 'Ignore', requireVerified = false } = {}) {
+    promptSyncAction({ title, description, fetchDetail, pushDetail, ignoreLabel = 'Ignore', requireVerified = false, showLiveSyncOption = false } = {}) {
         this._syncActionRequireVerified = !!requireVerified;
         return this._openDialog(
             'sync-action-dialog',
-            () => this._updateSyncActionDialogState(),
-            () => { this._syncActionRequireVerified = false; },
+            () => {
+                this._updateSyncActionDialogState();
+                const row = document.getElementById('sync-action-live-sync-row');
+                const chk = document.getElementById('sync-action-live-sync-chk');
+                if (row) row.style.display = showLiveSyncOption ? '' : 'none';
+                if (chk) {
+                    chk.checked = !!this.autoLiveSyncOnConnect;
+                    chk.onchange = showLiveSyncOption
+                        ? () => this.setAutoLiveSyncOnConnect(chk.checked)
+                        : null;
+                }
+            },
+            () => {
+                this._syncActionRequireVerified = false;
+                const row = document.getElementById('sync-action-live-sync-row');
+                const chk = document.getElementById('sync-action-live-sync-chk');
+                if (row) row.style.display = 'none';
+                if (chk) chk.onchange = null;
+            },
             {
                 'sync-action-title': title,
                 'sync-action-desc': description,
@@ -3658,14 +3676,18 @@ class App {
                     : `Connected to your MicroMonsta 2 synthesizer${portSuffix}. Choose whether to fetch parameters from the hardware, push this editor's parameters to the synth, or ignore:`,
                 fetchDetail: 'Reads active edit buffer settings from the synth hardware into Part A and Part B.',
                 pushDetail: 'Transmits current patch parameters in the editor to the synth hardware.',
-                requireVerified: true
+                requireVerified: true,
+                showLiveSyncOption: true
             });
 
             if (choice === 'fetch') {
+                if (this.autoLiveSyncOnConnect) {
+                    this._enableLiveSyncOnFetch = true;
+                }
                 this.fetchActiveProgram(0, { probe: 'load' });
             } else if (choice === 'push') {
                 this.showNotification('Pushing patch settings from editor to MM2...', 'info');
-                this.pushAllPartsToHardware();
+                this.pushAllPartsToHardware({ enableLiveSync: this.autoLiveSyncOnConnect });
                 if (this.midi && this.midi.inPort && this.midi.outPort) {
                     setTimeout(() => this._probeIfNeeded(2500), 200);
                 }
@@ -3682,7 +3704,7 @@ class App {
         }
     }
 
-    pushAllPartsToHardware() {
+    pushAllPartsToHardware({ enableLiveSync = false } = {}) {
         if (!this.midi.outPort) {
             this.showNotification('No MIDI Output port selected.', 'error');
             return;
@@ -3703,8 +3725,14 @@ class App {
                     }
                     this._setOriginalSnapshot(0, this.timbreA);
                     this._setOriginalSnapshot(1, this.timbreB);
+                    if (enableLiveSync) {
+                        this._setLiveSyncState(true);
+                    }
                     this.updateSyncStatus(this.syncIdleStatus);
-                    this.showNotification('Successfully pushed COMBI to MicroMonsta 2!', 'success');
+                    this.showNotification(
+                        enableLiveSync ? 'Live Sync ENABLED (Pushed COMBI to MM2)' : 'Successfully pushed COMBI to MicroMonsta 2!',
+                        'success'
+                    );
                 } catch (err) {
                     this.showNotification('Failed to push COMBI: ' + err.message, 'error');
                 }
@@ -3730,8 +3758,14 @@ class App {
                         }
                         this._setOriginalSnapshot(1, this.timbreB);
                     }
+                    if (enableLiveSync) {
+                        this._setLiveSyncState(true);
+                    }
                     this.updateSyncStatus(this.syncIdleStatus);
-                    this.showNotification('Successfully pushed settings to MicroMonsta 2!', 'success');
+                    this.showNotification(
+                        enableLiveSync ? 'Live Sync ENABLED (Pushed settings to MM2)' : 'Successfully pushed settings to MicroMonsta 2!',
+                        'success'
+                    );
                 } catch (err) {
                     this.showNotification('Failed to push settings: ' + err.message, 'error');
                 }
@@ -3753,8 +3787,14 @@ class App {
                     }
                 }, 100);
             }
+            if (enableLiveSync) {
+                this._setLiveSyncState(true);
+            }
             this.updateSyncStatus(this.syncIdleStatus);
-            this.showNotification('Successfully pushed settings to MicroMonsta 2!', 'success');
+            this.showNotification(
+                enableLiveSync ? 'Live Sync ENABLED (Pushed settings to MM2)' : 'Successfully pushed settings to MicroMonsta 2!',
+                'success'
+            );
         } catch (err) {
             this.showNotification('Failed to push settings: ' + err.message, 'error');
         }
@@ -4019,6 +4059,12 @@ class App {
             'settings-kbd-scale-degree',
             this.keyboardScaleDegreeMode,
             (checked) => this.setKeyboardScaleDegreeMode(checked)
+        );
+
+        this._bindSettingsToggle(
+            'settings-auto-live-sync',
+            this.autoLiveSyncOnConnect,
+            (checked) => this.setAutoLiveSyncOnConnect(checked)
         );
 
         const selColorScheme = document.getElementById('settings-color-scheme');
@@ -4435,6 +4481,17 @@ class App {
         }
         if (this._shortcutsDialogOpen) {
             this._updateShortcutsPianoModeUI();
+        }
+    }
+
+    setAutoLiveSyncOnConnect(enabled) {
+        this.autoLiveSyncOnConnect = !!enabled;
+        this._writeStorage('mm2_auto_live_sync_on_connect', this.autoLiveSyncOnConnect ? 'true' : 'false');
+        if (typeof document !== 'undefined') {
+            const settingsChk = document.getElementById('settings-auto-live-sync');
+            if (settingsChk) settingsChk.checked = this.autoLiveSyncOnConnect;
+            const dialogChk = document.getElementById('sync-action-live-sync-chk');
+            if (dialogChk) dialogChk.checked = this.autoLiveSyncOnConnect;
         }
     }
 

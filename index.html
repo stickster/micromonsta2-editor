@@ -421,6 +421,15 @@
                                     of the active key and scale.</span>
                             </div>
 
+                            <div class="setting-item">
+                                <label class="setting-checkbox-label">
+                                    <input type="checkbox" id="settings-auto-live-sync" class="settings-checkbox">
+                                    <span>Enable Live Sync after connect Fetch or Push</span>
+                                </label>
+                                <span class="setting-desc setting-desc-indented">Turns Live Sync on automatically after choosing
+                                    Fetch or Push in the connect dialog.</span>
+                            </div>
+
                             <div class="settings-undo-row">
                                 <div class="setting-item">
                                     <label class="setting-label" for="settings-undo-levels">Patch Undo</label>
@@ -621,6 +630,10 @@
                     <strong>Push to MM2:</strong> <span id="sync-action-push-detail"></span>
                 </div>
             </div>
+            <label id="sync-action-live-sync-row" class="setting-checkbox-label dialog-checkbox-row" style="display: none;">
+                <input type="checkbox" id="sync-action-live-sync-chk" class="settings-checkbox">
+                <span>Turn Live Sync on immediately after Fetch or Push</span>
+            </label>
             <form method="dialog" class="dialog-button-bar">
                 <button type="submit" value="ignore" id="sync-action-ignore-btn" class="btn btn-secondary"
                     autofocus>Ignore</button>
