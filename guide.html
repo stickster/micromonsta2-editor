@@ -14,7 +14,7 @@
             };
             apply();
             window.addEventListener('storage', (e) => { if (!e.key || e.key === 'mm2_color_scheme') apply(); });
-        } catch (_) {}
+        } catch (_) { }
     </script>
     <title>MonstaMate Guide: Practical How-To for MicroMonsta 2</title>
     <meta name="description"
@@ -59,7 +59,8 @@
         <div class="docs-header-inner">
             <a href="./" class="docs-brand">
                 <img class="docs-brand-logo" src="favicon.svg" alt="" width="38" height="38" aria-hidden="true">
-                <span class="docs-brand-title">Monsta<span>Mate</span><small class="docs-brand-subtitle">for MicroMonsta 2</small></span>
+                <span class="docs-brand-title">Monsta<span>Mate</span><small class="docs-brand-subtitle">for MicroMonsta
+                        2</small></span>
             </a>
             <nav class="docs-nav" aria-label="Documentation">
                 <a href="guide.html" aria-current="page">Guide</a>
@@ -89,9 +90,14 @@
                 <h2>1. Connect Your Synth</h2>
                 <ol>
                     <li>Plug your MicroMonsta 2 (firmware v3.1+) into your computer with a USB cable.</li>
-                    <li>Open <a href="./">MonstaMate</a> in Chrome, Edge, or Opera and allow MIDI and SysEx access when prompted.</li>
-                    <li>Wait for the green connected status in the top-right corner. If you want hardware knob turns to update the screen live, go to <strong>Settings</strong> and click <strong>Enable NRPN + SysEx</strong>.</li>
-                    <li>MonstaMate's theme follows your system appearance by default. To change it, open <strong>Settings</strong> and pick <strong>System</strong>, <strong>Light</strong>, or <strong>Dark</strong> under <strong>Editor Preferences</strong>.</li>
+                    <li>Open <a href="./">MonstaMate</a> in Chrome, Edge, or Opera and allow MIDI and SysEx access when
+                        prompted.</li>
+                    <li>Wait for the green connected status in the top-right corner. If you want hardware knob turns to
+                        update the screen live, go to <strong>Settings</strong> and click <strong>Enable NRPN +
+                            SysEx</strong>.</li>
+                    <li>MonstaMate's theme follows your system appearance by default. To change it, open
+                        <strong>Settings</strong> and pick <strong>System</strong>, <strong>Light</strong>, or
+                        <strong>Dark</strong> under <strong>Editor Preferences</strong>.</li>
                 </ol>
             </section>
 
@@ -99,40 +105,54 @@
                 <h2>2. Back Up Your Synth Before Editing</h2>
                 <ol>
                     <li>Open the <strong>Librarian</strong> tab and click <strong>+ New Bank</strong>.</li>
-                    <li>Click <strong>Hardware EEPROM</strong>, choose <strong>Read Programs</strong>, set the range (for example, Bank <code>0</code>, Slot <code>0</code>, Count <code>100</code>), and click <strong>Start Transfer</strong>.</li>
+                    <li>Click <strong>Hardware EEPROM</strong>, choose <strong>Read Programs</strong>, set the range
+                        (for example, Bank <code>0</code>, Slot <code>0</code>, Count <code>100</code>), and click
+                        <strong>Start Transfer</strong>.</li>
                     <li>Click <strong>Export Bank .syx</strong> to save a copy to disk.</li>
                 </ol>
                 <div class="docs-callout">
                     <strong>Tip:</strong> Turn <strong>Live Sync</strong> off until you finish backing up, or use
-                    <strong>Fetch from MM2</strong> and <strong>Push to MM2</strong> when you want manual control over what reaches the synth.
+                    <strong>Fetch from MM2</strong> and <strong>Push to MM2</strong> when you want manual control over
+                    what reaches the synth.
                 </div>
             </section>
 
             <section class="docs-section">
                 <h2>3. Pull a Patch and Shape It</h2>
                 <ul>
-                    <li>Click <strong>Fetch from MM2</strong> to pull the active patch into the editor, or turn on <strong>Live Sync</strong> so every move plays on the synth right away.</li>
-                    <li>Click <strong>Init</strong> for a blank patch, <strong>Randomize</strong> for a fresh starting point, or <strong>Mutate</strong> to nudge the current sound without breaking it.</li>
-                    <li>Click <strong>Solo</strong> or <strong>Mute</strong> on Oscillator 1, 2, 3, or Noise to isolate individual sources.</li>
-                    <li>Drag the A, D, S, and R points right on the envelope graph and watch the filter curve update as you turn cutoff and resonance.</li>
-                    <li>Drag an LFO, Envelope, or Math Multiplier badge onto any destination control to wire a mod slot. Drag slots to copy or reorder them, or toggle bypass to hear before and after.</li>
-                    <li>Click any knob readout to type an exact value, or hold <code>Shift</code> or <code>Ctrl</code> while dragging for fine control.</li>
+                    <li>Click <strong>Fetch from MM2</strong> to pull the active patch into the editor, or turn on
+                        <strong>Live Sync</strong> so every move plays on the synth right away.</li>
+                    <li>Click <strong>Init</strong> for a blank patch, <strong>Randomize</strong> for a fresh starting
+                        point, or <strong>Mutate</strong> to nudge the current sound without breaking it.</li>
+                    <li>Click <strong>Solo</strong> or <strong>Mute</strong> on Oscillator 1, 2, 3, or Noise to isolate
+                        individual sources.</li>
+                    <li>Drag the A, D, S, and R points right on the envelope graph and watch the filter curve update as
+                        you turn cutoff and resonance.</li>
+                    <li>Drag an LFO, Envelope, or Math Multiplier badge onto any destination control to wire a mod slot.
+                        Drag slots to copy or reorder them, or toggle bypass to hear before and after.</li>
+                    <li>Click any knob readout to type an exact value, or hold <code>Shift</code> or <code>Ctrl</code>
+                        while dragging for fine control.</li>
                 </ul>
             </section>
 
             <section class="docs-section">
                 <h2>4. Compare Ideas Without Losing Your Sound</h2>
                 <ul>
-                    <li>Press <code>Cmd/Ctrl+Z</code> to undo mistakes, or click and hold the Undo button to jump back to an earlier step.</li>
+                    <li>Press <code>Cmd/Ctrl+Z</code> to undo mistakes, or click and hold the Undo button to jump back
+                        to an earlier step.</li>
                     <li>Click <strong>Compare</strong> to toggle between your edits and the patch you started from.</li>
-                    <li>Drag <strong>Part A</strong> or <strong>Part B</strong> onto <code>M1</code>–<code>M4</code> in the top bar to park variations while you work.</li>
+                    <li>Drag <strong>Part A</strong> or <strong>Part B</strong> onto <code>M1</code>–<code>M4</code> in
+                        the top bar to park variations while you work.</li>
                 </ul>
             </section>
 
             <section class="docs-section">
                 <h2>5. Play Notes Without an External Keyboard</h2>
                 <p>
-                    Use the keyboard bar along the bottom to test sounds on the desk. Play keys <code>A</code>–<code>K</code> on your computer keyboard, press <code>Z</code> or <code>X</code> to shift octaves, press <code>Space</code> to hold notes, and press <code>Esc</code> to silence stuck notes.
+                    Use the keyboard bar along the bottom to test sounds on the desk. Play keys
+                    <code>A</code>–<code>K</code> on your computer keyboard, press <code>Z</code> or <code>X</code> to
+                    shift octaves, press <code>Space</code> to hold notes, and press <code>Esc</code> to silence stuck
+                    notes.
                 </p>
             </section>
 
@@ -149,12 +169,21 @@
             <section class="docs-section">
                 <h2>7. Build and Flash Wavetables</h2>
                 <ul>
-                    <li>Draw slices directly on the canvas, or click <strong>Import WAV</strong> in the <strong>Local Library</strong> panel (keyframes start unmarked).</li>
-                    <li>Toggle <strong>Waveform</strong> / <strong>Harmonics</strong> to draw raw wave shapes or edit 64 harmonics. In Harmonics mode, <strong>Mag</strong> sets each harmonic's amplitude and <strong>Phase</strong> shifts its timing from −π to +π.</li>
+                    <li>Draw slices directly on the canvas, or click <strong>Import WAV</strong> in the <strong>Local
+                            Library</strong> panel (keyframes start unmarked).</li>
+                    <li>Toggle <strong>Waveform</strong> / <strong>Harmonics</strong> to draw raw wave shapes or edit 64
+                        harmonics. In Harmonics mode, <strong>Mag</strong> sets each harmonic's amplitude and
+                        <strong>Phase</strong> shifts its timing from −π to +π.</li>
                     <li>Hold the canvas or press <code>Space</code> to audition the active wavetable as you edit.</li>
-                    <li>Press <code>Up</code>/<code>Down</code> or <code>Home</code>/<code>End</code> to move between slices, <code>A</code> for Select All, <code>K</code> to toggle keyframes, <code>N</code> to normalize, and <code>D</code> to remove DC. Press <code>?</code> for the full Wavetables shortcut list.</li>
-                    <li>Click <strong>Save</strong> to store a wavetable locally, and click <strong>WAV</strong> on any library row to download a local backup.</li>
-                    <li>Click <strong>Send to MM2</strong> to flash directly to slots <code>WT01</code>–<code>WT48</code> over USB-MIDI. Flashing pauses audio for about 11 seconds, so keep the synth powered on until verification finishes.</li>
+                    <li>Press <code>Up</code>/<code>Down</code> or <code>Home</code>/<code>End</code> to move between
+                        slices, <code>A</code> for Select All, <code>K</code> to toggle keyframes, <code>N</code> to
+                        normalize, and <code>D</code> to remove DC. Press <code>?</code> for the full Wavetables
+                        shortcut list.</li>
+                    <li>Click <strong>Save</strong> to store a wavetable locally, and click <strong>WAV</strong> on any
+                        library row to download a local backup.</li>
+                    <li>Click <strong>Send to MM2</strong> to flash directly to slots
+                        <code>WT01</code>–<code>WT48</code> over USB-MIDI. Flashing pauses audio for about 11 seconds,
+                        so keep the synth powered on until verification finishes.</li>
                 </ul>
             </section>
         </article>
@@ -167,7 +196,8 @@
                 <a href="./">Open MonstaMate</a>
                 <a href="compare.html">Comparison</a>
                 <a href="faq.html">FAQ</a>
-                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank"
+                    rel="noopener noreferrer">GitHub</a>
             </div>
         </div>
     </footer>

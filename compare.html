@@ -14,7 +14,7 @@
             };
             apply();
             window.addEventListener('storage', (e) => { if (!e.key || e.key === 'mm2_color_scheme') apply(); });
-        } catch (_) {}
+        } catch (_) { }
     </script>
     <title>MonstaMate vs. Other Options</title>
     <meta name="description"
@@ -54,7 +54,8 @@
         <div class="docs-header-inner">
             <a href="./" class="docs-brand">
                 <img class="docs-brand-logo" src="favicon.svg" alt="" width="38" height="38" aria-hidden="true">
-                <span class="docs-brand-title">Monsta<span>Mate</span><small class="docs-brand-subtitle">for MicroMonsta 2</small></span>
+                <span class="docs-brand-title">Monsta<span>Mate</span><small class="docs-brand-subtitle">for MicroMonsta
+                        2</small></span>
             </a>
             <nav class="docs-nav" aria-label="Documentation">
                 <a href="guide.html">Guide</a>
@@ -69,7 +70,7 @@
         <header class="docs-hero">
             <h1>MonstaMate vs. Other Options</h1>
             <p class="docs-lead">
-                Compare MonstaMate feature-by-feature with MonstaGuru and the <a href="https://www.audiothingies.com/tools/micromonsta2_editor/" target="_blank" rel="noopener noreferrer">AudioThingies Web Editor</a>.
+                Compare MonstaMate feature-by-feature with MonstaGuru and the AudioThingies Web Editor.
             </p>
             <div class="docs-cta-row">
                 <a href="./" class="btn-primary-link">Try MonstaMate</a>
@@ -82,7 +83,8 @@
 
             <div tabindex="0" role="region" aria-labelledby="compare-table-caption" class="table-wrapper">
                 <table class="compare-table">
-                    <caption id="compare-table-caption">Usability and workflow comparison for MicroMonsta 2 editing</caption>
+                    <caption id="compare-table-caption">Usability and workflow comparison for MicroMonsta 2 editing
+                    </caption>
                     <thead>
                         <tr>
                             <th scope="col">Capability</th>
@@ -99,6 +101,12 @@
                             <td><span class="status-note">Tabbed sections with sliders</span></td>
                         </tr>
                         <tr>
+                            <th scope="row">Built for wide audiences including novices</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
                             <th scope="row">Browser Web MIDI (no install)</th>
                             <td><span class="status-yes">Yes</span></td>
                             <td><span class="status-yes">Yes</span></td>
@@ -111,16 +119,17 @@
                             <td><span class="status-yes">Yes</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Drag-and-drop section copy</th>
-                            <td><span class="status-yes">Yes</span></td>
-                            <td><span class="status-yes">Yes</span></td>
+                            <th scope="row">Drag-and-drop element copy</th>
+                            <td><span class="status-yes">Osc, Env, LFO, Mod matrix entry, Mod source, Mod destination,
+                                    Mult</span></td>
+                            <td><span class="status-yes">Osc, Env, LFO, Mod matrix entry</span></td>
                             <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Drag-and-drop modulation wiring</th>
-                            <td><span class="status-yes">Drag source to control</span></td>
-                            <td><span class="status-note">Slot menus</span></td>
-                            <td><span class="status-note">Slot menus</span></td>
+                            <th scope="row">Drag-and-drop sources to wire mod matrix</th>
+                            <td><span class="status-yes">Envelopes, LFOs, Mults</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
                             <th scope="row">Modulation slot bypass</th>
@@ -130,21 +139,21 @@
                         </tr>
                         <tr>
                             <th scope="row">Oscillator Mute and Solo</th>
-                            <td><span class="status-yes">One-click buttons</span></td>
-                            <td><span class="status-note">Mixer knobs only</span></td>
-                            <td><span class="status-note">Mixer sliders only</span></td>
+                            <td><span class="status-yes">Quick buttons and mixer control</span></td>
+                            <td><span class="status-note">Mixer control</span></td>
+                            <td><span class="status-note">Mixer control</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Draggable ADSR envelope handles</th>
+                            <th scope="row">Interactive ADSR envelope graph</th>
                             <td><span class="status-yes">Yes</span></td>
-                            <td><span class="status-note">Envelope graph and knobs</span></td>
-                            <td><span class="status-note">Sliders only</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Multi-step patch Undo / Redo</th>
-                            <td><span class="status-yes">Yes (up to 100 steps)</span></td>
-                            <td><span class="status-note">Wavetable editor only</span></td>
-                            <td><span class="status-note">Librarian view only</span></td>
+                            <th scope="row">Multi-step Undo / Redo</th>
+                            <td><span class="status-yes">Patch and Wavetable editors (up to 100 steps)</span></td>
+                            <td><span class="status-note">Wavetable editor</span></td>
+                            <td><span class="status-note">Librarian only</span></td>
                         </tr>
                         <tr>
                             <th scope="row">Patch A/B Compare</th>
@@ -155,7 +164,13 @@
                         <tr>
                             <th scope="row">Quick patch memory slots</th>
                             <td><span class="status-yes">M1–M4 patch memories</span></td>
-                            <td><span class="status-note">Section clipboard</span></td>
+                            <td><span class="status-note">No</span></td>
+                            <td><span class="status-note">No</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Element and section memory clipboard</th>
+                            <td><span class="status-yes">Yes</span></td>
+                            <td><span class="status-yes">Yes</span></td>
                             <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
@@ -173,7 +188,7 @@
                         <tr>
                             <th scope="row">Built-in audition keyboard</th>
                             <td><span class="status-yes">3-octave on-screen and QWERTY</span></td>
-                            <td><span class="status-note">External MIDI forwarding</span></td>
+                            <td><span class="status-note">No</span></td>
                             <td><span class="status-note">No</span></td>
                         </tr>
                         <tr>
@@ -186,12 +201,6 @@
                             <th scope="row">Multi-bank <code>.syx</code> librarian</th>
                             <td><span class="status-yes">Yes</span></td>
                             <td><span class="status-yes">Yes</span></td>
-                            <td><span class="status-yes">Yes (300 presets, 100 Combis)</span></td>
-                        </tr>
-                        <tr>
-                            <th scope="row">Hardware EEPROM read / write</th>
-                            <td><span class="status-yes">Yes</span></td>
-                            <td><span class="status-yes">Yes</span></td>
                             <td><span class="status-yes">Yes</span></td>
                         </tr>
                         <tr>
@@ -202,9 +211,9 @@
                         </tr>
                         <tr>
                             <th scope="row">Combi mode parameters</th>
-                            <td><span class="status-yes">Dedicated Combi bar</span></td>
+                            <td><span class="status-yes">Part A and B editing</span></td>
                             <td><span class="status-note">Part A and B editing</span></td>
-                            <td><span class="status-yes">Dedicated Combi tab</span></td>
+                            <td><span class="status-note">Dedicated Combi tab</span></td>
                         </tr>
                         <tr>
                             <th scope="row">Hardware System settings</th>
@@ -213,9 +222,9 @@
                             <td><span class="status-yes">Yes</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Wavetable drawing and harmonics</th>
-                            <td><span class="status-yes">Yes</span></td>
-                            <td><span class="status-yes">Yes</span></td>
+                            <th scope="row">Direct wavetable creation</th>
+                            <td><span class="status-yes">Yes, waveform or harmonic series</span></td>
+                            <td><span class="status-note">Import/edit only</span></td>
                             <td><span class="status-note">WAV import only</span></td>
                         </tr>
                         <tr>
@@ -225,10 +234,10 @@
                             <td><span class="status-yes">Yes</span></td>
                         </tr>
                         <tr>
-                            <th scope="row">Light / dark theme toggle</th>
-                            <td><span class="status-yes">Light, dark, and system</span></td>
-                            <td><span class="status-note">Dark theme</span></td>
-                            <td><span class="status-yes">Light and dark</span></td>
+                            <th scope="row">Theme settings</th>
+                            <td><span class="status-yes">Light, dark, or follows system</span></td>
+                            <td><span class="status-note">Dark</span></td>
+                            <td><span class="status-yes">Light or dark</span></td>
                         </tr>
                         <tr>
                             <th scope="row">License</th>
@@ -263,7 +272,8 @@
                 <a href="./">Open MonstaMate</a>
                 <a href="guide.html">Guide</a>
                 <a href="faq.html">FAQ</a>
-                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="https://github.com/stickster/micromonsta2-editor" target="_blank"
+                    rel="noopener noreferrer">GitHub</a>
             </div>
         </div>
     </footer>
