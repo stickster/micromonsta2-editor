@@ -766,8 +766,7 @@ class EditorPanelBuilder {
             'math-sub-panel',
             'Lag Generator (Glide)',
             'lag-controls-row',
-            [createSelect('LAG_SRC1', timbre, onChange), createKnob('LAG_AMT1', timbre, onChange)],
-            { memoryType: 'lag', memoryLabel: 'Lag Generator' }
+            [createSelect('LAG_SRC1', timbre, onChange), createKnob('LAG_AMT1', timbre, onChange)]
         ));
 
         const multStack = document.createElement('div');

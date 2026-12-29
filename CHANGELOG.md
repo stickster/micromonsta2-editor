@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Clarify target subtitle in the element memory dialog.
 
 ### Removed
+- **Editor:** Remove standalone Lag generator memory slot bank and tests.
 - **Editor:** Remove parameter summary sub-labels below element memory slot names.
 - **Editor:** Remove legacy S1-S8 arpeggiator memory strip and tests.
 

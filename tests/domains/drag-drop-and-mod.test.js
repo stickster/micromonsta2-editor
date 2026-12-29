@@ -1249,12 +1249,13 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
 
         const expectedTypes = [
             'osc', 'osc_group', 'flt', 'env', 'env_group',
-            'lfo', 'lfo_group', 'voice', 'lag', 'mult',
+            'lfo', 'lfo_group', 'voice', 'mult',
             'math_group', 'knobs', 'mtx', 'mtx_group',
             'delay', 'reverb', 'chord', 'sequencer', 'arp_group'
         ];
         const defs = MemoryManager.ELEMENT_MEMORY_DEFS;
-        assertEqual(Object.keys(defs).length, 19, 'Defines all 19 element memory types');
+        assertEqual(Object.keys(defs).length, 18, 'Defines all 18 element memory types');
+        assertEqual(defs.lag, undefined, 'Removed standalone lag generator memory definition');
         for (const t of expectedTypes) {
             assert(!!defs[t], `Defines element memory type: ${t}`);
         }
@@ -1290,11 +1291,12 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         assertEqual(countsByType.mtx, 12, 'Renders 12 single Mod Matrix memory icons');
         for (const t of [
             'osc_group', 'flt', 'env_group', 'lfo_group', 'voice',
-            'lag', 'math_group', 'knobs', 'mtx_group', 'delay',
+            'math_group', 'knobs', 'mtx_group', 'delay',
             'reverb', 'chord', 'sequencer', 'arp_group'
         ]) {
             assertEqual(countsByType[t], 1, `Renders 1 ${t} memory icon`);
         }
+        assertEqual(countsByType.lag, undefined, 'Does not render standalone lag generator memory icon');
         assertEqual(grid.querySelector('#btn-arp-mem-0'), null, 'Removed legacy S1 arp memory button');
         assertEqual(grid.querySelector('#arp-memory-group'), null, 'Removed legacy S1-S8 arp memory group');
         assertEqual(memApp.arpMemories, undefined, 'Removed legacy arpMemories property on App');

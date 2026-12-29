@@ -149,12 +149,6 @@ class MemoryManager {
                     'VCE_GLIDE', 'VCE_PBRANGE_DOWN', 'VCE_PBRANGE_UP'
                 ])
             },
-            lag: {
-                label: 'Lag Generator',
-                noun: 'Lag Generator',
-                indexed: false,
-                getParams: () => flatKeys(['LAG_SRC1', 'LAG_AMT1'])
-            },
             mult: {
                 label: 'Mult',
                 noun: 'Mult',
@@ -352,8 +346,6 @@ class MemoryManager {
                 return [1, 2, 3].map((i) => `L${i}:${valText(`LFO${i}_WAVE`, d[`LFO${i}_WAVE`])}`).join(' · ');
             case 'voice':
                 return [valText('VCE_MODE', d.VCE_MODE), `Uni ${valText('VCE_UNISON', d.VCE_UNISON)}`, `Glide ${d.VCE_GLIDE ?? 0}`].join(' · ');
-            case 'lag':
-                return `${valText('LAG_SRC1', d.LAG_SRC1)} · Time ${d.LAG_AMT1 ?? 0}`;
             case 'mult':
                 return `${valText('MULT_A1', d.a)} × ${valText('MULT_B1', d.b)}`;
             case 'math_group':
@@ -725,7 +717,7 @@ class MemoryManager {
     }
 
     // -------------------------------------------------------------------------
-    // Element Memories (19 element types × 12 slots)
+    // Element Memories (18 element types × 12 slots)
     // -------------------------------------------------------------------------
 
     loadElementMemories() {
