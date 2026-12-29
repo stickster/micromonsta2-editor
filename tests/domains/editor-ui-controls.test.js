@@ -3389,10 +3389,40 @@ MM2TestRunner.register('Editor Panels, Controls & Visualizers', async ({ assert,
             dispatchKey('2');
             assert(focusedEl === prevFocus, 'Navigation keys ignored while typing in INPUT');
 
+            // Esc defocuses active INPUT/SELECT/control and clears nav highlight so numerals work
+            let inputBlurred = false;
+            document.activeElement = {
+                tagName: 'INPUT',
+                blur() {
+                    inputBlurred = true;
+                    document.activeElement = document.body || null;
+                }
+            };
+            const escInputEv = dispatchKey('Escape', { code: 'Escape' });
+            assertEqual(inputBlurred, true, 'Esc blurs focused INPUT');
+            assertEqual(escInputEv.preventDefaultCalled, true, 'Esc calls preventDefault when defocusing control');
+            assertEqual(navApp._lastNavKey, null, 'Esc resets _lastNavKey');
+            assert(!prevFocus.classList.contains('is-nav-focused'), 'Esc clears .is-nav-focused highlight');
+
+            dispatchKey('2');
+            assert(focusedEl === navApp._findEditorNavCard('2'), 'Numeral navigation works immediately after Esc defocuses INPUT');
+
+            // Esc respects open modals and defaultPrevented
+            let modalInputBlurred = false;
+            document.activeElement = { tagName: 'INPUT', blur() { modalInputBlurred = true; } };
+            dispatchKey('Escape', { code: 'Escape', defaultPrevented: true });
+            assertEqual(modalInputBlurred, false, 'defaultPrevented Esc does not blur control');
+
+            document.querySelector = (sel) => (sel.includes('dialog[open]') ? {} : null);
+            dispatchKey('Escape', { code: 'Escape' });
+            assertEqual(modalInputBlurred, false, 'Esc does not blur control while modal is open');
+            document.querySelector = () => null;
+
             // Check index.html shortcuts dialog & CSS styling
             if (typeof globalThis !== 'undefined' && globalThis.INDEX_HTML) {
                 assert(globalThis.INDEX_HTML.includes('Section Navigation'), 'Shortcuts dialog documents Section Navigation');
                 assert(globalThis.INDEX_HTML.includes('<kbd class="shortcut-kbd">`</kbd>'), 'Shortcuts dialog lists backtick for Arp/Seq');
+                assert(globalThis.INDEX_HTML.includes('Defocus active control'), 'Shortcuts dialog documents Esc to defocus control');
             }
             if (typeof globalThis !== 'undefined' && globalThis.STYLE_CSS) {
                 assert(globalThis.STYLE_CSS.includes('.nav-key-badge'), 'style.css defines .nav-key-badge');

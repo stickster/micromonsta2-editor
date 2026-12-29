@@ -630,6 +630,24 @@ class App {
         }
         this._onGlobalShortcutKeyDown = (e) => {
             const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Escape' || e.code === 'Escape')) {
+                if (e.defaultPrevented || this._shortcutsDialogOpen) return;
+                const hasOpenModal = typeof document !== 'undefined' &&
+                    typeof document.querySelector === 'function' &&
+                    document.querySelector('dialog[open], .modal-overlay.open, .history-menu');
+                if (hasOpenModal) return;
+                const blurTarget = activeEl && typeof activeEl.blur === 'function' &&
+                    activeEl !== document.body && activeEl !== document.documentElement
+                    ? activeEl
+                    : null;
+                const hadNavFocus = this._clearEditorNavFocus();
+                if (blurTarget || hadNavFocus) {
+                    if (e.preventDefault) e.preventDefault();
+                    if (blurTarget) blurTarget.blur();
+                    this._lastNavKey = null;
+                }
+                return;
+            }
             const activeTag = activeEl ? activeEl.tagName : '';
             if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (activeEl && activeEl.isContentEditable)) {
                 return;
@@ -688,10 +706,15 @@ class App {
     }
 
     _clearEditorNavFocus() {
-        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
+        let cleared = false;
         document.querySelectorAll('.editor-grid .is-nav-focused').forEach(el => {
-            if (el && el.classList) el.classList.remove('is-nav-focused');
+            if (el && el.classList) {
+                el.classList.remove('is-nav-focused');
+                cleared = true;
+            }
         });
+        return cleared;
     }
 
     _findEditorNavCard(navKey) {

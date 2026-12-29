@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Editor:** Add keyboard section navigation shortcuts (`1`-`0`, `` ` ``) with cycling.
+- **Editor:** Add `Esc` shortcut to defocus active controls.
 
 ### Changed
 - **UI:** Change MIDI Panic shortcut from Esc to `!`.
