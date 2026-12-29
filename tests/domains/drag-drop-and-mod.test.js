@@ -1554,17 +1554,26 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
 
         const exported = backupApp.exportMemoriesBackup();
         assertEqual(exported.format, 'monstamate-memories', 'Backup includes format identifier');
-        assertEqual(exported.schemaVersion, 1, 'Backup includes schemaVersion 1');
+        assertEqual(exported.schemaVersion, 2, 'Backup includes schemaVersion 2');
         assertEqual(exported.appVersion, App.VERSION, 'Backup includes current appVersion');
         assertEqual(exported.firmwareTarget, '3.1', 'Backup includes firmwareTarget 3.1');
         assert(typeof exported.exportedAt === 'string' && exported.exportedAt.length > 10, 'Backup includes ISO exportedAt timestamp');
-        assertEqual(exported.patchMemories.length, 4, 'Backup includes 4 patch memory slots');
-        assertEqual(exported.elementMemories.flt.length, 12, 'Backup includes 12 slots for element type');
+        assert(!Array.isArray(exported.patchMemories), 'Backup patchMemories is a dict, not a bare list');
+        assertEqual(exported.patchMemories.M2.name, 'BackupPd', 'Backup labels M2 patch memory by key and name');
+        assertEqual(exported.patchMemories.M1, undefined, 'Backup omits empty patch memory slots');
+        assert(!Array.isArray(exported.elementMemories.flt), 'Backup elementMemories entries are dicts, not bare lists');
+        assertEqual(exported.elementMemories.flt.label, 'Filter', 'Backup labels element type');
+        assertEqual(exported.elementMemories.flt.slotCount, 12, 'Backup documents slotCount');
+        assertEqual(exported.elementMemories.flt.slots.slot03.name, 'Lush LP', 'Backup keys populated slot by slot03');
+        assertEqual(exported.elementMemories.osc.slots.slot01.sourceElement, 'Osc 2', 'Backup labels indexed sourceElement');
+        assertEqual(exported.elementMemories.osc.slots.slot01.sourceIndex, 2, 'Backup preserves numeric sourceIndex');
+        assert(typeof exported.elementMemories.osc.slots.slot01.savedAt === 'string', 'Backup formats savedAt as ISO string');
 
         const json = JSON.stringify(exported);
         const parsed = backupApp.parseMemoriesBackup(json);
         assertEqual(parsed.patchCount, 1, 'Parsed backup reports 1 patch memory');
         assertEqual(parsed.elementCount, 2, 'Parsed backup reports 2 element memories');
+        assertEqual(parsed.elementMemories.osc[0].sourceIndex, 2, 'Parsed backup retains indexed sourceIndex');
 
         // Reject invalid inputs
         let badJsonErr = null;
@@ -1572,8 +1581,16 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         assert(badJsonErr !== null, 'Rejects malformed JSON backup');
 
         let badFmtErr = null;
-        try { backupApp.parseMemoriesBackup(JSON.stringify({ format: 'wrong', schemaVersion: 1 })); } catch (e) { badFmtErr = e; }
+        try { backupApp.parseMemoriesBackup(JSON.stringify({ format: 'wrong', schemaVersion: 2 })); } catch (e) { badFmtErr = e; }
         assert(badFmtErr !== null, 'Rejects backup with wrong format identifier');
+
+        let oldVerErr = null;
+        try {
+            backupApp.parseMemoriesBackup(JSON.stringify({ format: 'monstamate-memories', schemaVersion: 1 }));
+        } catch (e) {
+            oldVerErr = e;
+        }
+        assert(oldVerErr !== null && oldVerErr.message.includes('v1'), 'Rejects deprecated v1 bare-list schemaVersion');
 
         let futureVerErr = null;
         try {
@@ -1582,6 +1599,19 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             futureVerErr = e;
         }
         assert(futureVerErr !== null && futureVerErr.message.includes('newer'), 'Rejects unsupported future schemaVersion');
+
+        let bareListErr = null;
+        try {
+            backupApp.parseMemoriesBackup(JSON.stringify({
+                format: 'monstamate-memories',
+                schemaVersion: 2,
+                patchMemories: [],
+                elementMemories: {}
+            }));
+        } catch (e) {
+            bareListErr = e;
+        }
+        assert(bareListErr !== null && bareListErr.message.includes('dictionary'), 'Rejects bare-list patchMemories in v2 backup');
 
         // Apply backup into clean app instance & verify roundtrip + persistence
         const targetApp = new App();

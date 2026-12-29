@@ -25,7 +25,7 @@ class MemoryManager {
     }
 
     static get BACKUP_VERSION() {
-        return 1;
+        return 2;
     }
 
     static get BACKUP_EXTENSION() {
@@ -1174,14 +1174,59 @@ class MemoryManager {
         const appVersion = typeof APP_VERSION !== 'undefined'
             ? APP_VERSION
             : (this.app && this.app.constructor && this.app.constructor.VERSION ? this.app.constructor.VERSION : '0.0.0');
+        const catDef = typeof PARAM_MAP !== 'undefined' ? PARAM_MAP.get('LAY_CATEGORY') : null;
+        const patchMemories = {};
+        for (let i = 0; i < 4; i++) {
+            const mem = this.memories[i];
+            if (!mem) continue;
+            const entry = {
+                name: mem.name,
+                category: mem.category,
+                rawData: Array.from(mem.rawData)
+            };
+            if (catDef && Array.isArray(catDef.values) && catDef.values[mem.category] !== undefined) {
+                entry.categoryLabel = catDef.values[mem.category];
+            }
+            patchMemories[`M${i + 1}`] = entry;
+        }
+
+        const elementMemories = {};
+        const slotCount = MemoryManager.ELEMENT_SLOT_COUNT;
+        for (const [type, def] of Object.entries(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+            const list = this.elementMemories[type] || [];
+            const slots = {};
+            for (let i = 0; i < slotCount; i++) {
+                const rawSlot = list[i];
+                if (!rawSlot || !rawSlot.data) continue;
+                const slotKey = `slot${String(i + 1).padStart(2, '0')}`;
+                const slotEntry = {};
+                if (rawSlot.name) slotEntry.name = rawSlot.name;
+                if (typeof rawSlot.savedAt === 'number' && Number.isFinite(rawSlot.savedAt)) {
+                    slotEntry.savedAt = new Date(rawSlot.savedAt).toISOString();
+                }
+                if (def.indexed && rawSlot.sourceIndex !== undefined) {
+                    slotEntry.sourceIndex = rawSlot.sourceIndex;
+                    slotEntry.sourceElement = `${def.noun} ${rawSlot.sourceIndex}`;
+                }
+                slotEntry.data = { ...rawSlot.data };
+                slots[slotKey] = slotEntry;
+            }
+            elementMemories[type] = {
+                label: def.label,
+                indexed: !!def.indexed,
+                slotCount,
+                slots
+            };
+        }
+
         return {
             format: MemoryManager.BACKUP_FORMAT,
             schemaVersion: MemoryManager.BACKUP_VERSION,
             appVersion,
             firmwareTarget: '3.1',
             exportedAt: new Date().toISOString(),
-            patchMemories: this.memories.map((m) => (m ? Array.from(m.rawData) : null)),
-            elementMemories: JSON.parse(JSON.stringify(this.elementMemories))
+            patchMemories,
+            elementMemories
         };
     }
 
@@ -1228,32 +1273,49 @@ class MemoryManager {
         if (schemaVersion > MemoryManager.BACKUP_VERSION) {
             throw new Error(`Backup schema v${schemaVersion} is newer than this app supports (v${MemoryManager.BACKUP_VERSION}).`);
         }
+        if (schemaVersion < MemoryManager.BACKUP_VERSION) {
+            throw new Error(`Backup schema v${schemaVersion} is no longer supported (expected v${MemoryManager.BACKUP_VERSION} labeled dict format).`);
+        }
+        if (!raw.patchMemories || typeof raw.patchMemories !== 'object' || Array.isArray(raw.patchMemories)) {
+            throw new Error('Invalid memory backup: patchMemories must be a dictionary keyed M1-M4.');
+        }
+        if (!raw.elementMemories || typeof raw.elementMemories !== 'object' || Array.isArray(raw.elementMemories)) {
+            throw new Error('Invalid memory backup: elementMemories must be a dictionary keyed by element type.');
+        }
 
         const patchMemories = [null, null, null, null];
         let patchCount = 0;
-        if (Array.isArray(raw.patchMemories)) {
-            for (let i = 0; i < 4; i++) {
-                const entry = raw.patchMemories[i];
-                if (Array.isArray(entry) && entry.length === 216 && entry.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) {
-                    patchMemories[i] = new MM2Program(new Uint8Array(entry));
-                    patchCount++;
-                }
+        for (let i = 0; i < 4; i++) {
+            const entry = raw.patchMemories[`M${i + 1}`];
+            const bytes = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry.rawData : null;
+            if (Array.isArray(bytes) && bytes.length === 216 && bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) {
+                patchMemories[i] = new MM2Program(new Uint8Array(bytes));
+                patchCount++;
             }
         }
 
         const elementMemories = MemoryManager.createEmptyElementMemories();
         let elementCount = 0;
-        if (raw.elementMemories && typeof raw.elementMemories === 'object' && !Array.isArray(raw.elementMemories)) {
-            const slotCount = MemoryManager.ELEMENT_SLOT_COUNT;
-            for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
-                const list = raw.elementMemories[type];
-                if (!Array.isArray(list)) continue;
-                for (let i = 0; i < slotCount; i++) {
-                    const sanitized = MemoryManager.sanitizeElementSlot(type, list[i]);
-                    if (sanitized) {
-                        elementMemories[type][i] = sanitized;
-                        elementCount++;
-                    }
+        const slotCount = MemoryManager.ELEMENT_SLOT_COUNT;
+        for (const type of Object.keys(MemoryManager.ELEMENT_MEMORY_DEFS)) {
+            const section = raw.elementMemories[type];
+            if (!section || typeof section !== 'object' || Array.isArray(section)) continue;
+            const slotsDict = section.slots;
+            if (!slotsDict || typeof slotsDict !== 'object' || Array.isArray(slotsDict)) continue;
+            for (let i = 0; i < slotCount; i++) {
+                const slotKey = `slot${String(i + 1).padStart(2, '0')}`;
+                const rawSlot = slotsDict[slotKey];
+                if (!rawSlot || typeof rawSlot !== 'object' || Array.isArray(rawSlot)) continue;
+                const normalized = { ...rawSlot };
+                if (typeof rawSlot.savedAt === 'string') {
+                    const ts = Date.parse(rawSlot.savedAt);
+                    if (Number.isFinite(ts)) normalized.savedAt = ts;
+                    else delete normalized.savedAt;
+                }
+                const sanitized = MemoryManager.sanitizeElementSlot(type, normalized);
+                if (sanitized) {
+                    elementMemories[type][i] = sanitized;
+                    elementCount++;
                 }
             }
         }
