@@ -1564,6 +1564,10 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         assert(!Array.isArray(exported.elementMemories.flt), 'Backup elementMemories entries are dicts, not bare lists');
         assertEqual(exported.elementMemories.flt.label, 'Filter', 'Backup labels element type');
         assertEqual(exported.elementMemories.flt.slotCount, 12, 'Backup documents slotCount');
+        assertEqual(exported.elementMemories.delay.params.DLY_PARAM1, 'Delay Time', 'Backup documents Delay parameter labels from PARAM_MAP');
+        assertEqual(exported.elementMemories.reverb.params.REV_PARAM1, 'Reverb Decay Time', 'Backup documents Reverb parameter labels from PARAM_MAP');
+        assertEqual(exported.elementMemories.osc.params.algo, 'Algorithm', 'Backup documents indexed oscillator role labels');
+        assertEqual(exported.elementMemories.env.params.vel, 'Velocity Sensitivity (Env 1 VCA / Env 2 Filter)', 'Backup clarifies envelope velocity role label');
         assertEqual(exported.elementMemories.flt.slots.slot03.name, 'Lush LP', 'Backup keys populated slot by slot03');
         assertEqual(exported.elementMemories.osc.slots.slot01.sourceElement, 'Osc 2', 'Backup labels indexed sourceElement');
         assertEqual(exported.elementMemories.osc.slots.slot01.sourceIndex, 2, 'Backup preserves numeric sourceIndex');

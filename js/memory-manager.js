@@ -1170,6 +1170,26 @@ class MemoryManager {
     // Local Backup Export / Import (.mmate JSON)
     // -------------------------------------------------------------------------
 
+    static getElementParamLabels(type) {
+        const def = MemoryManager.ELEMENT_MEMORY_DEFS[type];
+        if (!def) return {};
+        const paramMap = def.getParams(1);
+        const labels = {};
+        for (const [role, paramKey] of Object.entries(paramMap)) {
+            if (type === 'env' && role === 'vel') {
+                labels[role] = 'Velocity Sensitivity (Env 1 VCA / Env 2 Filter)';
+                continue;
+            }
+            const pDef = typeof PARAM_MAP !== 'undefined' ? PARAM_MAP.get(paramKey) : null;
+            let text = pDef ? (pDef.title || pDef.label || paramKey) : paramKey;
+            if (def.indexed) {
+                text = text.replace(/^(Oscillator|Envelope|LFO|Mult Operator|Matrix)\s+1\s+/i, '');
+            }
+            labels[role] = text;
+        }
+        return labels;
+    }
+
     exportMemoriesBackup() {
         const appVersion = typeof APP_VERSION !== 'undefined'
             ? APP_VERSION
@@ -1215,6 +1235,7 @@ class MemoryManager {
                 label: def.label,
                 indexed: !!def.indexed,
                 slotCount,
+                params: MemoryManager.getElementParamLabels(type),
                 slots
             };
         }

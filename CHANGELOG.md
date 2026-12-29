@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Add 12-slot element memories with shared dialog and clipboard icons.
 
 ### Changed
+- **Editor:** Include `PARAM_MAP` parameter label dicts in `.mmate` backup sections.
 - **Editor:** Use labeled dictionary schema (v2) for `.mmate` memory backup files.
 - **Editor:** Highlight clipboard memory icons using the active Part color.
 - **Editor:** Display element memory slots in a single-column row layout.
