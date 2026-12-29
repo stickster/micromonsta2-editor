@@ -1407,6 +1407,41 @@ class MemoryManager {
         );
         return true;
     }
+
+    resetAllMemories() {
+        const patchCount = this.memories.filter(Boolean).length;
+        const elementCount = Object.values(this.elementMemories)
+            .reduce((sum, list) => sum + list.filter(Boolean).length, 0);
+        this.memories = [null, null, null, null];
+        this.elementMemories = MemoryManager.createEmptyElementMemories();
+        this.app._removeStorage('mm2_memories');
+        this.app._removeStorage(MemoryManager.ELEMENT_STORAGE_KEY);
+        this.updateMemoryUI();
+        this.updateElementMemoryIndicators();
+        this.app.showNotification('Cleared all patch and element memories', 'info');
+        return { patchCount, elementCount };
+    }
+
+    async confirmResetAllMemories() {
+        const patchCount = this.memories.filter(Boolean).length;
+        const elementCount = Object.values(this.elementMemories)
+            .reduce((sum, list) => sum + list.filter(Boolean).length, 0);
+        if (patchCount === 0 && elementCount === 0) {
+            this.app._removeStorage('mm2_memories');
+            this.app._removeStorage(MemoryManager.ELEMENT_STORAGE_KEY);
+            this.app.showNotification('No saved memories to clear', 'info');
+            return false;
+        }
+        const confirmed = await this._confirmAction(
+            'Reset All Memories?',
+            `Erase ${elementCount} element memor${elementCount === 1 ? 'y' : 'ies'} and ${patchCount} patch memor${patchCount === 1 ? 'y' : 'ies'} from local storage? This cannot be undone.`,
+            'Reset All',
+            'btn-danger'
+        );
+        if (!confirmed) return false;
+        this.resetAllMemories();
+        return true;
+    }
 }
 
 if (typeof window !== 'undefined') {

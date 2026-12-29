@@ -1543,6 +1543,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
 
         assert(globalThis.INDEX_HTML.includes('id="btn-memories-save"'), 'Editor Preferences renders Save to Disk button');
         assert(globalThis.INDEX_HTML.includes('id="btn-memories-load"'), 'Editor Preferences renders Load from Disk button');
+        assert(globalThis.INDEX_HTML.includes('id="btn-memories-reset"'), 'Editor Preferences renders Reset All button');
         assert(globalThis.INDEX_HTML.includes('accept=".mmate,application/json"'), 'Backup file input accepts .mmate files');
 
         const backupApp = new App();
@@ -1644,6 +1645,28 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         const reloaded = new App();
         assertEqual(reloaded.memories[1].name, 'BackupPd', 'Restored patch memory persists');
         assertEqual(reloaded.elementMemories.flt[2].name, 'Lush LP', 'Restored element memory persists');
+
+        // Reset All cancels cleanly, then clears in-memory state and localStorage keys
+        const resetOrigConfirm = reloaded._confirmDialog;
+        let resetPrompt = null;
+        reloaded._confirmDialog = async (opts) => { resetPrompt = opts; return false; };
+        assertEqual(await reloaded.confirmResetAllMemories(), false, 'Canceling Reset All returns false');
+        assert(resetPrompt && resetPrompt.title.includes('Reset All'), 'Reset All prompts confirmation dialog');
+        assert(reloaded.memories[1] !== null && reloaded.elementMemories.flt[2] !== null, 'Canceling Reset All keeps memories');
+
+        reloaded._confirmDialog = async () => true;
+        assertEqual(await reloaded.confirmResetAllMemories(), true, 'Confirmed Reset All returns true');
+        assert(reloaded.memories.every((m) => m === null), 'Reset All clears all patch memories');
+        assert(Object.values(reloaded.elementMemories).every((list) => list.every((s) => s === null)), 'Reset All clears all element memories');
+        assertEqual(window.localStorage.getItem('mm2_memories'), null, 'Reset All removes mm2_memories from localStorage');
+        assertEqual(window.localStorage.getItem('mm2_element_memories'), null, 'Reset All removes mm2_element_memories from localStorage');
+
+        // Empty Reset All skips confirmation dialog
+        let emptyPrompted = false;
+        reloaded._confirmDialog = async () => { emptyPrompted = true; return true; };
+        assertEqual(await reloaded.confirmResetAllMemories(), false, 'Reset All returns false when no memories exist');
+        assertEqual(emptyPrompted, false, 'Reset All does not prompt when already empty');
+        reloaded._confirmDialog = resetOrigConfirm;
 
         window.localStorage.removeItem('mm2_memories');
         window.localStorage.removeItem('mm2_element_memories');

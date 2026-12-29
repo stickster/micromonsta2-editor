@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Editor:** Add Reset All button under Memory Backups to clear stored memories.
+
 ---
 
 ## [0.12.1] - 2026-12-28

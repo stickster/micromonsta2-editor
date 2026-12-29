@@ -1820,6 +1820,8 @@ class App {
     parseMemoriesBackup(jsonText) { return this.memoryManager.parseMemoriesBackup(jsonText); }
     applyMemoriesBackup(parsed) { return this.memoryManager.applyMemoriesBackup(parsed); }
     importMemoriesBackupFile(file) { return this.memoryManager.importMemoriesBackupFile(file); }
+    resetAllMemories() { return this.memoryManager.resetAllMemories(); }
+    confirmResetAllMemories() { return this.memoryManager.confirmResetAllMemories(); }
 
     _setDropTip(el, text) {
         if (typeof setAppDropTip === 'function') {
@@ -4089,6 +4091,10 @@ class App {
                     inputMemLoad.value = '';
                 }
             };
+        }
+        const btnMemReset = document.getElementById('btn-memories-reset');
+        if (btnMemReset) {
+            btnMemReset.onclick = () => this.confirmResetAllMemories();
         }
 
         const settingsVer = document.getElementById('settings-app-version');
