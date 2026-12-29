@@ -207,6 +207,17 @@ class MemoryManager {
                 indexed: false,
                 getParams: () => flatKeys(['REV_PARAM1', 'REV_PARAM2', 'REV_PARAM3'])
             },
+            fx: {
+                label: 'FX',
+                noun: 'FX',
+                indexed: false,
+                getParams: () => flatKeys([
+                    'DLY_TYPE', 'DLY_PARAM1', 'DLY_PARAM2', 'DLY_PARAM3',
+                    'REV_PARAM1', 'REV_PARAM2', 'REV_PARAM3',
+                    'IFX_CHORUS', 'IFX_EQ', 'MORPH_KNOB',
+                    'PAN_MODE', 'VCE_PAN_SPREAD'
+                ])
+            },
             chord: {
                 label: 'Chord / Scale Engine',
                 noun: 'Chord / Scale Engine',
@@ -369,6 +380,8 @@ class MemoryManager {
                 return `${valText('DLY_TYPE', d.DLY_TYPE)} · ${valText('DLY_PARAM1', d.DLY_PARAM1)} · Snd ${d.DLY_PARAM3 ?? 0}`;
             case 'reverb':
                 return `Dec ${d.REV_PARAM1 ?? 0} · Mod ${d.REV_PARAM2 ?? 0} · Snd ${d.REV_PARAM3 ?? 0}`;
+            case 'fx':
+                return `Dly ${d.DLY_PARAM3 ?? 0} · Rev ${d.REV_PARAM3 ?? 0} · ${valText('IFX_CHORUS', d.IFX_CHORUS)}`;
             case 'chord': {
                 const key = valText('KBD_KEY', d.KBD_KEY);
                 const scale = valText('KBD_SCALE', d.KBD_SCALE);
@@ -717,7 +730,7 @@ class MemoryManager {
     }
 
     // -------------------------------------------------------------------------
-    // Element Memories (18 element types × 12 slots)
+    // Element Memories (19 element types × 12 slots)
     // -------------------------------------------------------------------------
 
     loadElementMemories() {

@@ -937,7 +937,10 @@ class EditorPanelBuilder {
     }
 
     _buildEffectsCard(timbre, onChange) {
-        const fxSec = createSectionCard('FX', 'fx', 1, timbre, onChange);
+        const fxSec = createSectionCard('FX', 'fx', 1, timbre, onChange, {
+            memoryType: 'fx',
+            memoryLabel: 'FX'
+        });
         const fxLayout = document.createElement('div');
         fxLayout.className = 'fx-layout-grid';
 

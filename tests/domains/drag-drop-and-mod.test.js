@@ -1251,10 +1251,10 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
             'osc', 'osc_group', 'flt', 'env', 'env_group',
             'lfo', 'lfo_group', 'voice', 'mult',
             'math_group', 'knobs', 'mtx', 'mtx_group',
-            'delay', 'reverb', 'chord', 'sequencer', 'arp_group'
+            'delay', 'reverb', 'fx', 'chord', 'sequencer', 'arp_group'
         ];
         const defs = MemoryManager.ELEMENT_MEMORY_DEFS;
-        assertEqual(Object.keys(defs).length, 18, 'Defines all 18 element memory types');
+        assertEqual(Object.keys(defs).length, 19, 'Defines all 19 element memory types');
         assertEqual(defs.lag, undefined, 'Removed standalone lag generator memory definition');
         for (const t of expectedTypes) {
             assert(!!defs[t], `Defines element memory type: ${t}`);
@@ -1292,7 +1292,7 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         for (const t of [
             'osc_group', 'flt', 'env_group', 'lfo_group', 'voice',
             'math_group', 'knobs', 'mtx_group', 'delay',
-            'reverb', 'chord', 'sequencer', 'arp_group'
+            'reverb', 'fx', 'chord', 'sequencer', 'arp_group'
         ]) {
             assertEqual(countsByType[t], 1, `Renders 1 ${t} memory icon`);
         }
@@ -1402,6 +1402,34 @@ MM2TestRunner.register('Section Drag-and-Drop, Copy/Paste & Mod Matrix', async (
         memApp.loadElementMemory('arp_group', 0);
         assertEqual(memApp.timbreA.getValue('ARP_OFF_ON'), 1, 'Arp/Seq memory restores ARP_OFF_ON');
         assertEqual(memApp.timbreA.getValue('ARP_TYPE'), 4, 'Arp/Seq memory restores ARP_TYPE');
+
+        // Whole-FX section memory saves and restores Delay, Reverb, Chorus, EQ, Morph, and Pan
+        memApp.timbreA.setValue('DLY_TYPE', 4);
+        memApp.timbreA.setValue('DLY_PARAM3', 61);
+        memApp.timbreA.setValue('REV_PARAM3', 72);
+        memApp.timbreA.setValue('IFX_CHORUS', 2);
+        memApp.timbreA.setValue('IFX_EQ', 145);
+        memApp.timbreA.setValue('MORPH_KNOB', 88);
+        memApp.timbreA.setValue('PAN_MODE', 1);
+        memApp.timbreA.setValue('VCE_PAN_SPREAD', 50);
+        memApp.storeElementMemory('fx', 0);
+        memApp.timbreA.setValue('DLY_TYPE', 0);
+        memApp.timbreA.setValue('DLY_PARAM3', 0);
+        memApp.timbreA.setValue('REV_PARAM3', 0);
+        memApp.timbreA.setValue('IFX_CHORUS', 0);
+        memApp.timbreA.setValue('IFX_EQ', 128);
+        memApp.timbreA.setValue('MORPH_KNOB', 0);
+        memApp.timbreA.setValue('PAN_MODE', 0);
+        memApp.timbreA.setValue('VCE_PAN_SPREAD', 0);
+        memApp.loadElementMemory('fx', 0);
+        assertEqual(memApp.timbreA.getValue('DLY_TYPE'), 4, 'FX memory restores DLY_TYPE');
+        assertEqual(memApp.timbreA.getValue('DLY_PARAM3'), 61, 'FX memory restores DLY_PARAM3');
+        assertEqual(memApp.timbreA.getValue('REV_PARAM3'), 72, 'FX memory restores REV_PARAM3');
+        assertEqual(memApp.timbreA.getValue('IFX_CHORUS'), 2, 'FX memory restores IFX_CHORUS');
+        assertEqual(memApp.timbreA.getValue('IFX_EQ'), 145, 'FX memory restores IFX_EQ');
+        assertEqual(memApp.timbreA.getValue('MORPH_KNOB'), 88, 'FX memory restores MORPH_KNOB');
+        assertEqual(memApp.timbreA.getValue('PAN_MODE'), 1, 'FX memory restores PAN_MODE');
+        assertEqual(memApp.timbreA.getValue('VCE_PAN_SPREAD'), 50, 'FX memory restores VCE_PAN_SPREAD');
 
         // Overwrite and clear confirmation guards
         let confirmCalls = 0;
